@@ -35,7 +35,8 @@ final class DeploymentClientPack
         string $jobDir,
         string $serverUrl,
         string $serverName = '',
-        ?callable $heartbeat = null
+        ?callable $heartbeat = null,
+        bool $shared = false
     ): array {
         $server = WindowsClientPatcher::validateServerUrl($serverUrl);
         $serverName = trim($serverName);
@@ -109,8 +110,14 @@ final class DeploymentClientPack
             'android' => $androidSourceSha,
             'pack_code' => hash_final($packHash),
         ];
+        if ($shared) {
+            $sourceSha256['target'] = '5v-shared';
+        }
 
         $requirements = DeploymentClientFiles::load($rootDir);
+        if ($shared && $requirements === null) {
+            throw new RuntimeException('Configure the required client files before generating a verified 5v.pl pack.');
+        }
         if ($requirements !== null) {
             $sourceSha256['required_files'] = $requirements['fingerprint'];
         }
@@ -150,7 +157,7 @@ final class DeploymentClientPack
             );
 
             $android = DeploymentClientFiles::patchAndroid(
-                $rootDir, $sourceApk, $androidPath, $server, $requirements, $heartbeat
+                $rootDir, $sourceApk, $androidPath, $server, $requirements, $heartbeat, shared: $shared
             );
 
             if ($requirements !== null) {
@@ -303,6 +310,7 @@ final class DeploymentClientPack
             ($existing['source_sha256']['windows'] ?? null) !== $sourceSha256['windows'] ||
             ($existing['source_sha256']['android'] ?? null) !== $sourceSha256['android'] ||
             ($existing['source_sha256']['required_files'] ?? null) !== ($sourceSha256['required_files'] ?? null) ||
+            ($existing['source_sha256']['target'] ?? null) !== ($sourceSha256['target'] ?? null) ||
             ($existing['source_sha256']['pack_code'] ?? null) !== ($sourceSha256['pack_code'] ?? null)
         ) {
             return false;
@@ -381,5 +389,35 @@ final class DeploymentClientPack
         }
 
         return $data;
+    }
+
+    public static function stageShared(
+        string $rootDir,
+        string $jobDir,
+        string $stage,
+        string $server,
+        string $serverName,
+        callable $heartbeat
+    ): void {
+        $manifest = self::prepare($rootDir, $jobDir, $server, $serverName, $heartbeat, true);
+        $directory = $stage . '/mc/storage/clients';
+        if (!mkdir($directory, 0700, true) && !is_dir($directory)) {
+            throw new RuntimeException('Cannot stage the 5v.pl client downloads.');
+        }
+
+        // The complete Windows client is distributed in the archive.
+        unset($manifest['windows']);
+        foreach (['android', 'archive'] as $kind) {
+            $entry = $manifest[$kind];
+            if (!copy($entry['path'], $directory . '/' . $entry['name'])) {
+                throw new RuntimeException('Cannot stage the 5v.pl ' . $kind . ' download.');
+            }
+            unset($manifest[$kind]['path']);
+            $heartbeat();
+        }
+        $encoded = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        if (file_put_contents($directory . '/manifest.json', $encoded) !== strlen($encoded)) {
+            throw new RuntimeException('Cannot stage the 5v.pl client download manifest.');
+        }
     }
 }

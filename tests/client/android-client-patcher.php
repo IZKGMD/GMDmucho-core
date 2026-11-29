@@ -239,6 +239,14 @@ try {
     putenv('MUCHO_ANDROID_BASE_APK=' . $input);
     try {
         $pack = DeploymentClientPack::prepare($packRoot, $packRoot, 'https://gdps-example.com');
+        $shared = $packRoot . '/shared';
+        $sharedJob = $packRoot . '/shared-job';
+        mkdir($sharedJob, 0700);
+        $heartbeats = 0;
+        DeploymentClientPack::stageShared(
+            $packRoot, $sharedJob, $shared, 'https://gdps-example.com', '5v.pl fixture',
+            static function () use (&$heartbeats): void { ++$heartbeats; }
+        );
     } finally {
         putenv(is_string($previousSource) ? 'MUCHO_ANDROID_BASE_APK=' . $previousSource : 'MUCHO_ANDROID_BASE_APK');
     }
@@ -261,6 +269,24 @@ try {
         }
     }
     $zip->close();
+
+    $published = $shared . '/mc/storage/clients';
+    $manifest = json_decode(file_get_contents($published . '/manifest.json'), true, 16, JSON_THROW_ON_ERROR);
+    if (!$manifest['verified_launch'] || isset($manifest['windows']) ||
+        $manifest['source_sha256']['target'] !== '5v-shared' || $heartbeats < 2) {
+        throw new RuntimeException('5v.pl publication did not stage the verified pack.');
+    }
+    foreach (['android', 'archive'] as $kind) {
+        $entry = $manifest[$kind];
+        $file = $published . '/' . $entry['name'];
+        if (isset($entry['path']) || filesize($file) !== $entry['size'] ||
+            !hash_equals($entry['sha256'], hash_file('sha256', $file))) {
+            throw new RuntimeException('5v.pl staged the wrong ' . $kind . ' file.');
+        }
+    }
+    if (is_file($published . '/GeometryDash-MuchoGDPS.exe')) {
+        throw new RuntimeException('5v.pl must only publish the complete Windows ZIP.');
+    }
 
     $legacyKey = $dir . '/android-signer/muchocore-android.key.pem';
     $legacyOutput = [];

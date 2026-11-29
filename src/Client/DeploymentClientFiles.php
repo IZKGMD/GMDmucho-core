@@ -94,7 +94,8 @@ final class DeploymentClientFiles
         ?array $requirements,
         ?callable $heartbeat,
         bool $installAlongside = false,
-        string $expectedVersion = 'auto'
+        string $expectedVersion = 'auto',
+        bool $shared = false
     ): array {
         if (!is_string($requirements['cocos_library'] ?? null)) {
             return AndroidClientPatcher::patchFile($input, $output, $server, $heartbeat, $installAlongside, $expectedVersion);
@@ -104,18 +105,45 @@ final class DeploymentClientFiles
         }
 
         $tools = $root . '/storage/client-sources/android/tools';
-        $process = proc_open([
+        $command = [
             'python3', $root . '/patchers/android/legacy-custom-songs/patch_apk.py',
-            $input, $output, '--server', $server, '--tools-dir', $tools,
+            $input, $output, '--server', $shared ? $server . '/mc' : $server, '--tools-dir', $tools,
             '--cocos-x86-library', $requirements['cocos_library'],
-        ], [0 => ['pipe', 'r'], 1 => ['file', '/dev/null', 'a'], 2 => ['pipe', 'w']], $pipes);
-        if (!is_resource($process)) {
+        ];
+        if ($shared) {
+            $command[] = '--shared';
+            $command[] = '--shared-game-root';
+        }
+        $errors = tmpfile();
+        if ($errors === false) {
+            throw new RuntimeException('Cannot open the Cocos2d APK build log.');
+        }
+        $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'a'], 2 => $errors], $pipes);
+        if ($process === false) {
+            fclose($errors);
             throw new RuntimeException('Cannot start the Cocos2d APK builder.');
         }
-        fclose($pipes[0]);
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
+        $lastHeartbeat = time();
+        try {
+            while (($status = proc_get_status($process))['running']) {
+                if ($heartbeat !== null && time() - $lastHeartbeat >= 5) {
+                    $heartbeat();
+                    $lastHeartbeat = time();
+                }
+                usleep(200000);
+            }
+            $closeCode = proc_close($process);
+            $code = $status['exitcode'] >= 0 ? $status['exitcode'] : $closeCode;
+            $size = fstat($errors)['size'];
+            fseek($errors, max(0, $size - 8192));
+            $error = stream_get_contents($errors);
+        } finally {
+            if (is_resource($process)) {
+                proc_terminate($process);
+                proc_close($process);
+            }
+            fclose($errors);
+        }
         if ($code !== 0 || !is_file($output)) {
             @unlink($output);
             throw new RuntimeException('Cocos2d APK patch failed: ' . trim((string)$error));

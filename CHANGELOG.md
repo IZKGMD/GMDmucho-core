@@ -1,3 +1,11 @@
+## v1.1.2 — PHP 8 client publication maintenance
+
+- Provide a Windows ZIP with a launcher and verified runtime/plugin files when the owner configures a client pack. Publish a signed Android APK alongside it.
+- Reuse the installation's completed pack in the web console. Download the ZIP using its manifest entry and offer a separate EXE only for legacy packs.
+- Prepare configured packs for fresh 5v.pl web deployments, with the PHP 7 song catalog and a download link after owner setup.
+
+This stable release targets PHP 8. The native PHP 7 web deployment still uses the separate 5v.pl preview. Client packs require the owner to supply supported original inputs and compatible plugins.
+
 ## v1.1.1 — PHP 8 stable maintenance
 
 - Make VPS installation collect the first owner's credentials and preserve native News settings on reinstall.

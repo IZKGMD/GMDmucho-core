@@ -1365,6 +1365,20 @@ function deploy_native_5v(array $config, string $password, string $jobDir, strin
     }
     log_line($logPath, "[MuchoGDPS] Native 5v.pl package SHA256 " . hash_file('sha256', $archive) . "\n");
 
+    $project = dirname(__DIR__);
+    $hasClientPack = is_file($project . '/storage/client-sources/required-client-files.json');
+    if ($hasClientPack) {
+        worker_state($statusPath, $logPath, 'Generating patched Windows and Android clients');
+        $heartbeat = static function () use ($statusPath): void {
+            $status = read_json_file($statusPath);
+            $status['heartbeat_at'] = gmdate('c');
+            write_status($statusPath, $status);
+        };
+        \MuchoCore\Client\DeploymentClientPack::stageShared(
+            $project, $jobDir, $stage, $url, (string)($config['gdps_name'] ?? 'Mucho GDPS'), $heartbeat
+        );
+    }
+
     worker_state($statusPath, $logPath, 'Connecting to 5v.pl FTP');
     [$ftp, $security, $port] = ftp_open_authenticated($config, $password, $logPath);
     try {
@@ -1468,6 +1482,7 @@ function deploy_native_5v(array $config, string $password, string $jobDir, strin
     $status['status'] = 'completed';
     $status['manual_setup_required'] = true;
     $status['setup_url'] = $url . '/mc/public/php7-setup.php';
+    $status['clients_url'] = $hasClientPack ? $url . '/mc/clients' : null;
     $status['state'] = 'PHP 7 uploaded; finish first-owner setup on 5v.pl';
     $status['exit_code'] = 0;
     $status['finished_at'] = gmdate('c');
@@ -1475,6 +1490,9 @@ function deploy_native_5v(array $config, string $password, string $jobDir, strin
     log_line($logPath, "[MuchoGDPS] FILE UPLOAD ONLY; the GDPS is NOT yet installed or client-certified.\n");
     log_line($logPath, "[MuchoGDPS] Next: create an EMPTY MySQL database in 5v.pl, then click the private setup button to enter MySQL details and create the owner in one form.\n");
     log_line($logPath, "[MuchoGDPS] Merge 5V_ROOT_REWRITE_RULES.txt into the website-root .htaccess manually.\n");
+    if ($hasClientPack) {
+        log_line($logPath, "[MuchoGDPS] Verified client downloads will be available after setup at {$url}/mc/clients.\n");
+    }
     log_line($logPath, "[MuchoGDPS] PHP 7 is end-of-life; GD 2.209 real-client verification is pending.\n");
 }
 

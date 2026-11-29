@@ -288,3 +288,11 @@ profile with incomplete inputs fails client publication. The Windows ZIP include
 On the download page, verified releases offer the complete Windows ZIP and the
 signed Android APK. The profile describes compatible Windows plugins supplied by
 the owner and the APK entries present in the output.
+
+For a fresh 5v.pl installation through the web installer, configure the profile
+and original inputs on the MuchoCore control server. The worker stages the
+signed APK and Windows ZIP inside the new installation. Complete the owner
+setup and apply the supplied website-root rewrite rules to use the downloads at
+`/mc/clients`. The GD 1.81 Cocos2d build uses those root rules for the game API
+and `/mc/legacy-songs.php` for the MuchoCore song catalog. Its Windows runtime
+and APK inputs still need to match their respective supported builds.

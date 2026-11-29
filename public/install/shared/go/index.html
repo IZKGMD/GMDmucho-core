@@ -178,7 +178,7 @@ async function finish(ok,status,timedOut=false,details={}){
     if(details.manual_setup_required){
       setState('Файлы загружены, нужна настройка','wait');
       resultTitle.textContent='5V.PL: PHP 7 файлы загружены.';
-      resultText.textContent='Шаг 1/3: создай пустую MySQL-базу в панели 5v.pl и открой мастер по кнопке ниже. Введи данные MySQL и создай администратора. Шаг 2/3: один раз войди в админку — резервное копирование и миграция выполняются автоматически. Не закрывай вкладку до завершения; если процесс прервётся, войди снова для возобновления. Шаг 3/3: открой Client patcher, подготовь собственный клиент Geometry Dash и проверь вход, уровни и сообщения на тестовых аккаунтах. Установка файлов по FTP ещё не означает готовый GDPS.';
+      resultText.textContent='Создай пустую базу MySQL в 5v.pl, затем открой мастер и создай администратора. Войди в админку, дождись завершения миграции и добавь правила из 5V_ROOT_REWRITE_RULES.txt в корневой .htaccess сайта.';
       let setup=null;
       try{
         setup=new URL(String(details.setup_url||''),location.origin);
@@ -197,6 +197,19 @@ async function finish(ok,status,timedOut=false,details={}){
       }else{
         const note=document.createElement('p');
         note.textContent='Защищённая ссылка недоступна. Открой страницу установки в том же браузере и проверь, не истёк ли сеанс.';
+        result.appendChild(note);
+      }
+      if(setup && details.clients_url===setup.origin+'/mc/clients'){
+        const link=document.createElement('a');
+        link.className='btn';
+        link.href=details.clients_url;
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        link.textContent='Скачать APK и Windows ZIP после настройки';
+        result.appendChild(link);
+      }else{
+        const note=document.createElement('p');
+        note.textContent='После настройки пропатчь клиент Geometry Dash в разделе Client Patcher.';
         result.appendChild(note);
       }
       return;

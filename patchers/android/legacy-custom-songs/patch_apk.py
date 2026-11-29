@@ -261,7 +261,7 @@ def redirect_181_x86(data, origin):
     return patched
 
 
-def rebuild(input_apk, work, tool_dir, origin, build, shared, cocos_library=None):
+def rebuild(input_apk, work, tool_dir, origin, build, shared, cocos_library=None, game_origin=None):
     apktool = tool_dir / 'apktool.jar'
     classes = work / 'overlay-classes'
     classes.mkdir()
@@ -302,7 +302,7 @@ def rebuild(input_apk, work, tool_dir, origin, build, shared, cocos_library=None
                 continue
             data = fresh.read('classes.dex') if item.filename == 'classes.dex' else old.read(item)
             if cocos_library is not None and item.filename == 'lib/x86/libcocos2dcpp.so':
-                data = redirect_181_x86(data, origin)
+                data = redirect_181_x86(data, game_origin or origin)
             new.writestr(item, data)
         if cocos_library is not None:
             new.write(cocos_library, 'lib/x86/libmuchocore_songs.so', compress_type=zipfile.ZIP_DEFLATED)
@@ -347,6 +347,8 @@ def main():
     parser.add_argument('output', type=Path, help='Path for the new locally signed test APK')
     parser.add_argument('--server', required=True, help='MuchoCore HTTPS URL')
     parser.add_argument('--shared', action='store_true', help='Use the PHP 7 shared installation endpoint')
+    parser.add_argument('--shared-game-root', action='store_true',
+                        help='Use the website root for game API routes and the PHP 7 mount for the song catalog')
     parser.add_argument('--tools-dir', type=Path, default=PACKAGE / '.tools', help='Tool and local signing key directory')
     parser.add_argument('--cocos-x86-library', type=Path,
                         help='Enable experimental Cocos2d screens in the audited GD 1.81 x86 APK')
@@ -355,6 +357,9 @@ def main():
     destination = args.output.resolve()
     tool_dir = args.tools_dir.resolve()
     origin = app_origin(args.server, args.shared)
+    if args.shared_game_root and not args.shared:
+        parser.error('--shared-game-root requires --shared')
+    game_origin = urlsplit(origin)._replace(path='').geturl() if args.shared_game_root else None
     if destination.exists():
         raise ValueError(f'Output already exists: {destination}')
     build = detect_build(source)
@@ -371,7 +376,7 @@ def main():
     tools(tool_dir)
     with tempfile.TemporaryDirectory(prefix='mucho-legacy-') as tmp:
         work = Path(tmp)
-        signed = sign(rebuild(source, work, tool_dir, origin, build, args.shared, cocos_library), work, tool_dir)
+        signed = sign(rebuild(source, work, tool_dir, origin, build, args.shared, cocos_library, game_origin), work, tool_dir)
         destination.parent.mkdir(parents=True, exist_ok=True)
         with signed.open('rb') as incoming, destination.open('xb') as result:
             shutil.copyfileobj(incoming, result)

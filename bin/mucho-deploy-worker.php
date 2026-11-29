@@ -335,7 +335,8 @@ while (true) {
         }
     }
 
-    if (!(proc_get_status($process)['running'] ?? false)) {
+    $processStatus = proc_get_status($process);
+    if (!$processStatus['running']) {
         foreach ([$pipes[1], $pipes[2]] as $stream) {
             $tail = (string)stream_get_contents($stream);
             if ($tail !== '') {
@@ -348,7 +349,8 @@ while (true) {
 
 fclose($pipes[1]);
 fclose($pipes[2]);
-$exitCode = proc_close($process);
+$closeCode = proc_close($process);
+$exitCode = $processStatus['exitcode'] >= 0 ? $processStatus['exitcode'] : $closeCode;
 
 $status = status_read($statusFile);
 $status['exit_code'] = $exitCode;
