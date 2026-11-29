@@ -16,6 +16,7 @@ if ($issues($registry) === []) {
 }
 
 $certified = $registry;
+$certified['policy']['target_release'] = $releaseVersion;
 $certified['policy']['certification_complete'] = true;
 foreach ($certified['contracts'] as &$contract) {
     $contract['release_gate'] = true;
