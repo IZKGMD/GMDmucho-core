@@ -322,6 +322,7 @@ jobs:
           node --test tests/application/mucho-minimal-design.test.cjs
           node --test tests/application/mucho-structure-v3.test.cjs
           node --test tests/application/5v-only-installer.test.cjs
+          node --test tests/application/deployment-client-downloads.test.cjs
           node --test tests/application/client-upload-speed.test.cjs
           node --test tests/application/apk-parallel-upload.test.cjs
           node --test tests/application/android-prepatched-apk-ui.test.cjs

@@ -122,7 +122,7 @@ function escapeHtml(value){
 }
 async function prepareClients(){
   clients.style.display='block';
-  clients.innerHTML='<div style="color:#8895a8;font-size:9px;line-height:1.65">Preparing Windows EXE and Android APK for this GDPS…</div>';
+  clients.innerHTML='<div style="color:#8895a8;font-size:9px;line-height:1.65">Getting the client download links…</div>';
   try{
     const statusResponse=await fetch('/api/deploy/status?id='+encodeURIComponent(job),{cache:'no-store'});
     const statusData=await statusResponse.json();
@@ -149,7 +149,7 @@ async function prepareClients(){
       '<div style="color:#758298;font-size:9px;line-height:1.65;margin-bottom:10px">The ZIP contains the Windows client, Android APK and a checksum manifest. Individual downloads are also available.</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
       '<a class="btn primary" id="downloadArchive" href="'+escapeHtml(data.archive.url)+'">⬇ Client Pack (.zip)</a>'+
-      '<a class="btn" id="downloadWindows" href="'+escapeHtml(data.windows.url)+'">Windows EXE</a>'+
+      (data.windows ? '<a class="btn" href="'+escapeHtml(data.windows.url)+'">Windows EXE</a>' : '')+
       '<a class="btn" id="downloadAndroid" href="'+escapeHtml(data.android.url)+'">Android APK</a>'+
       (data.server_url
         ? '<a class="btn" href="'+escapeHtml(new URL(data.server_url).origin+'/clients/')+'" target="_blank" rel="noopener">Player downloads</a>'
@@ -159,20 +159,8 @@ async function prepareClients(){
         : '')+
       '</div></div>';
 
-    const links=[
-      document.getElementById('downloadArchive'),
-      document.getElementById('downloadWindows'),
-      document.getElementById('downloadAndroid')
-    ];
-    for(const link of links){
-      link.target='_self';
-    }
-
-    setState('Installation complete. Starting client downloads…','done');
-
-    try{
-      links[0].click();
-    }catch(_){}
+    setState('Installation complete. Starting the client pack download…','done');
+    document.getElementById('downloadArchive').click();
   }catch(error){
     clients.style.display='block';
     clients.innerHTML=

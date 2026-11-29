@@ -106,7 +106,7 @@ function esc(value){
 async function prepareClients(){
  const box=$('clients'),status=$('clientStatus'),links=$('clientLinks');
  box.style.display='block';
- status.textContent='Preparing the Windows EXE and Android APK for this GDPS…';
+ status.textContent='Getting the client download links…';
  links.innerHTML='';
  try{
   const sr=await fetch('/api/deploy/status?id='+encodeURIComponent(job),{cache:'no-store'});
@@ -118,13 +118,13 @@ async function prepareClients(){
   const d=await r.json();
   if(!r.ok||!d.ok)throw new Error(d.error||'Client pack generation failed.');
   status.innerHTML='Server: <b>'+esc(d.server_url)+'</b>';
-  links.innerHTML='<a class="btn" id="downloadWindows" href="'+esc(d.windows.url)+'">⬇ Windows EXE</a><a class="btn" id="downloadAndroid" href="'+esc(d.android.url)+'">⬇ Android APK</a>'+
+  links.innerHTML='<a class="btn" id="downloadArchive" href="'+esc(d.archive.url)+'">⬇ Client Pack (.zip)</a>'+
+   (d.windows ? '<a class="btn" href="'+esc(d.windows.url)+'">⬇ Windows EXE</a>' : '')+
+   '<a class="btn" href="'+esc(d.android.url)+'">⬇ Android APK</a>'+
    (detailsToken && /^[a-f0-9]{64}$/.test(detailsToken)
     ? '<a class="btn alt" href="/api/deploy/details?id='+encodeURIComponent(job)+'&token='+encodeURIComponent(detailsToken)+'">⬇ Deployment details (.txt)</a>'
     : '');
-  const win=$('downloadWindows'),apk=$('downloadAndroid');
-  setTimeout(()=>{try{win.click()}catch(_){}},250);
-  setTimeout(()=>{try{apk.click()}catch(_){}},1200);
+  $('downloadArchive').click();
  }catch(e){
   status.textContent='Client files are not ready: '+(e?.message||'Unknown error');
  }
@@ -145,14 +145,14 @@ async function poll(){
 }
 start.onclick=async()=>{
  if(!$('confirm').checked){alert('Confirm that you have permission to administer this VPS.');return}
- await fetch('/api/deploy/session',{cache:'no-store'});clearTimer();start.disabled=true;$('secret').style.display='none';last='';
+ await fetch('/api/deploy/session',{cache:'no-store'});clearTimer();start.disabled=true;$('secret').style.display='none';last='';clientPrepared=false;$('clients').style.display='none';
  setState('Starting','running');print('[MuchoGDPS] Creating secure deployment job...\n');
  const body={gdps_name:$('gdpsName').value.trim(),host:$('host').value.trim(),port:Number($('port').value||22),username:$('user').value.trim(),password:$('password').value,private_key:$('key').value,domain:$('domain').value.trim(),admin_user:$('adminUser').value.trim(),admin_password:$('adminPassword').value};
  try{
   const r=await fetch('/api/deploy/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||'Could not start deployment');
   job=d.job_id;clearDraft();if(d.admin_password){$('secretValue').textContent=d.admin_password;$('secret').style.display='block'}
-  print('[MuchoGDPS] Job '+job+' started.\n[MuchoGDPS] Following live installer output...\n');await poll();timer=setInterval(poll,700);
+  print('[MuchoGDPS] Job '+job+' started.\n[MuchoGDPS] Following live installer output...\n');timer=setInterval(poll,700);await poll();
  }catch(e){start.disabled=false;setState('Failed','error');print(last+'\n[MuchoGDPS] '+e.message)}
 }
 </script>

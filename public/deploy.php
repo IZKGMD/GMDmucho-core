@@ -237,15 +237,8 @@ function rate_limit_ok(array $request): bool
     return true;
 }
 
-function client_pack_path(string $dir, string $kind): string
+function client_pack_path(string $dir, array $entry): string
 {
-    $manifest = \MuchoCore\Client\DeploymentClientPack::manifest($dir);
-    $entry = $manifest[$kind] ?? null;
-
-    if (!is_array($entry)) {
-        throw new RuntimeException('Requested client is not available.');
-    }
-
     $path = (string)($entry['path'] ?? '');
     if ($path === '') {
         throw new RuntimeException('Requested client path is invalid.');
@@ -272,7 +265,7 @@ function client_pack_path(string $dir, string $kind): string
     return $realPath;
 }
 
-function handle_client_pack_request(string $root): never
+function handle_client_pack_request(): never
 {
     $id = trim((string)($_GET['id'] ?? $_POST['id'] ?? ''));
     $token = strtolower(trim((string)($_GET['token'] ?? $_POST['token'] ?? '')));
@@ -307,21 +300,13 @@ function handle_client_pack_request(string $root): never
 
     if ($kind === 'prepare') {
         try {
-            $domain = strtolower(trim((string)($status['domain'] ?? '')));
-            if (!valid_domain($domain)) {
-                throw new RuntimeException('Deployment domain is invalid.');
-            }
-
-            $manifest = \MuchoCore\Client\DeploymentClientPack::prepare(
-                $root,
-                $dir,
-                'https://' . $domain,
-                (string)($status['gdps_name'] ?? 'Mucho GDPS')
-            );
+            // Completed jobs already have a pack from the deployment worker.
+            // Reusing it keeps the console and the tenant on the same build.
+            $manifest = \MuchoCore\Client\DeploymentClientPack::manifest($dir);
 
             json_response([
                 'ok' => true,
-                'server_url' => $manifest['server_url'] ?? ('https://' . $domain),
+                'server_url' => (string)$manifest['server_url'],
                 'verified_launch' => (bool)($manifest['verified_launch'] ?? false),
                 'windows' => !empty($manifest['verified_launch']) ? null : [
                     'url' => '/api/deploy/client-pack?id=' . rawurlencode($id)
@@ -361,19 +346,19 @@ function handle_client_pack_request(string $root): never
     }
 
     try {
-        $file = client_pack_path($dir, $kind);
         $manifest = \MuchoCore\Client\DeploymentClientPack::manifest($dir);
         if ($kind === 'windows' && !empty($manifest['verified_launch'])) {
             json_response(['ok' => false, 'error' => 'Download the complete Windows client pack.'], 404);
         }
         $key = $kind === 'zip' ? 'archive' : $kind;
         $entry = is_array($manifest[$key] ?? null) ? $manifest[$key] : [];
+        $file = client_pack_path($dir, $entry);
         $name = basename((string)($entry['name'] ?? ($kind === 'android'
             ? 'GeometryDash-MuchoGDPS.apk'
             : 'GeometryDash-MuchoGDPS.exe')));
         $size = filesize($file);
 
-        if ($size === false || $size < 1024) {
+        if ($size === false || $size < 1024 || $size !== ($entry['size'] ?? null)) {
             throw new RuntimeException('Client file is unavailable.');
         }
 
@@ -1028,7 +1013,7 @@ if ($method === 'GET' && $path === '/api/deploy/details') {
 }
 
 if (($method === 'GET' || $method === 'POST') && $path === '/api/deploy/client-pack') {
-    handle_client_pack_request($root);
+    handle_client_pack_request();
 }
 
 if (($method === 'GET' || $method === 'POST') && in_array($path, ['/api/deploy/status', '/api/deploy/log'], true)) {
