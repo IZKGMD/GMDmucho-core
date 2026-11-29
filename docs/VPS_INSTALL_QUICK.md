@@ -36,4 +36,8 @@ If the `mucho` command is unavailable, open your installation directory (default
 
 ## Troubleshoot
 
-Run `sudo mucho doctor` and check the Docker services if the server fails to start. If HTTPS is unavailable, confirm that DNS points to the VPS and ports `80` and `443` are reachable. See [advanced networking](ADVANCED.md) for tunnel setups.
+Run `sudo mucho` to open the Control Center. **Server status** shows the admin and player dashboard URLs. **Administrator access** shows the available owner setup and recovery options.
+
+If the server fails to start, run `sudo mucho doctor`. If it reports a stopped or unhealthy service, read that service's logs, for example with `sudo mucho logs db`. If it reports pending database migrations, run `sudo mucho migrate` and then check again.
+
+If HTTPS is unavailable, confirm that DNS points to the VPS and ports `80` and `443` are reachable. See [advanced networking](ADVANCED.md) for tunnel setups.

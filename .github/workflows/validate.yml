@@ -29,6 +29,7 @@ jobs:
           python3 tests/release/test_vps_install_inputs.py
           bash tests/release/deployment-contract.sh
           bash tests/release/installer-dx.sh
+          sudo bash tests/release/mucho-operator.sh
           php tests/release/php-runtime-security-contract.php
           bash tests/release/release-deployment-tools.sh
           bash -n install

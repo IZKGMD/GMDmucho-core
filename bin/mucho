@@ -124,12 +124,17 @@ restart_services() {
 
 show_status() {
     cd "$ROOT"
+    local domain php_version
+    domain="$(env_get DOMAIN)"
     echo
     echo "MuchoCore status"
     echo "----------------"
     echo "Version: $(tr -d '[:space:]' < "$ROOT/VERSION" 2>/dev/null || echo unknown)"
-    echo "Domain:  $(env_get DOMAIN)"
-    local php_version
+    echo "Domain:  ${domain:-not configured}"
+    if validate_domain "$domain"; then
+        echo "Admin:   https://$domain/admin/"
+        echo "Players: https://$domain/dashboard/"
+    fi
     php_version="$(compose exec -T app php -r 'echo PHP_VERSION;' 2>/dev/null || echo unknown)"
     echo "PHP:     $php_version"
     echo
@@ -347,10 +352,18 @@ doctor() {
     [[ -s "$SECRETS/db_password" ]] && echo "✓ database secret" || { echo "✗ database secret"; ok=1; }
     [[ -s "$SECRETS/db_root_password" ]] && echo "✓ database root secret" || { echo "✗ database root secret"; ok=1; }
     [[ -s "$SECRETS/cloudsave_key" ]] && echo "✓ Cloud Save secret" || { echo "✗ Cloud Save secret"; ok=1; }
-    docker info >/dev/null 2>&1 && echo "✓ Docker" || { echo "✗ Docker"; ok=1; }
-    compose config -q >/dev/null 2>&1 && echo "✓ Compose" || { echo "✗ Compose"; ok=1; }
+    if ! docker info >/dev/null 2>&1; then
+        echo "✗ Docker unavailable. Check: sudo systemctl status docker"
+        return 1
+    fi
+    echo "✓ Docker"
+    if ! compose config -q >/dev/null 2>&1; then
+        echo "✗ Compose configuration unavailable. Check Docker Compose and the installation's .env."
+        return 1
+    fi
+    echo "✓ Compose"
 
-    local service container_id running
+    local service container_id state
     local services=(db app worker caddy)
     local tunnel_mode=0
     local transport_mode
@@ -361,14 +374,20 @@ doctor() {
     fi
 
     for service in "${services[@]}"; do
-        container_id="$(compose ps -q "$service" 2>/dev/null || true)"
+        container_id="$(compose ps --all -q "$service" 2>/dev/null || true)"
         if [[ -z "$container_id" ]]; then
             echo "✗ service $service (missing)"
             ok=1
             continue
         fi
-        running="$(docker inspect -f '{{.State.Running}}' "$container_id" 2>/dev/null || true)"
-        [[ "$running" == "true" ]] && echo "✓ service $service" || { echo "✗ service $service"; ok=1; }
+        state="$(docker inspect -f '{{.State.Status}}{{if .State.Health}}/{{.State.Health.Status}}{{end}}' "$container_id" 2>/dev/null || true)"
+        case "$state" in
+            running|running/healthy) echo "✓ service $service" ;;
+            *)
+                echo "✗ service $service (${state:-unknown}); check: sudo mucho logs $service"
+                ok=1
+                ;;
+        esac
     done
 
     # The application firewall cannot patch vulnerabilities inside PHP itself.
@@ -385,23 +404,23 @@ doctor() {
         fi
     done
 
-    local domain health public_health admin_state
+    local domain health public_health admin_state migration_status
     domain="$(env_get DOMAIN)"
     if [[ -z "$domain" ]] || ! validate_domain "$domain"; then
         echo "✗ Domain missing or invalid; run: sudo mucho config"
         ok=1
     elif [[ "$tunnel_mode" == 1 ]]; then
-        health="$(curl -4fsS --connect-timeout 3 --max-time 5 http://127.0.0.1/health 2>/dev/null || true)"
-        if [[ "$health" == "1" ]]; then
+        if health="$(curl -4fsS --connect-timeout 3 --max-time 5 http://127.0.0.1/health 2>/dev/null)" &&
+            [[ "$health" == "1" ]]; then
             echo "✓ /health (local tunnel origin)"
         else
             echo "✗ /health (local tunnel origin): inspect Caddy and app containers"
             ok=1
         fi
     else
-        health="$(curl -4ksS --connect-timeout 3 --max-time 5 \
-            --resolve "$domain:443:127.0.0.1" "https://$domain/health" 2>/dev/null || true)"
-        if [[ "$health" == "1" ]]; then
+        if health="$(curl -4kfsS --connect-timeout 3 --max-time 5 \
+            --resolve "$domain:443:127.0.0.1" "https://$domain/health" 2>/dev/null)" &&
+            [[ "$health" == "1" ]]; then
             echo "✓ /health (local HTTPS origin, TLS bypassed for loopback check)"
         else
             echo "✗ /health (local HTTPS origin): inspect Caddy, PHP-FPM and MariaDB"
@@ -412,8 +431,8 @@ doctor() {
     # Never use -k for the public HTTPS check: an invalid certificate breaks
     # browsers and some game clients even when the origin itself responds.
     if [[ -n "$domain" ]] && validate_domain "$domain"; then
-        public_health="$(curl -4fsS --connect-timeout 5 --max-time 8 "https://$domain/health" 2>/dev/null || true)"
-        if [[ "$public_health" == "1" ]]; then
+        if public_health="$(curl -4fsS --connect-timeout 5 --max-time 8 "https://$domain/health" 2>/dev/null)" &&
+            [[ "$public_health" == "1" ]]; then
             echo "✓ /health (public HTTPS, TLS verified)"
         else
             echo "✗ /health (public HTTPS): server is not ready for players"
@@ -430,8 +449,13 @@ doctor() {
         fi
     fi
 
-    if compose exec -T app php bin/migrate.php status >/dev/null 2>&1; then
-        echo "✓ database migration status"
+    if migration_status="$(compose exec -T app php bin/migrate.php status 2>/dev/null)"; then
+        if grep -q '^\[PENDING\]' <<< "$migration_status"; then
+            echo "✗ pending database migrations. Run: sudo mucho migrate"
+            ok=1
+        else
+            echo "✓ database migrations up to date"
+        fi
     else
         echo "✗ database migrations unavailable; check MariaDB/app logs"
         ok=1
@@ -566,14 +590,33 @@ admin_cli() {
     esac
 }
 
+clear_menu() {
+    if [[ -t 1 && -n "${TERM:-}" && "$TERM" != dumb ]]; then
+        clear || true
+    fi
+}
+
+run_menu_action() {
+    local result
+    # Keep errexit active inside actions that perform several dependent steps.
+    # Only the menu should recover from their failures.
+    set +e
+    (set -e; "$@")
+    result=$?
+    set -e
+
+    if ((result != 0)); then
+        echo "Action failed (exit $result). See the output above." >&2
+    fi
+    read -r -p "Press Enter... " _ || return 0
+}
+
 main_menu() {
     while true; do
-        clear
+        clear_menu
         echo "=============================================="
         echo "             MUCHOCORE CONTROL CENTER"
         echo "=============================================="
-        echo
-        show_status
         echo
         echo "1) Server status"
         echo "2) Configuration"
@@ -584,25 +627,24 @@ main_menu() {
         echo "7) Show logs"
         echo "8) Mucho Doctor"
         echo "9) Rebuild patched clients"
+        echo "10) Administrator access"
         echo "0) Exit"
         echo
 
         local choice
-        read -r -p "Select: " choice
+        read -r -p "Select: " choice || return 0
         case "$choice" in
-            1) show_status; read -r -p "Press Enter..." _ ;;
+            1) run_menu_action show_status ;;
             2) configuration_menu ;;
             3) database_menu ;;
-            4) "$ROOT/update.sh"; read -r -p "Press Enter..." _ ;;
-            5)
-                compose exec -T app bash /var/www/mucho-core/bin/mucho-db-backup.sh
-                read -r -p "Press Enter..." _
-                ;;
-            6) restart_services; echo "Services restarted."; read -r -p "Press Enter..." _ ;;
-            7) cd "$ROOT"; compose logs --tail=120; read -r -p "Press Enter..." _ ;;
-            8) doctor || true; read -r -p "Press Enter..." _ ;;
-            9) patch_clients || true; read -r -p "Press Enter..." _ ;;
-            0) exit 0 ;;
+            4) run_menu_action "$ROOT/update.sh" ;;
+            5) run_menu_action backup_cli ;;
+            6) run_menu_action restart_cli ;;
+            7) run_menu_action show_logs_cli ;;
+            8) run_menu_action doctor ;;
+            9) run_menu_action patch_clients ;;
+            10) run_menu_action admin_cli ;;
+            0) return 0 ;;
             *) echo "Invalid selection."; sleep 1 ;;
         esac
     done
@@ -610,7 +652,7 @@ main_menu() {
 
 database_menu() {
     while true; do
-        clear
+        clear_menu
         echo "MuchoCore Database & Migrations"
         echo "-------------------------------"
         echo
@@ -621,19 +663,18 @@ database_menu() {
         echo "0) Back"
         echo
         local choice
-        read -r -p "Select: " choice
+        read -r -p "Select: " choice || return 0
         case "$choice" in
-            1) compose exec app php bin/mucho-migrate.php ;;
-            2) compose exec -T app php bin/migrate.php migrate ;;
-            0) return ;;
+            1) run_menu_action migration_cli ;;
+            2) run_menu_action migrate_cli ;;
+            0) return 0 ;;
             *) echo "Invalid selection." ;;
         esac
-        read -r -p "Press Enter..." _
     done
 }
 configuration_menu() {
     while true; do
-        clear
+        clear_menu
         show_settings
         echo "1) Change domain"
         echo "2) Change database password"
@@ -647,21 +688,20 @@ configuration_menu() {
         echo "0) Back"
         echo
         local choice
-        read -r -p "Select: " choice
+        read -r -p "Select: " choice || return 0
         case "$choice" in
-            1) set_domain ;;
-            2) "$ROOT/bin/muchodb-password" ;;
-            3) set_admin_password ;;
-            4) set_gd_profile ;;
-            5) toggle_env MUCHO_ENABLE_YOUTUBE_IMPORT "YouTube import" ;;
-            6) toggle_music_moderation ;;
-            7) set_auto_update ;;
-            8) set_cache_driver ;;
-            9) set_webhook ;;
-            0) return ;;
+            1) run_menu_action set_domain ;;
+            2) run_menu_action "$ROOT/bin/muchodb-password" ;;
+            3) run_menu_action set_admin_password ;;
+            4) run_menu_action set_gd_profile ;;
+            5) run_menu_action toggle_env MUCHO_ENABLE_YOUTUBE_IMPORT "YouTube import" ;;
+            6) run_menu_action toggle_music_moderation ;;
+            7) run_menu_action set_auto_update ;;
+            8) run_menu_action set_cache_driver ;;
+            9) run_menu_action set_webhook ;;
+            0) return 0 ;;
             *) echo "Invalid selection." ;;
         esac
-        read -r -p "Press Enter..." _
     done
 }
 
@@ -672,7 +712,7 @@ MuchoCore operator CLI
 Usage:
   sudo mucho                     Open the Control Center
   sudo mucho status              Show production status
-  sudo mucho logs [--follow]     Show production logs
+  sudo mucho logs [--follow] [SERVICE...]  Show production logs
   sudo mucho restart             Restart production services
   sudo mucho doctor              Check runtime, public reachability and owner state
   sudo mucho admin               Show owner setup or recovery options
