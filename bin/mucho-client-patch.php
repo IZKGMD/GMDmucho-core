@@ -8,6 +8,19 @@ use MuchoCore\Client\DeploymentClientPack;
 use MuchoCore\Core\Environment;
 
 $rootDir = dirname(__DIR__);
+$stage = null;
+if (isset($argv[1])) {
+    if ($argc !== 2 || !str_starts_with($argv[1], '--stage-5v=')) {
+        fwrite(STDERR, "Usage: php bin/mucho-client-patch.php [--stage-5v=/empty/local/folder]\n");
+        exit(2);
+    }
+    $stage = realpath(substr($argv[1], strlen('--stage-5v=')));
+    if ($stage === false || !is_dir($stage) ||
+        (scandir($stage) ?: []) !== ['.', '..']) {
+        fwrite(STDERR, "[MuchoCore] Select an existing, empty local folder for the 5v.pl files.\n");
+        exit(2);
+    }
+}
 
 $serverUrl = trim((string)(Environment::get(
     'MUCHO_ACCOUNT_URL',
@@ -39,7 +52,7 @@ if (!is_dir($workDir) && !mkdir($workDir, 0700, true) && !is_dir($workDir)) {
     exit(1);
 }
 
-if (!is_dir($storageDir) && !mkdir($storageDir, 0750, true) && !is_dir($storageDir)) {
+if ($stage === null && !is_dir($storageDir) && !mkdir($storageDir, 0750, true) && !is_dir($storageDir)) {
     fwrite(STDERR, "[MuchoCore] Client patch failed: cannot create client storage.\n");
     exit(1);
 }
@@ -56,6 +69,16 @@ if ($lock === false || !flock($lock, LOCK_EX)) {
 }
 
 try {
+    if ($stage !== null) {
+        $host = parse_url($serverUrl, PHP_URL_HOST);
+        if (!is_string($host) || !preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.5v\.pl$/iD', $host) ||
+            strcasecmp(rtrim($serverUrl, '/'), 'https://' . $host) !== 0) {
+            throw new RuntimeException('Use the HTTPS root of the installed 5v.pl site as MUCHO_ACCOUNT_URL.');
+        }
+        DeploymentClientPack::stageShared($rootDir, $workDir, $stage, $serverUrl, $serverName, static function (): void {});
+        echo "[MuchoCore] Client files staged in {$stage}/mc for {$serverUrl}/mc/clients.\n";
+        exit(0);
+    }
     $manifest = DeploymentClientPack::prepare(
         $rootDir,
         $workDir,

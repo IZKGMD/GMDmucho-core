@@ -405,14 +405,30 @@ final class DeploymentClientPack
             throw new RuntimeException('Cannot stage the 5v.pl client downloads.');
         }
 
+        if (($manifest['android']['server_plugin'] ?? null) === 'legacy-songs') {
+            $source = $rootDir . '/patchers/android/legacy-custom-songs/server/shared/mc';
+            $catalogDir = $stage . '/mc/compat/php7';
+            if (!is_dir($catalogDir) && !mkdir($catalogDir, 0700, true) && !is_dir($catalogDir)) {
+                throw new RuntimeException('Cannot stage the PHP 7 song catalog directory.');
+            }
+            foreach (['legacy-songs.php', 'compat/php7/legacy-songs-library.php'] as $file) {
+                if (!is_file($stage . '/mc/' . $file) && !copy($source . '/' . $file, $stage . '/mc/' . $file)) {
+                    throw new RuntimeException('Cannot stage the PHP 7 song catalog.');
+                }
+            }
+        }
+
         // The complete Windows client is distributed in the archive.
         unset($manifest['windows']);
         foreach (['android', 'archive'] as $kind) {
-            $entry = $manifest[$kind];
+            $entry = &$manifest[$kind];
+            $stem = pathinfo($entry['name'], PATHINFO_FILENAME);
+            $extension = pathinfo($entry['name'], PATHINFO_EXTENSION);
+            $entry['name'] = $stem . '-' . substr($entry['sha256'], 0, 16) . '.' . $extension;
             if (!copy($entry['path'], $directory . '/' . $entry['name'])) {
                 throw new RuntimeException('Cannot stage the 5v.pl ' . $kind . ' download.');
             }
-            unset($manifest[$kind]['path']);
+            unset($entry['path'], $entry);
             $heartbeat();
         }
         $encoded = json_encode($manifest, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

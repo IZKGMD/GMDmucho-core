@@ -296,3 +296,10 @@ setup and apply the supplied website-root rewrite rules to use the downloads at
 `/mc/clients`. The GD 1.81 Cocos2d build uses those root rules for the game API
 and `/mc/legacy-songs.php` for the MuchoCore song catalog. Its Windows runtime
 and APK inputs still need to match their respective supported builds.
+
+To prepare downloads for an existing 5v.pl installation, run
+`php bin/mucho-client-patch.php --stage-5v=/empty/local/folder` on the control
+server with the same client profile and `MUCHO_ACCOUNT_URL` set to the HTTPS
+site root. Merge the generated `mc/` files into the installed site's web root
+over FTP, transferring `mc/storage/clients/manifest.json` last. This targets
+the existing download page instead of the first-owner installer.

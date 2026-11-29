@@ -279,7 +279,8 @@ try {
     foreach (['android', 'archive'] as $kind) {
         $entry = $manifest[$kind];
         $file = $published . '/' . $entry['name'];
-        if (isset($entry['path']) || filesize($file) !== $entry['size'] ||
+        if (isset($entry['path']) || !str_contains($entry['name'], substr($entry['sha256'], 0, 16)) ||
+            filesize($file) !== $entry['size'] ||
             !hash_equals($entry['sha256'], hash_file('sha256', $file))) {
             throw new RuntimeException('5v.pl staged the wrong ' . $kind . ' file.');
         }
