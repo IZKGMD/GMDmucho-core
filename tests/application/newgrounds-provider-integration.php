@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-foreach (['NewgroundsSource','GdSongMetadata','NewgroundsProvider','NewgroundsAutoImport','NewgroundsApi'] as $c)
+foreach (['NewgroundsSource','GdSongMetadata','Gdps19SongMetadata','NewgroundsProvider','NewgroundsAutoImport','NewgroundsApi'] as $c)
     require __DIR__.'/../../src/Music/'.$c.'.php';
 require __DIR__.'/../../patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
 require __DIR__.'/../../src/Music/MusicLibrary.php';
@@ -47,3 +47,11 @@ try {
     foreach(glob($root.'/private/*') as $p)unlink($p);
     rmdir($root.'/music');rmdir($root.'/private');rmdir($root);
 }
+
+$sample=['success'=>true,'data'=>['id'=>42,'title'=>'Fixture','artist_name'=>'Artist','ingame_song_source'=>0,'artist_approved'=>true]];
+[$st,$meta]=\MuchoCore\Music\Gdps19SongMetadata::parse(42,json_encode($sample));
+verify($st===200&&$meta['artist']==='Artist'&&!isset($meta['audio']),'1.9 GDPS web metadata');
+verify(\MuchoCore\Music\Gdps19SongMetadata::parse(43,json_encode($sample))[0]===404,'1.9 GDPS mismatched ID');
+$sample['data']['artist_approved']=false;
+verify(\MuchoCore\Music\Gdps19SongMetadata::parse(42,json_encode($sample))[0]===404,'1.9 GDPS artist not approved');
+verify(\MuchoCore\Music\Gdps19SongMetadata::parse(42,'{"success":false,"error":{"type":"not_found"}}')[0]===404,'1.9 GDPS missing song');

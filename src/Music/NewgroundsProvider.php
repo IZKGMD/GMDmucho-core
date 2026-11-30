@@ -10,7 +10,7 @@ final class NewgroundsProvider
 
     public static function http(string $endpoint, string $token, string $cacheDir, string $format='json'): self
     {
-        if (!in_array($format,['json','gd'],true)) throw new \InvalidArgumentException('Invalid provider format');
+        if (!in_array($format,['json','gd','gdps19'],true)) throw new \InvalidArgumentException('Invalid provider format');
         $u = parse_url($endpoint);
         if (!$u || ($u['scheme'] ?? '') !== 'https' || empty($u['host']) ||
             isset($u['user']) || isset($u['pass']) || isset($u['fragment']) || isset($u['query']) ||
@@ -28,12 +28,12 @@ final class NewgroundsProvider
                 if (is_array($cached) && ($cached['key']??null)===$key && ($cached['expires']??0)>time()) return [$cached['status'],$cached['body']];
                 // Global outbound limit across IDs; no retries after denial.
                 $last=(int)@file_get_contents($cacheDir.'/last-request');
-                if (time()-$last<2) return [429,null];
+                if (time()-$last<($format==='gdps19'?60:2)) return [429,null];
                 if (file_put_contents($cacheDir.'/last-request',(string)time())===false) return [503,null];
                 $headers="Accept: application/json\r\nUser-Agent: MuchoNewgrounds/1.1\r\n";
                 if ($token!=='') $headers.="Authorization: Bearer ".$token."\r\n";
                 $http=['method'=>'GET','header'=>$headers,'timeout'=>5,'follow_location'=>0,'ignore_errors'=>true];
-                $url=$endpoint.'?id='.$id;
+                $url=$format==='gdps19'?rtrim($endpoint,'/').'/'.$id:$endpoint.'?id='.$id;
                 if ($format==='gd') {
                     $http['method']='POST';
                     $http['header'].="Content-Type: application/x-www-form-urlencoded\r\n";
@@ -51,6 +51,9 @@ final class NewgroundsProvider
                 elseif ($status===200 && is_string($raw) && strlen($raw)<=16384) {
                     if ($format==='gd') {
                         [$status,$body]=GdSongMetadata::parse($id,$raw);
+                        if ($status===503) return [503,null];
+                    } elseif ($format==='gdps19') {
+                        [$status,$body]=Gdps19SongMetadata::parse($id,$raw);
                         if ($status===503) return [503,null];
                     } else $body=json_decode($raw,true);
                     if ($status===200 && !self::valid($body,$id)) return [503,null];
