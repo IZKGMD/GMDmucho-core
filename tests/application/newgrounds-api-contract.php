@@ -2,7 +2,9 @@
 declare(strict_types=1);
 require __DIR__.'/../../src/Music/NewgroundsSource.php';
 require __DIR__.'/../../src/Music/NewgroundsApi.php';
+require __DIR__.'/../../src/Music/NewgroundsProvider.php';
 use MuchoCore\Music\NewgroundsApi;
+use MuchoCore\Music\NewgroundsProvider;
 function check(bool $ok,string $label):void {
     if (!$ok) throw new RuntimeException($label);
     echo "PASS $label\n";
@@ -24,3 +26,15 @@ check($api->handle('resolve',['id'=>'https://www.newgrounds.com/audio/listen/42'
 check($api->handle('resolve',['id'=>'43'])[0]===503,'reject wrong source');
 check($api->handle('resolve',['id'=>'44'])[1]['reason']==='not_in_approved_catalog','missing track');
 check($api->handle('unknown',[])[0]===404,'unknown operation');
+
+$provider=new NewgroundsProvider(static fn(int $id):array=>[200,['id'=>$id,'title'=>'Synthetic metadata','artist'=>'Fixture','metadata_allowed'=>true]]);
+$external=new NewgroundsApi(static fn(int $id):array=>[404,[]],$provider);
+check($external->handle('health',[])[1]['external_provider']==='configured','provider configured');
+check($external->handle('metadata',['id'=>'42'])[1]['metadata']['playable']===false,'external metadata not playable');
+check($external->handle('resolve',['id'=>'42'])[1]['reason']==='metadata_only','no false playable response');
+$denied=new NewgroundsProvider(static fn(int $id):array=>[403,null]);
+check($denied->lookup(42)[1]['reason']==='provider_denied','upstream denied');
+$wrong=new NewgroundsProvider(static fn(int $id):array=>[200,['id'=>43,'title'=>'Wrong','artist'=>'Fixture','metadata_allowed'=>true]]);
+check($wrong->lookup(42)[0]===503,'wrong upstream ID rejected');
+$unlicensed=new NewgroundsProvider(static fn(int $id):array=>[200,['id'=>$id,'title'=>'Fixture','artist'=>'Fixture']]);
+check($unlicensed->lookup(42)[0]===503,'metadata permission required');
