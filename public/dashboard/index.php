@@ -473,7 +473,7 @@ if ($action === 'upload') {
         if ($youtubeId !== null && $newgroundsId !== null) {
             throw new InvalidArgumentException('Choose one source for this recording.');
         }
-        if ($youtubeId !== null && ($_POST['redistribution_allowed'] ?? '') !== '1') {
+        if (($youtubeId !== null || $newgroundsId !== null) && ($_POST['redistribution_allowed'] ?? '') !== '1') {
             throw new InvalidArgumentException('Confirm permission to redistribute the uploaded audio.');
         }
     } catch (InvalidArgumentException $error) {

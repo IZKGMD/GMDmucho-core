@@ -52,7 +52,7 @@ try {
     if ($youtubeId !== null && $newgroundsId !== null) {
         muchoV2Fail('choose_one_source',400);
     }
-    if ($youtubeId !== null && ($_POST['redistribution_allowed'] ?? '') !== '1') {
+    if (($youtubeId !== null || $newgroundsId !== null) && ($_POST['redistribution_allowed'] ?? '') !== '1') {
         muchoV2Fail('redistribution_permission_required',400);
     }
 
