@@ -17,6 +17,10 @@ if (!is_string($operation) || !in_array($operation, ['catalog', 'track', 'level'
 }
 
 try {
+    if ($operation === 'newgrounds') {
+        [$status,$body]=\MuchoCore\Music\NewgroundsFactory::create(MUCHO_V2_ROOT,'muchoV2Db')->handle('resolve',$_GET);
+        muchoV2Send($body,$status);
+    }
     $db = muchoV2Db();
     $directory = (string) Environment::get('MUCHO_LEGACY_SONGS_DIR', MUCHO_V2_ROOT . '/storage/music-public');
     $catalog = new NetworkCatalog($db, ['/music/' => $directory]);

@@ -14,15 +14,7 @@ muchoV2RequireMethod('GET');
 $op = $_GET['op'] ?? 'resolve';
 if (!is_string($op)) muchoV2Send(['version'=>1,'error'=>'invalid_operation'],400);
 try {
-    $endpoint = (string)Environment::get('MUCHO_NG_PROVIDER_URL','');
-    $provider = $endpoint === '' ? null : NewgroundsProvider::http($endpoint,
-        (string)Environment::get('MUCHO_NG_PROVIDER_TOKEN',''),MUCHO_V2_ROOT.'/storage/newgrounds-provider-cache');
-    $api = new NewgroundsApi(static function (int $id): array {
-        $db = muchoV2Db();
-        $dir = (string)Environment::get('MUCHO_LEGACY_SONGS_DIR', MUCHO_V2_ROOT.'/storage/music-public');
-        return (new MusicLibrary($db,new NetworkCatalog($db,['/music/'=>$dir])))
-            ->handle('newgrounds',['id'=>(string)$id]);
-    }, $provider,new NewgroundsMetadataIndex(MUCHO_V2_ROOT.'/resources/newgrounds'));
+    $api = \MuchoCore\Music\NewgroundsFactory::create(MUCHO_V2_ROOT,'muchoV2Db');
     [$status,$body] = $api->handle($op,$_GET);
     muchoV2Send($body,$status);
 } catch (Throwable $e) {

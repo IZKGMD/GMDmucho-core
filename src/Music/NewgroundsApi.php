@@ -8,7 +8,7 @@ use InvalidArgumentException;
 final class NewgroundsApi
 {
     private \Closure $resolve;
-    public function __construct(callable $resolve, private ?NewgroundsProvider $provider = null, private ?NewgroundsMetadataIndex $index = null)
+    public function __construct(callable $resolve, private ?NewgroundsProvider $provider = null, private ?NewgroundsMetadataIndex $index = null, private ?NewgroundsAutoImport $importer = null)
     {
         $this->resolve = \Closure::fromCallable($resolve);
     }
@@ -17,13 +17,18 @@ final class NewgroundsApi
     {
         if ($op === 'health') {
             return [200, ['version'=>1, 'service'=>'MuchoNewgrounds', 'mode'=>'approved_catalog_and_metadata_index',
-                'external_provider'=>$this->provider===null?'not_configured':'configured', 'status'=>'ok']];
+                'external_provider'=>$this->provider===null?'not_configured':'configured', 'auto_import'=>$this->importer!==null,'status'=>'ok']];
         }
         if (!in_array($op,['resolve','metadata'],true)) return [404, ['version'=>1,'error'=>'unknown_operation']];
         try { $id = NewgroundsSource::parse($query['id'] ?? null); }
         catch (InvalidArgumentException) { $id = null; }
         if ($id === null) return [400, ['version'=>1,'error'=>'invalid_newgrounds_id']];
         [$status,$body] = ($this->resolve)($id);
+        if ($status === 404 && $op==='resolve' && $this->importer!==null && $this->provider!==null) {
+            [$providerStatus,$record]=$this->provider->record($id);
+            if ($providerStatus===200 && $this->importer->import($id,$record))
+                [$status,$body]=($this->resolve)($id);
+        }
         if ($status === 404) {
             $known=$this->index?->lookup($id);
             if ($known!==null) {
