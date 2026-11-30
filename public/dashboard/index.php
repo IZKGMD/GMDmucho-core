@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Core\Environment;
+use MuchoCore\Music\NewgroundsSource;
+use MuchoCore\Music\YouTubeSource;
 use MuchoCore\Branding\BrandingService;
 use MuchoCore\Database\Database;
 use MuchoCore\Security\RateLimiter;
@@ -465,6 +467,20 @@ if ($action === 'upload') {
         pdRedirect();
     }
 
+    try {
+        $newgroundsId = NewgroundsSource::parse($_POST['newgrounds_source'] ?? null);
+        $youtubeId = YouTubeSource::parse($_POST['youtube_source'] ?? null);
+        if ($youtubeId !== null && $newgroundsId !== null) {
+            throw new InvalidArgumentException('Choose one source for this recording.');
+        }
+        if ($youtubeId !== null && ($_POST['redistribution_allowed'] ?? '') !== '1') {
+            throw new InvalidArgumentException('Confirm permission to redistribute the uploaded audio.');
+        }
+    } catch (InvalidArgumentException $error) {
+        pdFlash($error->getMessage(), 'error');
+        pdRedirect();
+    }
+
     if (
         !isset($_FILES['music_file']) ||
         ($_FILES['music_file']['error'] ?? -1) !== UPLOAD_ERR_OK
@@ -540,9 +556,9 @@ if ($action === 'upload') {
 
         $stmt = $db->prepare(
             'INSERT INTO songs
-                (name, author_id, author_name, size, download_url, is_verified)
+                (name, author_id, author_name, size, download_url, is_verified, newgrounds_id, youtube_id)
              VALUES
-                (:name, :author_id, :author_name, :size, :download_url, 0)'
+                (:name, :author_id, :author_name, :size, :download_url, 0, :newgrounds_id, :youtube_id)'
         );
 
         $stmt->execute([
@@ -551,6 +567,8 @@ if ($action === 'upload') {
             'author_name' => $artist,
             'size' => round($size / 1024 / 1024, 2),
             'download_url' => $downloadUrl,
+            'newgrounds_id' => $newgroundsId,
+            'youtube_id' => $youtubeId,
         ]);
 
         $songId = (int)$db->lastInsertId();
@@ -1741,6 +1759,19 @@ body.dashboard-page .topbar{
                         <div class="field">
                             <label>Artist</label>
                             <input type="text" name="artist" maxlength="128" value="<?=pdH($account['username'])?>" required>
+                        </div>
+                        <div class="field">
+                            <label for="newgrounds-source">Newgrounds Audio ID or track URL (optional)</label>
+                            <input type="text" id="newgrounds-source" name="newgrounds_source" maxlength="160" aria-describedby="music-permission">
+                            <small id="music-permission">Upload an MP3 you made or have permission to redistribute.</small>
+                        </div>
+                        <div class="field">
+                            <label for="youtube-source">YouTube video link (optional)</label>
+                            <input type="url" id="youtube-source" name="youtube_source" maxlength="512" placeholder="https://www.youtube.com/watch?v=..." aria-describedby="youtube-permission">
+                            <small id="youtube-permission">Links identify the recording. Upload the authorized MP3 separately; YouTube audio is not downloaded.</small>
+                        </div>
+                        <div class="field">
+                            <label><input type="checkbox" name="redistribution_allowed" value="1"> I have permission to redistribute the uploaded recording.</label>
                         </div>
                     </div>
 
