@@ -38,3 +38,11 @@ $wrong=new NewgroundsProvider(static fn(int $id):array=>[200,['id'=>43,'title'=>
 check($wrong->lookup(42)[0]===503,'wrong upstream ID rejected');
 $unlicensed=new NewgroundsProvider(static fn(int $id):array=>[200,['id'=>$id,'title'=>'Fixture','artist'=>'Fixture']]);
 check($unlicensed->lookup(42)[0]===503,'metadata permission required');
+
+require __DIR__.'/../../src/Music/NewgroundsMetadataIndex.php';
+$index=new \MuchoCore\Music\NewgroundsMetadataIndex(__DIR__.'/../../resources/newgrounds');
+$indexed=new NewgroundsApi(static fn(int $id):array=>[404,[]],null,$index);
+[$code,$response]=$indexed->handle('metadata',['id'=>'576668']);
+check($code===200&&$response['metadata']['id']===576668&&$response['metadata']['title']==='The Art of Silence'&&$response['metadata']['artist']==='wr1t3r','verified real public metadata');
+check($indexed->handle('resolve',['id'=>'576668'])[1]['reason']==='metadata_only','real metadata is not an approved audio file');
+check($indexed->handle('metadata',['id'=>'2147483647'])[0]===404,'unknown ID not fabricated');

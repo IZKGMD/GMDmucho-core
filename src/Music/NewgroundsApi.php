@@ -8,7 +8,7 @@ use InvalidArgumentException;
 final class NewgroundsApi
 {
     private \Closure $resolve;
-    public function __construct(callable $resolve, private ?NewgroundsProvider $provider = null)
+    public function __construct(callable $resolve, private ?NewgroundsProvider $provider = null, private ?NewgroundsMetadataIndex $index = null)
     {
         $this->resolve = \Closure::fromCallable($resolve);
     }
@@ -16,7 +16,7 @@ final class NewgroundsApi
     public function handle(string $op, array $query): array
     {
         if ($op === 'health') {
-            return [200, ['version'=>1, 'service'=>'MuchoNewgrounds', 'mode'=>'approved_catalog',
+            return [200, ['version'=>1, 'service'=>'MuchoNewgrounds', 'mode'=>'approved_catalog_and_metadata_index',
                 'external_provider'=>$this->provider===null?'not_configured':'configured', 'status'=>'ok']];
         }
         if (!in_array($op,['resolve','metadata'],true)) return [404, ['version'=>1,'error'=>'unknown_operation']];
@@ -25,6 +25,11 @@ final class NewgroundsApi
         if ($id === null) return [400, ['version'=>1,'error'=>'invalid_newgrounds_id']];
         [$status,$body] = ($this->resolve)($id);
         if ($status === 404) {
+            $known=$this->index?->lookup($id);
+            if ($known!==null) {
+                if ($op==='metadata') return [200,['version'=>1,'metadata'=>$known]];
+                return [404,['version'=>1,'error'=>'track_unavailable','reason'=>'metadata_only','newgrounds_id'=>$id,'metadata'=>$known]];
+            }
             if ($this->provider !== null) {
                 [$externalStatus,$external] = $this->provider->lookup($id);
                 if ($op === 'metadata' || $externalStatus !== 200) return [$externalStatus,$external];

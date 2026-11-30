@@ -5,6 +5,7 @@ use MuchoCore\Core\Environment;
 use MuchoCore\Music\MusicLibrary;
 use MuchoCore\Music\NewgroundsApi;
 use MuchoCore\Music\NewgroundsProvider;
+use MuchoCore\Music\NewgroundsMetadataIndex;
 use MuchoCoreLegacySongs\NetworkCatalog;
 
 require_once __DIR__.'/bootstrap.php';
@@ -21,7 +22,7 @@ try {
         $dir = (string)Environment::get('MUCHO_LEGACY_SONGS_DIR', MUCHO_V2_ROOT.'/storage/music-public');
         return (new MusicLibrary($db,new NetworkCatalog($db,['/music/'=>$dir])))
             ->handle('newgrounds',['id'=>(string)$id]);
-    }, $provider);
+    }, $provider,new NewgroundsMetadataIndex(MUCHO_V2_ROOT.'/resources/newgrounds'));
     [$status,$body] = $api->handle($op,$_GET);
     muchoV2Send($body,$status);
 } catch (Throwable $e) {
