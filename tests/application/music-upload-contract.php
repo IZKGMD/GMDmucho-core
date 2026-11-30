@@ -45,11 +45,13 @@ foreach ($checks as [$haystack, $needle, $name]) {
 echo "MUCHOCORE_MUSIC_CONTRACT_OK\n";
 
 require_once __DIR__ . '/../../src/Music/NewgroundsSource.php';
+require_once __DIR__ . '/../../src/Music/YouTubeSource.php';
 require_once __DIR__ . '/../../src/Music/MusicLibrary.php';
 require_once __DIR__ . '/../../patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
 
 use MuchoCore\Music\MusicLibrary;
 use MuchoCore\Music\NewgroundsSource;
+use MuchoCore\Music\YouTubeSource;
 use MuchoCoreLegacySongs\NetworkCatalog;
 
 function musicCheck(bool $condition, string $message): void
@@ -71,6 +73,12 @@ foreach (['https://newgrounds.com.example/audio/listen/12345', 'https://example.
     }
 }
 
+musicCheck(YouTubeSource::parse('https://youtu.be/AbCdEf123_4?si=abc') === 'AbCdEf123_4', 'YouTube short link');
+musicCheck(YouTubeSource::parse('https://www.youtube.com/watch?v=AbCdEf123_4&t=2') === 'AbCdEf123_4', 'YouTube watch link');
+foreach (['https://youtube.com.evil.test/watch?v=AbCdEf123_4', 'http://youtu.be/AbCdEf123_4', 'https://youtube.com/watch?v[]=AbCdEf123_4', 'https://user@youtube.com/watch?v=AbCdEf123_4'] as $bad) {
+    try { YouTubeSource::parse($bad); throw new RuntimeException('Invalid YouTube source accepted'); }
+    catch (InvalidArgumentException) {}
+}
 $musicDir = sys_get_temp_dir() . '/mucho-music-contract-' . bin2hex(random_bytes(8));
 mkdir($musicDir, 0700);
 $mp3 = $musicDir . '/fixture.mp3';
@@ -88,6 +96,8 @@ try {
     $db->exec('CREATE TABLE levels (level_id INTEGER, song_id INTEGER, is_deleted INT, is_unlisted INT, unlisted2 INT)');
     $db->exec('INSERT INTO levels VALUES (40, 3, 0, 0, 0), (41, 0, 0, 0, 0), (42, 3, 0, 1, 0), (43, 12345, 0, 0, 0)');
 
+    $db->exec('ALTER TABLE songs ADD COLUMN youtube_id TEXT');
+    $db->exec("UPDATE songs SET youtube_id='AbCdEf123_4' WHERE id IN (4,5)");
     $catalog = new NetworkCatalog($db, ['/music/' => $musicDir]);
     $library = new MusicLibrary($db, $catalog);
     [$status, $body] = $library->handle('catalog', []);
@@ -111,6 +121,11 @@ try {
     musicCheck($library->handle('newgrounds', ['id' => '12346'])[0] === 404, 'Pending source');
     musicCheck($library->handle('newgrounds', ['id' => ['12345']])[0] === 400, 'Malformed source query');
     musicCheck(!array_key_exists('source', $catalog->handle('track', ['id' => '3'])[1]['track']), 'Legacy contract');
+    [$ytStatus, $yt] = $library->handle('youtube', ['id' => 'https://youtu.be/AbCdEf123_4']);
+    musicCheck($ytStatus === 200 && $yt['track']['id'] === 4 && $yt['track']['source'] === null, 'YouTube attribution resolves independent Custom ID');
+    musicCheck($yt['track']['attribution']['url'] === 'https://www.youtube.com/watch?v=AbCdEf123_4', 'Canonical attribution');
+    musicCheck($library->handle('youtube', ['id' => 'ZZZZZZZZZZZ'])[0] === 404, 'Unavailable authorized file');
+    musicCheck($library->handle('youtube', ['id' => ['x']])[0] === 400, 'Malformed source');
 } finally {
     unlink($mp3);
     rmdir($musicDir);
