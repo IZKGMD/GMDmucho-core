@@ -201,6 +201,25 @@ try {
     if ($repo->search(0, '', 22, 0, 10, 0, ['gauntlet' => '999'])['total'] !== 0) {
         throw new RuntimeException('Regular and unknown Gauntlet searches must stay separate.');
     }
+    foreach (['bad', '2junk', ['2'], -2, '999'] as $invalidGauntlet) {
+        $invalid = $repo->search(0, '', 22, 0, 10, 0, ['gauntlet' => $invalidGauntlet]);
+        if ($invalid !== ['levels' => [], 'total' => 0]) {
+            throw new RuntimeException('Invalid Gauntlet must never fall back to ordinary levels.');
+        }
+    }
+    foreach (['0', 0, ''] as $ordinaryFlag) {
+        $ordinary = $repo->search(0, '', 22, 0, 10, 0, ['gauntlet' => $ordinaryFlag]);
+        if ($ordinary['total'] !== 12 || count($ordinary['levels']) !== 10 ||
+            array_key_exists('is_gauntlet', $ordinary['levels'][0])) {
+            throw new RuntimeException('Empty Gauntlet flag must preserve ordinary search.');
+        }
+    }
+    $db->exec('UPDATE mucho_gauntlets SET enabled=0 WHERE id=2');
+    if ($repo->search(0, '', 22, 0, 10, 0, ['gauntlet'=>'2']) !== ['levels'=>[], 'total'=>0]) {
+        throw new RuntimeException('Disabled Gauntlet must return no levels.');
+    }
+    $db->exec('UPDATE mucho_gauntlets SET enabled=1 WHERE id=2');
+    echo "PASS Gauntlet projection, invalid IDs, disabled packs and ordinary search\n";
     // Insane and Demon share a stored difficulty. Only the ordinary level is returned.
     $db->exec('UPDATE levels SET difficulty=6,epic=2 WHERE level_id=1');
     $db->exec('UPDATE levels SET difficulty=6,demon=1,epic=3 WHERE level_id=2');
