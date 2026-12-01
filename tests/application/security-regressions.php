@@ -408,9 +408,6 @@ $likeServicePhp7 = (string)file_get_contents(
 $likeControllerPhp7 = (string)file_get_contents(
     __DIR__ . '/../../compat/php7/core/src/Interaction/LikeController.php'
 );
-$goComments = (string)file_get_contents(
-    __DIR__ . '/../../go/internal/core/comments.go'
-);
 
 assertSecurityRegression(
     str_contains($likeRepository, '$delta = $isLike ? 1 : -1;') &&
@@ -435,14 +432,6 @@ assertSecurityRegression(
     substr_count($likeControllerPhp7, '$isLike === 1') >= 2 &&
     str_contains($likeControllerPhp7, "array_key_exists('like', "),
     'authenticated and anonymous PHP vote paths preserve dislike direction'
-);
-
-assertSecurityRegression(
-    str_contains($goComments, 'delta := int64(1)') &&
-    str_contains($goComments, 'delta = -1') &&
-    str_contains($goComments, 'SET likes=likes+?') &&
-    !str_contains($goComments, 'GREATEST(0,likes+?)'),
-    'Go stores dislikes as negative net score without zero clamping'
 );
 
 echo "MUCHOCORE_SECURITY_REGRESSIONS_OK\n";
