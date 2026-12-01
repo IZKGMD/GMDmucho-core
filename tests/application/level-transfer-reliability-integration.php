@@ -315,6 +315,34 @@ SQL);
     $check(!$service->delete($id, 1, 'pass-1'), 'repeated delete cannot mutate a deleted level');
     $check(!$service->updateDescription($id, 1, 'pass-1', 'RGVsZXRlZA==', 22),
         'deleted level description cannot be edited');
+    // Real migration, after the optional-backend outage scenarios.
+    (require dirname(__DIR__, 2) . '/database/migrations/20260928_001_intelligence_scale.php')->up($db);
+    $revisionService = new LevelRevisionService($db);
+    $revisionData = $data;
+    $revisionData['levelName'] = 'Revision original';
+    $revisionId = $service->upload(1, 'pass-1', $revisionData);
+    $check(count($revisionService->list($revisionId)) === 1, 'initial upload records restorable revision');
+    $revisionData['levelID'] = (string)$revisionId;
+    $check($service->upload(1, 'pass-1', $revisionData) === $revisionId
+        && count($revisionService->list($revisionId)) === 1, 'identical upload deduplicates revision');
+    $revisionData['levelName'] = 'Revision renamed';
+    $revisionData['auto'] = '1';
+    $check($service->upload(1, 'pass-1', $revisionData) === $revisionId
+        && count($revisionService->list($revisionId)) === 2, 'metadata-only upload creates revision');
+    $check($revisionService->restore($revisionId, 1), 'restore original revision');
+    $restored = $transferRepository->findLevel($revisionId);
+    $check($restored['name'] === 'Revision original' && (int)$restored['auto_level'] === 0
+        && $restored['level_data'] === $data['levelString'], 'restore preserves payload and Auto metadata');
+    $corrupt = $db->prepare('UPDATE mucho_level_revisions SET payload_gzip=? WHERE level_id=? AND revision_no=2');
+    $corrupt->execute([gzencode('different level payload'), $revisionId]);
+    $check(!$revisionService->restore($revisionId, 2), 'valid gzip with mismatching SHA-256 cannot be restored');
+    $check($transferRepository->findLevel($revisionId)['name'] === 'Revision original',
+        'corrupt backup does not mutate live level');
+    $db->prepare('UPDATE mucho_level_revisions SET payload_gzip=NULL WHERE level_id=? AND revision_no=2')->execute([$revisionId]);
+    $check($service->upload(1, 'pass-1', $revisionData) === $revisionId
+        && count($revisionService->list($revisionId)) === 3, 'missing revision payload is replaced on next save');
+    $check(!$db->inTransaction(), 'revision operations leave no open transaction');
+
     echo "MUCHOCORE_PHP8_LEVEL_TRANSFER_RELIABILITY_OK\n";
 } finally {
     $db = null;

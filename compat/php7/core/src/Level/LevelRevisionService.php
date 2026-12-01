@@ -7,6 +7,8 @@ use PDO;
 use Throwable;
 final class LevelRevisionService
 {
+    const SNAPSHOT_FIELDS = ['name', 'description', 'level_version', 'game_version', 'binary_version', 'length', 'audio_track', 'song_id', 'auto_level', 'copy_password', 'original_level_id', 'two_player', 'object_count', 'coins', 'requested_stars', 'is_unlisted', 'unlisted2', 'wt', 'wt2', 'extra_string', 'level_info', 'settings_string', 'song_ids', 'sfx_ids', 'ldm', 'ts'];
+
     public function __construct(PDO $pdo)
     {
         $this->pdo = $pdo;
@@ -20,18 +22,26 @@ final class LevelRevisionService
         }
         try {
             $hash = hash('sha256', $payload);
-            $latest = $this->pdo->prepare('SELECT revision_no,payload_sha256
+            $snapshot = \mucho7_json_encode(self::snapshot($level), JSON_THROW_ON_ERROR);
+            $latest = $this->pdo->prepare('SELECT revision_no,payload_sha256,snapshot_json,
+                        payload_gzip IS NOT NULL AS has_payload
                  FROM mucho_level_revisions
                  WHERE level_id=:level_id
                  ORDER BY revision_no DESC
                  LIMIT 1');
             $latest->execute(['level_id' => $levelId]);
             $row = $latest->fetch(PDO::FETCH_ASSOC);
-            if ($row && hash_equals((string) $row['payload_sha256'], $hash)) {
+            if ($row && (int)$row['has_payload'] === 1
+                && hash_equals((string)$row['payload_sha256'], $hash)
+                && hash_equals((string)$row['snapshot_json'], $snapshot)) {
                 return (int) $row['revision_no'];
             }
             $revision = $row ? (int) $row['revision_no'] + 1 : 1;
             $gzip = function_exists('gzencode') ? gzencode($payload, 6) : false;
+            if ($gzip === false) {
+                return null;
+            }
+
             $stmt = $this->pdo->prepare('INSERT INTO mucho_level_revisions
                     (level_id,revision_no,payload_sha256,payload_gzip,
                      snapshot_json,changed_by_account_id,reason)
@@ -41,12 +51,8 @@ final class LevelRevisionService
             $stmt->bindValue(':level_id', $levelId, PDO::PARAM_INT);
             $stmt->bindValue(':revision_no', $revision, PDO::PARAM_INT);
             $stmt->bindValue(':hash', $hash);
-            if ($gzip === false) {
-                $stmt->bindValue(':gzip', null, PDO::PARAM_NULL);
-            } else {
-                $stmt->bindValue(':gzip', $gzip, PDO::PARAM_LOB);
-            }
-            $stmt->bindValue(':snapshot', \mucho7_json_encode(self::snapshot($level), JSON_THROW_ON_ERROR));
+            $stmt->bindValue(':gzip', $gzip, PDO::PARAM_LOB);
+            $stmt->bindValue(':snapshot', $snapshot);
             $stmt->bindValue(':account_id', $changedByAccountId > 0 ? $changedByAccountId : null, $changedByAccountId > 0 ? PDO::PARAM_INT : PDO::PARAM_NULL);
             $stmt->bindValue(':reason', substr($reason, 0, 64));
             $stmt->execute();
@@ -85,15 +91,17 @@ final class LevelRevisionService
         if (!$revision || $revision['payload_gzip'] === null) {
             return false;
         }
-        $payload = function_exists('gzdecode') ? @gzdecode((string) $revision['payload_gzip']) : false;
-        if ($payload === false) {
+        $payload = function_exists('gzdecode') ? @gzdecode((string)$revision['payload_gzip'], LevelValidator::MAX_LEVEL_DATA) : false;
+        if ($payload === false || $payload === ''
+            || strlen($payload) > LevelValidator::MAX_LEVEL_DATA
+            || !hash_equals((string)$revision['payload_sha256'], hash('sha256', $payload))) {
             return false;
         }
         $snapshot = \mucho7_json_decode((string) $revision['snapshot_json'], true);
         if (!is_array($snapshot)) {
             return false;
         }
-        $fields = ['name', 'description', 'level_version', 'game_version', 'binary_version', 'length', 'audio_track', 'song_id', 'copy_password', 'original_level_id', 'two_player', 'object_count', 'coins', 'requested_stars', 'is_unlisted', 'unlisted2', 'wt', 'wt2', 'extra_string', 'level_info', 'settings_string', 'song_ids', 'sfx_ids', 'ldm', 'ts'];
+        $fields = self::SNAPSHOT_FIELDS;
         $sets = ['level_data=:level_data', 'updated_at=CURRENT_TIMESTAMP'];
         $params = ['level_data' => $payload, 'level_id' => $levelId];
         foreach ($fields as $field) {
@@ -124,7 +132,7 @@ final class LevelRevisionService
     }
     private static function snapshot(array $level): array
     {
-        $fields = ['name', 'description', 'level_version', 'game_version', 'binary_version', 'length', 'audio_track', 'song_id', 'copy_password', 'original_level_id', 'two_player', 'object_count', 'coins', 'requested_stars', 'is_unlisted', 'unlisted2', 'wt', 'wt2', 'extra_string', 'level_info', 'settings_string', 'song_ids', 'sfx_ids', 'ldm', 'ts'];
+        $fields = self::SNAPSHOT_FIELDS;
         $snapshot = [];
         foreach ($fields as $field) {
             if (array_key_exists($field, $level)) {
