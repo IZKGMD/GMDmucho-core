@@ -547,21 +547,21 @@ final class ThreadService
                  WHERE un.thread_id=t.id
                    AND un.id>GREATEST(m.last_read_message_id,m.last_cleared_message_id)
                    AND un.sender_account_id<>:actor_unread) AS unread_count,
-                (SELECT lm.sender_account_id
-                 FROM mucho_thread_messages lm WHERE lm.thread_id=t.id
-                 ORDER BY lm.id DESC LIMIT 1) AS last_sender,
-                (SELECT UNIX_TIMESTAMP(lm.created_at)
-                 FROM mucho_thread_messages lm WHERE lm.thread_id=t.id
-                 ORDER BY lm.id DESC LIMIT 1) AS last_timestamp,
-                (SELECT sa.username FROM mucho_thread_messages lm
-                 JOIN accounts sa ON sa.account_id=lm.sender_account_id
-                 WHERE lm.thread_id=t.id ORDER BY lm.id DESC LIMIT 1) AS last_username,
+                lm.sender_account_id AS last_sender,
+                UNIX_TIMESTAMP(lm.created_at) AS last_timestamp,
+                sa.username AS last_username,
                 peer.account_id AS peer_account_id,
                 peer.username AS peer_username,
                 pp.cube AS peer_cube,pp.color1 AS peer_color1,
                 pp.color2 AS peer_color2,pp.special AS peer_special
             FROM mucho_threads t
             JOIN mucho_thread_members m ON m.thread_id=t.id
+            LEFT JOIN mucho_thread_messages lm ON lm.id=(
+                SELECT latest.id FROM mucho_thread_messages latest
+                WHERE latest.thread_id=t.id AND latest.id>m.last_cleared_message_id
+                ORDER BY latest.id DESC LIMIT 1
+            )
+            LEFT JOIN accounts sa ON sa.account_id=lm.sender_account_id
             LEFT JOIN accounts peer ON peer.account_id=(
               CASE WHEN t.dm_low=:actor_peer THEN t.dm_high ELSE t.dm_low END
             ) AND t.is_dm=1

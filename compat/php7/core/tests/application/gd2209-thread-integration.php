@@ -439,6 +439,79 @@ try {
         && $service->search(2,'pass-2',$historyGroup,$literal,0) === [],
         'departed member cannot access legacy message history or search');
 
+    // Read acknowledgement is atomic across multiple conversations, and
+    // a cleared conversation must not expose old sender/time metadata.
+    $readGroup = $service->create(1,'pass-1','Unread regression');
+    $check($readGroup > 0 && $service->invite(1,'pass-1',$readGroup,2)
+        && $service->respondThreadInvite(2,'pass-2',$readGroup,true), 'read fixture has two members');
+    $postFixture->execute([$readGroup,'unread fixture']);
+    $readId = (int)$db->lastInsertId();
+    $getRead = static function (int $thread) use ($db): int {
+        $q = $db->prepare('SELECT last_read_message_id FROM mucho_thread_members WHERE thread_id=? AND account_id=2');
+        $q->execute([$thread]);
+        return (int)$q->fetchColumn();
+    };
+    $action = new Gd2209ThreadActionService($db,new AccountAuthenticator($db));
+    $check(!$action->change(2,'pass-2',0,3,$readGroup . ',' . ($readGroup+100000))
+        && $getRead($readGroup) === 0 && !$db->inTransaction(),
+        'invalid later thread rolls back prior read acknowledgement');
+    $other = $connect($name);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT id FROM mucho_threads WHERE id=' . $readGroup . ' FOR UPDATE')->fetchColumn();
+        $locked = false;
+        try {
+            $action->change(2,'pass-2',0,3,$readGroup . ',' . $dm);
+        } catch (PDOException $error) {
+            $locked = (int)($error->errorInfo[1] ?? 0) === 1205;
+            if (!$locked) {
+                throw $error;
+            }
+        }
+        $check($locked && !$db->inTransaction() && $getRead($readGroup) === 0,
+            'read acknowledgement waits for conversation lock and rolls back on timeout');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+    $check($action->change(2,'pass-2',0,3,$readGroup . ',' . $dm)
+        && $getRead($readGroup) === $readId
+        && $action->change(2,'pass-2',0,3,$dm . ',' . $readGroup)
+        && $getRead($readGroup) === $readId, 'reverse-order batch remains idempotent');
+
+    $readRow = static function () use ($service,$readGroup): array {
+        $page = $service->nativeThreads(2,'pass-2',0,2);
+        foreach ($page['rows'] as $row) {
+            if ((int)$row['id'] === $readGroup) {
+                return $row;
+            }
+        }
+        throw new RuntimeException('Missing unread fixture conversation');
+    };
+    $row = $readRow();
+    $check((int)$row['unread_count'] === 0 && (int)$row['last_sender'] === 1
+        && (int)$row['last_timestamp'] > 0 && $row['last_username'] === 'Owner',
+        'read acknowledgement preserves visible latest message metadata');
+    $check($action->change(2,'pass-2',$readGroup,1,''), 'member clears own conversation history');
+    $row = $readRow();
+    $check((int)$row['unread_count'] === 0 && $row['last_sender'] === null
+        && $row['last_timestamp'] === null && $row['last_username'] === null,
+        'clear history hides latest sender timestamp and username');
+    $check(count($service->messages(1,'pass-1',$readGroup,0)) === 1,
+        'clearing one member history preserves the peer copy');
+    $postFixture->execute([$readGroup,'new visible message']);
+    $freshId = (int)$db->lastInsertId();
+    $row = $readRow();
+    $check((int)$row['unread_count'] === 1 && (int)$row['last_sender'] === 1
+        && $row['last_username'] === 'Owner', 'new message restores preview and unread count');
+    $check($service->deleteOwnMessage(1,'pass-1',$readGroup,$freshId), 'sender deletes new message');
+    $row = $readRow();
+    $check((int)$row['unread_count'] === 0 && $row['last_sender'] === null
+        && $row['last_timestamp'] === null && $row['last_username'] === null,
+        'deleted visible message cannot revive cleared preview');
+    $check(!$db->inTransaction(), 'read operations close transactions');
+
     $db->exec('DELETE FROM accounts WHERE account_id=1');
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_threads')->fetchColumn() === 0, 'deleting owner cascades thread deletion');
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_thread_messages')->fetchColumn() === 0, 'deleting thread cascades messages');

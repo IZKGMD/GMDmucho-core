@@ -47,22 +47,44 @@ final class Gd2209ThreadActionService
     private function markRead(int $actor, string $value): bool
     {
         $ids = self::positiveIds($value);
+        sort($ids, SORT_NUMERIC);
         $this->db->beginTransaction();
         try {
+            // Acquire conversation locks in the same order for every batch,
+            // before membership locks, just as send and clear-history do.
+            $lock = $this->db->prepare('SELECT id FROM mucho_threads WHERE id=? FOR UPDATE');
+            $member = $this->db->prepare('SELECT 1 FROM mucho_thread_members
+                WHERE thread_id=? AND account_id=? FOR UPDATE');
+            $latest = $this->db->prepare('SELECT id FROM mucho_thread_messages
+                WHERE thread_id=? ORDER BY id DESC LIMIT 1 FOR UPDATE');
+            $update = $this->db->prepare('UPDATE mucho_thread_members
+                SET last_read_message_id=GREATEST(last_read_message_id,?)
+                WHERE thread_id=? AND account_id=?');
             foreach ($ids as $thread) {
-                $q = $this->db->prepare('SELECT 1 FROM mucho_thread_members
-                     WHERE thread_id=:thread AND account_id=:actor FOR UPDATE');
-                $q->execute(['thread' => $thread, 'actor' => $actor]);
-                if ($q->fetchColumn() === false) {
+                $lock->execute([$thread]);
+                $exists = $lock->fetchColumn() !== false;
+                $lock->closeCursor();
+                if (!$exists) {
                     $this->db->rollBack();
                     return false;
                 }
-                $update = $this->db->prepare('UPDATE mucho_thread_members
-                     SET last_read_message_id=GREATEST(last_read_message_id,:latest)
-                     WHERE account_id=:actor AND thread_id=:thread');
-                $update->execute(['latest' => $this->messageMax($thread), 'actor' => $actor, 'thread' => $thread]);
+                $member->execute([$thread,$actor]);
+                $allowed = $member->fetchColumn() !== false;
+                $member->closeCursor();
+                if (!$allowed) {
+                    $this->db->rollBack();
+                    return false;
+                }
+                // A locking read sees the current maximum even if an earlier
+                // statement in this batch opened a repeatable-read snapshot.
+                $latest->execute([$thread]);
+                $id = (int)$latest->fetchColumn();
+                $latest->closeCursor();
+                $update->execute([$id,$thread,$actor]);
             }
-            $this->db->commit();
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit read acknowledgement');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -71,6 +93,7 @@ final class Gd2209ThreadActionService
             throw $e;
         }
     }
+
     /** Returns success only if the actor is allowed to perform this mode. */
     public function change(int $actor, string $credential, int $thread, int $mode, string $value): bool
     {
