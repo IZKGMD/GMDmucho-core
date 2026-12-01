@@ -62,7 +62,7 @@ $php8OnlyDiagnosticHashes=array(
     'src/Score/LevelScoreController.php'=>'22e26c358f19ed939671ffcfa184898bb1b8e5479143ba45b82fb67b7f1163b0',
     'src/Social/ThreadService.php'=>'736d728e9905b96f59036b7090a0d637167a86357a5ae9382fb2af094560a81e',
     'tests/application/gd2209-thread-integration.php'=>'40b72d2aeba970da2d1325c5d47f830bd2295fb3b27c9a03e25df92e524cc3a0',
-    'src/Level/LevelRepository.php'=>'fde92e0730b2d00064c1054a6de4c8ed25858eeb468a78635e5d4ea9f3238359',
+    'src/Level/LevelRepository.php'=>'e5147f6e4f1713ca162754f0573fbbacab570d4d2f4a84f4e383041b817d1866',
     'src/Protocol/GdLevelListEncoder.php'=>'92dcc92c8f1bd0f93a9c280b8bdc0760931ef6e6f48dc75cb2e4a4b54603efe1',
 );
 // A newly added migration must be compiled and tracked before any runtime

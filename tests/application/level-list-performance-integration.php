@@ -154,6 +154,46 @@ try {
     if (array_map('intval', array_column($mythic['levels'], 'level_id')) !== [2]) {
         throw new RuntimeException('Mythic search returned the wrong levels.');
     }
+    // Different award categories must form a single OR group while all
+    // other filters (including visibility and game version) still apply.
+    $db->exec('UPDATE levels SET length=0 WHERE level_id=1');
+    $db->exec('UPDATE levels SET featured=1 WHERE level_id=3');
+    $db->exec('UPDATE levels SET epic=1,length=0 WHERE level_id=4');
+    $db->exec('UPDATE levels SET auto_level=1,difficulty=6,length=0 WHERE level_id=5');
+    $db->exec('UPDATE levels SET epic=1,is_deleted=1,length=0 WHERE level_id=6');
+    $db->exec('UPDATE levels SET epic=2,is_unlisted=1,length=0 WHERE level_id=7');
+    $db->exec('UPDATE levels SET epic=3,unlisted2=1,length=0 WHERE level_id=8');
+    $db->exec('UPDATE levels SET featured=1,game_version=23,length=0 WHERE level_id=9');
+    $checkIds = static function (array $result, array $expected, int $total, string $label): void {
+        if (array_map('intval', array_column($result['levels'], 'level_id')) !== $expected
+            || $result['total'] !== $total) {
+            throw new RuntimeException('Level filter regression: ' . $label);
+        }
+        echo 'PASS ' . $label . PHP_EOL;
+    };
+    $awards = ['featured'=>'1','epic'=>'1','legendary'=>'1','mythic'=>'1'];
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, $awards), [4,3,2,1], 4,
+        'award union respects visibility and supported game version');
+    $checkIds($repo->search(0, '', 22, 2, 2, 0, $awards), [2,1], 4,
+        'award union preserves exact pagination count');
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, ['legendary'=>'1','mythic'=>'1']), [2,1], 2,
+        'mutually exclusive epic tiers can be selected together');
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, $awards + ['len'=>'0']), [4,1], 2,
+        'award union still intersects with Tiny filter');
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, ['len'=>'0']), [5,4,1], 3,
+        'zero length is a valid Tiny category');
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, ['len'=>'0,1']), [12,11,10,5,4,3,2,1], 8,
+        'Tiny and Short can be selected together');
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, ['diff'=>'5']), [1], 1,
+        'normal difficulty excludes auto and demon');
+    $checkIds($repo->search(0, '', 22, 0, 10, 0, ['diff'=>'-3']), [5], 1,
+        'Auto filter still selects auto levels');
+    foreach (['', 'not-a-user', '0'] as $invalidUser) {
+        $checkIds($repo->search(5, $invalidUser, 22, 0, 10), [], 0,
+            'invalid user search does not fall back to global levels: ' . $invalidUser);
+    }
+    $checkIds($repo->search(10, '0', 22, 0, 10), [], 0,
+        'zero remains invalid as a pack level ID');
     echo "MUCHOCORE_LEVEL_LIST_PERF_OK\n";
 } finally {
     $root->exec('DROP DATABASE IF EXISTS ' . $name);

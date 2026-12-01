@@ -98,6 +98,7 @@ final class LevelRepository
                 if ($marks) {
                     $where[] = 'l.difficulty IN (' . implode(',', $marks) . ')';
                     $where[] = 'l.demon = 0';
+                    $where[] = 'l.auto_level = 0';
                 }
             }
         }
@@ -116,20 +117,26 @@ final class LevelRepository
         if ((string) ($input['noStar'] ?? '0') === '1') {
             $where[] = 'l.stars = 0';
         }
-        if ((string) ($input['featured'] ?? '0') === '1') {
-            $where[] = 'l.featured > 0';
+        // Award filters are alternatives within one group, not independent
+        // requirements. Parentheses keep visibility and other filters mandatory.
+        $awards = [];
+        foreach ([
+            'featured' => 'l.featured > 0',
+            'epic' => 'l.epic = 1',
+            'legendary' => 'l.epic = 2',
+            'mythic' => 'l.epic = 3',
+        ] as $flag => $predicate) {
+            $value = $input[$flag] ?? '0';
+            if (is_scalar($value) && (string)$value === '1') {
+                $awards[] = $predicate;
+            }
         }
-        if ((string) ($input['epic'] ?? '0') === '1') {
-            $where[] = 'l.epic = 1';
+        if ($awards !== []) {
+            $where[] = '(' . implode(' OR ', $awards) . ')';
         }
-        if ((string) ($input['mythic'] ?? '0') === '1') {
-            $where[] = 'l.epic = 3';
-        }
-        if ((string) ($input['legendary'] ?? '0') === '1') {
-            $where[] = 'l.epic = 2';
-        }
+
         if (isset($input['len']) && (string) $input['len'] !== '-') {
-            $lengths = $this->idList((string) $input['len'], 10);
+            $lengths = $this->idList((string) $input['len'], 10, true);
             if ($lengths) {
                 $marks = [];
                 foreach ($lengths as $i => $value) {
@@ -174,12 +181,14 @@ final class LevelRepository
                 $order = 'l.likes DESC, l.level_id DESC';
                 break;
             case 5:
-                if (ctype_digit($search)) {
-                    $where[] = '(p.user_id = :uid OR l.account_id = :aid)';
-                    $params['uid'] = (int) $search;
-                    $params['aid'] = (int) $search;
+                if (!ctype_digit($search) || (int)$search <= 0) {
+                    return ['levels' => [], 'total' => 0];
                 }
+                $where[] = '(p.user_id = :uid OR l.account_id = :aid)';
+                $params['uid'] = (int)$search;
+                $params['aid'] = (int)$search;
                 break;
+
             case 6:
             case 17:
                 /* GD 2.1 only exposes featured levels; Epic is a later protocol surface. */
@@ -546,13 +555,13 @@ final class LevelRepository
         }
         return $ids;
     }
-    private function idList(string $value, int $max): array
+    private function idList(string $value, int $max, bool $allowZero = false): array
     {
         $result = [];
         foreach (preg_split('/[,\s]+/', trim($value)) ?: [] as $part) {
             if (ctype_digit($part)) {
                 $id = (int) $part;
-                if ($id > 0 && !in_array($id, $result, true)) {
+                if (($id > 0 || ($allowZero && $id === 0)) && !in_array($id, $result, true)) {
                     $result[] = $id;
                 }
             }
