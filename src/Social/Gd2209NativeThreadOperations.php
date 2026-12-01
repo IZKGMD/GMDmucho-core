@@ -65,8 +65,12 @@ final readonly class Gd2209NativeThreadOperations
 
         // Authenticated send-rate check; no client-supplied timestamp is trusted.
         $recent = $this->db->prepare(
-            'SELECT COUNT(*) FROM mucho_thread_messages
-             WHERE sender_account_id=:actor AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND'
+            'SELECT COUNT(*) FROM (
+                    SELECT id FROM mucho_thread_messages
+                    WHERE sender_account_id=:actor
+                      AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND
+                    LIMIT 20
+                 ) AS recent_messages'
         );
         $recent->execute(['actor'=>$actor]);
         if ((int)$recent->fetchColumn() >= 20) {
@@ -115,9 +119,12 @@ final readonly class Gd2209NativeThreadOperations
                 throw new RuntimeException('Inactive thread sender');
             }
             $fresh = $this->db->prepare(
-                'SELECT COUNT(*) FROM mucho_thread_messages
-                 WHERE sender_account_id=:actor
-                   AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND'
+                'SELECT COUNT(*) FROM (
+                    SELECT id FROM mucho_thread_messages
+                    WHERE sender_account_id=:actor
+                      AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND
+                    LIMIT 20
+                 ) AS recent_messages'
             );
             $fresh->execute(['actor'=>$actor]);
             if ((int)$fresh->fetchColumn() >= 20) {

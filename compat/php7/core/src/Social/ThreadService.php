@@ -405,9 +405,12 @@ final class ThreadService
                 $this->db->rollBack();
                 return 0;
             }
-            $rate = $this->db->prepare('SELECT COUNT(*) FROM mucho_thread_messages
-                 WHERE sender_account_id=:actor
-                   AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND');
+            $rate = $this->db->prepare('SELECT COUNT(*) FROM (
+                    SELECT id FROM mucho_thread_messages
+                    WHERE sender_account_id=:actor
+                      AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND
+                    LIMIT 20
+                 ) AS recent_messages');
             $rate->execute(['actor' => $accountId]);
             if ((int) $rate->fetchColumn() >= 20) {
                 $this->db->rollBack();

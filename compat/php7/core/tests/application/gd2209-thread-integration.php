@@ -59,6 +59,18 @@ try {
     foreach (require \mucho7_compiled_include(dirname(\MUCHO7_PROJECT_ROOT . '/tests/application', 2) . '/database/migrations/20261018_004_gd2209_native_threads.php') as $sql) {
         $db->exec($sql);
     }
+    $threadIndexMigration = require \mucho7_compiled_include(dirname(\MUCHO7_PROJECT_ROOT . '/tests/application', 2) . '/database/migrations/20261201_001_thread_sender_created_index.php');
+    $threadIndexMigration($db);
+    $threadIndexMigration($db);
+    $indexes = $db->query("SHOW INDEX FROM mucho_thread_messages WHERE Key_name='idx_thread_sender_created'")
+        ->fetchAll(PDO::FETCH_ASSOC);
+    $columns = [];
+    foreach ($indexes as $index) {
+        $columns[(int)$index['Seq_in_index']] = $index['Column_name'];
+    }
+    ksort($columns);
+    $check(array_values($columns) === ['sender_account_id','created_at'],
+        'sender-time index exists in correct column order after migration replay');
     foreach ([1 => 'Owner', 2 => 'Member', 3 => 'Stranger'] as $id => $username) {
         $stmt = $db->prepare('INSERT INTO accounts(account_id,username,password_hash,gjp2_hash)
              VALUES (:id,:username,:password,:gjp)');
