@@ -14,8 +14,23 @@ final readonly class UserRepository
 
     public function search(string $query, int $offset = 0, int $limit = 100): array
     {
+        $offset = max(0, $offset);
+        $limit = max(0, min(1000, $limit));
+        if ($limit === 0) {
+            return [];
+        }
+
         [$filter, $parameters] = $this->searchFilter($query);
+        // Materialize only the requested page before loading full profile data.
         $sql = '
+            WITH MatchedUsers AS (
+                SELECT a.account_id, COALESCE(p.stars, 0) AS sort_stars
+                FROM accounts a
+                LEFT JOIN profiles p ON p.account_id = a.account_id
+                WHERE ' . $filter . '
+                ORDER BY COALESCE(p.stars, 0) DESC, a.account_id ASC
+                LIMIT ' . $limit . ' OFFSET ' . $offset . '
+            )
             SELECT
                 COALESCE(p.stars, 0) AS stars,
                 COALESCE(p.moons, 0) AS moons,
@@ -48,27 +63,26 @@ final readonly class UserRepository
                 a.account_id,
                 a.username,
                 COALESCE(ar.code, \'user\') AS role_code,
-                COALESCE((SELECT c.tag FROM mucho_clan_members cm INNER JOIN mucho_clans c ON c.clan_id=cm.clan_id WHERE cm.account_id=a.account_id LIMIT 1), \'\') AS clan_tag
-            FROM accounts a
-            LEFT JOIN profiles p
-                ON p.account_id = a.account_id
-            LEFT JOIN roles ar
-                ON ar.id = a.role_id
-            WHERE ' . $filter . '
-            ORDER BY COALESCE(p.stars, 0) DESC, a.account_id ASC
-            LIMIT ' . (int)$limit . ' OFFSET ' . (int)$offset;
+                COALESCE((SELECT c.tag FROM mucho_clan_members cm
+                    INNER JOIN mucho_clans c ON c.clan_id=cm.clan_id
+                    WHERE cm.account_id=a.account_id LIMIT 1), \'\') AS clan_tag
+            FROM MatchedUsers matched
+            INNER JOIN accounts a ON a.account_id = matched.account_id
+            LEFT JOIN profiles p ON p.account_id = matched.account_id
+            LEFT JOIN roles ar ON ar.id = a.role_id
+            ORDER BY matched.sort_stars DESC, matched.account_id ASC';
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($parameters);
-
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        return $rows;
     }
 
     public function searchCount(string $query): int
     {
         [$filter, $parameters] = $this->searchFilter($query);
-        $join = isset($parameters['user_id']) ? ' LEFT JOIN profiles p ON p.account_id = a.account_id' : '';
-        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM accounts a' . $join . ' WHERE ' . $filter);
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM accounts a WHERE ' . $filter);
         $stmt->execute($parameters);
         return (int)$stmt->fetchColumn();
     }
@@ -80,7 +94,7 @@ final readonly class UserRepository
         $userId = ctype_digit($query) ? (int)$query : 0;
         if ($userId > 0) {
             $parameters['user_id'] = $userId;
-            $name .= ' OR p.user_id = :user_id';
+            $name .= ' OR EXISTS (SELECT 1 FROM profiles search_profile WHERE search_profile.user_id = :user_id AND search_profile.account_id = a.account_id)';
         }
         return ['a.is_active = 1 AND a.is_banned = 0 AND (' . $name . ')', $parameters];
     }
