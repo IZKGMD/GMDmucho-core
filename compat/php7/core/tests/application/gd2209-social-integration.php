@@ -152,6 +152,92 @@ try {
             $check($e->getMessage() === 'Unauthorized.', 'unauthorized writes/read require a valid account credential');
         }
     }
+    // Real InnoDB pair mutations and competing connection lock boundary.
+    $db->exec('ALTER TABLE accounts ADD friend_requests_state TINYINT NOT NULL DEFAULT 0');
+    $db->exec('CREATE TABLE friend_requests (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        account_id BIGINT UNSIGNED NOT NULL, to_account_id BIGINT UNSIGNED NOT NULL,
+        comment VARCHAR(140) NOT NULL DEFAULT "", is_read TINYINT NOT NULL DEFAULT 0,
+        UNIQUE KEY pair(account_id,to_account_id)
+    ) ENGINE=InnoDB');
+    $db->exec('CREATE TABLE friends (
+        account_id BIGINT UNSIGNED NOT NULL, friend_account_id BIGINT UNSIGNED NOT NULL,
+        is_new TINYINT NOT NULL DEFAULT 1, PRIMARY KEY(account_id,friend_account_id)
+    ) ENGINE=InnoDB');
+    $repo = new RelationshipRepository($db);
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=2');
+    $check(!$repo->createRequest(1,1,'') && !$repo->createRequest(1,999,''), 'invalid friend targets rejected');
+    $db->exec('UPDATE accounts SET friend_requests_state=1 WHERE account_id=2');
+    $check(!$repo->createRequest(1,2,''), 'closed friend requests respected');
+    $db->exec('UPDATE accounts SET friend_requests_state=0 WHERE account_id=2');
+
+    $other = $connect($database);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT account_id FROM accounts WHERE account_id=1 FOR UPDATE')->fetchColumn();
+        foreach ([
+            static function () use ($repo) { return $repo->createRequest(2,1,''); },
+            static function () use ($repo) { return $repo->block(2,1); },
+        ] as $mutation) {
+            $timedOut = false;
+            try {
+                $mutation();
+            } catch (PDOException $error) {
+                $timedOut = (int)($error->errorInfo[1] ?? 0) === 1205;
+                if (!$timedOut) throw $error;
+            }
+            $check($timedOut && !$db->inTransaction(), 'pair mutation waits for account lock and rolls back on timeout');
+        }
+        $check((int)$db->query('SELECT COUNT(*) FROM friend_requests')->fetchColumn() === 0
+            && (int)$db->query('SELECT COUNT(*) FROM blocks')->fetchColumn() === 0,
+            'timed-out pair mutations do not leak partial state');
+    } finally {
+        $other->rollBack();
+    }
+
+    $check($repo->createRequest(2,1,'') && !$repo->createRequest(1,2,''), 'crossed friend request rejected');
+    $requestId = (int)$db->query('SELECT id FROM friend_requests')->fetchColumn();
+    $check(!$repo->accept(3,$requestId), 'unrelated account cannot accept request');
+    $db->exec('UPDATE friend_requests SET is_read=2');
+    $check(!$repo->accept(1,$requestId), 'hidden request cannot be accepted');
+    $db->exec('UPDATE friend_requests SET is_read=0');
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=2');
+    $check(!$repo->accept(1,$requestId), 'banned sender cannot become a friend');
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=2');
+    $db->exec("INSERT INTO friend_requests(account_id,to_account_id,comment) VALUES (1,2,'legacy crossed request')");
+    $check($repo->accept(1,$requestId) && $repo->isFriend(1,2) && $repo->isFriend(2,1)
+        && (int)$db->query('SELECT COUNT(*) FROM friend_requests')->fetchColumn() === 0,
+        'accept creates symmetric friendship and consumes both legacy requests');
+
+    $db->exec("CREATE TRIGGER reject_block_cleanup BEFORE DELETE ON friends
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated relationship failure'");
+    try {
+        $failed = false;
+        try {
+            $repo->block(1,2);
+        } catch (PDOException) {
+            $failed = true;
+        }
+        $check($failed && $repo->isFriend(1,2) && $repo->isFriend(2,1)
+            && (int)$db->query('SELECT COUNT(*) FROM blocks')->fetchColumn() === 0
+            && !$db->inTransaction(), 'block cleanup failure rolls back the entire mutation');
+    } finally {
+        $db->exec('DROP TRIGGER reject_block_cleanup');
+    }
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=2');
+    $check($repo->block(1,2) && $repo->block(1,2)
+        && !$repo->isFriend(1,2) && !$repo->isFriend(2,1),
+        'blocking banned peer is permitted and idempotent');
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=2');
+    $check(!$repo->createRequest(1,2,'') && !$repo->createRequest(2,1,''),
+        'blocking prevents friend requests in both directions');
+    $check($repo->unblock(1,2) && $repo->createRequest(1,2,''),
+        'unblock permits a new request');
+    $check(!$db->inTransaction(), 'relationship transactions are closed');
+    $other = null;
+    echo "MUCHOCORE_RELATIONSHIP_PAIR_LOCKS_OK\n";
+
     $db->exec('DELETE FROM accounts WHERE account_id=1');
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_notifications')->fetchColumn() === 0, 'notifications cascade away when actor account is deleted');
     echo "MUCHOCORE_GD_2209_SOCIAL_INTEGRATION_OK\n";

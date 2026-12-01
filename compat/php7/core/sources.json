@@ -324,7 +324,7 @@
   "tests/application/gd2209-moderation-queue-integration.php": "c3a5b4f24d11d8a4dab921a73568022162eea333bb45ddbe8bd6498a7426aab6",
   "tests/application/gd2209-report-queue-integration.php": "9e56fa6251fa8728548b8f9754bc0ff38b8932c6a6757f5c276f60854f037b7b",
   "tests/application/gd2209-sanctions-utilities-integration.php": "3e95c66db69aaf47253a7e0cf4100fd54fdcfc9c76315dc0f4e88f46de6cbcd7",
-  "tests/application/gd2209-social-integration.php": "1270f384e865e060494dd0c9096a1ec691c4f0f8351b5d60471f36c38ec03787",
+  "tests/application/gd2209-social-integration.php": "237714abdf7f016868a18f16ba2c778a210b0c2a6a84d508a64d863a9ce7661e",
   "tests/application/gd2209-song-usage-integration.php": "5bd5777291318779fd8a78c334a1535d7089d5d2d7ad2d7dc5dc04c6d3fcdf71",
   "tests/application/gd2209-thread-integration.php": "04191a9c1fc1ec3b312d272d8d87f6b3c1a37ca480c7cdb7dd8377cbdfb798f9",
   "tools/compat/passkeys-source/src/Attestation/AttestationObject.php": "ea2ffd37f5fb1ca7e979758f5ff16d160f4bbde640d4b17bfce084fb109f2781",
