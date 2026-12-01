@@ -913,6 +913,11 @@ function renderSecurityMonitoringPage(
 </div>
 
 
+<?php
+require_once __DIR__.'/profile-score-review.php';
+muchoRenderProfileScoreReview($db,$_GET);
+?>
+
 <!-- ========================================================
      STATS
 ========================================================= -->

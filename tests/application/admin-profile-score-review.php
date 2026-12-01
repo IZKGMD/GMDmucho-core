@@ -1,0 +1,40 @@
+<?php
+declare(strict_types=1);
+$root=dirname(__DIR__,2).(in_array('--compiled',$argv,true)?'/compat/php7/core':'');
+require $root.'/src/User/ProfileScoreObservation.php';
+require $root.'/public/admin/profile-score-review.php';
+function canPermission($key){return $key==='security.view' && $GLOBALS['allowed'];}
+function canAdminPage($key){return $key==='players' && $GLOBALS['players'];}
+function adminIsPlain(){return false;}
+function h($value){return htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');}
+function renderReview(PDO $db,array $input): string {
+    ob_start();muchoRenderProfileScoreReview($db,$input);return (string)ob_get_clean();
+}
+function reviewCheck(bool $ok,string $label): void {
+    if (!$ok) throw new RuntimeException($label);
+    echo 'PASS '.$label.PHP_EOL;
+}
+$db=new PDO('sqlite::memory:',null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$db->sqliteCreateFunction('UNIX_TIMESTAMP',static function($value){return strtotime($value.' UTC');},1);
+$GLOBALS['allowed']=false;$GLOBALS['players']=false;
+reviewCheck(renderReview($db,['review_account'=>'1'])==='','permission guard before rendering');
+$GLOBALS['allowed']=true;
+$html=renderReview($db,['review_account'=>['1']]);
+reviewCheck(str_contains($html,'valid positive account ID') && str_contains($html,'Score flags unavailable'),'invalid input and missing schema');
+$db->exec('CREATE TABLE accounts(account_id INTEGER PRIMARY KEY,username TEXT)');
+$db->exec("INSERT INTO accounts VALUES (1,'<script>test</script>')");
+$db->exec('CREATE TABLE mucho_score_integrity_events(id INTEGER PRIMARY KEY,account_id INTEGER,level_id INTEGER,score_type TEXT,status TEXT,risk_score INTEGER,updated_at TEXT)');
+$db->exec("INSERT INTO mucho_score_integrity_events VALUES(1,1,7,'regular','suspicious',90,'2026-01-01')");
+$db->exec('CREATE TABLE mucho_profile_score_observations(account_id INTEGER,sequence_no INTEGER,observed_at TEXT,kind TEXT,previous_stats TEXT,submitted_stats TEXT)');
+$q=$db->prepare('INSERT INTO mucho_profile_score_observations VALUES(1,?,?,?,?,?)');
+$q->execute([1,gmdate('Y-m-d H:i:s',time()-100),'growth','{"stars":0}','{"stars":100}']);
+$q->execute([2,gmdate('Y-m-d H:i:s',time()-10),'growth','{"stars":100}','{"stars":1500}']);
+$html=renderReview($db,['review_account'=>'1']);
+reviewCheck(str_contains($html,'Manual review suggested')&&str_contains($html,'Stars: 100 → 1500'),'history and signal');
+reviewCheck(str_contains($html,'&lt;script&gt;test&lt;/script&gt;')&&!str_contains($html,'<script>test</script>'),'escaped username');
+reviewCheck(str_contains($html,'Completion evidence unavailable')&&str_contains($html,'Flagged level scores'),'unavailable evidence and candidates');
+reviewCheck(!str_contains($html,'Open player management')&&!str_contains($html,'method="post"'),'read-only security permission');
+$GLOBALS['players']=true;
+reviewCheck(str_contains(renderReview($db,['review_account'=>'1']),'Open player management'),'permission-aware management link');
+reviewCheck(str_contains(renderReview($db,['review_account'=>'2']),'Account not found'),'unknown account');
+echo "MUCHOCORE_ADMIN_PROFILE_SCORE_REVIEW_OK\n";
