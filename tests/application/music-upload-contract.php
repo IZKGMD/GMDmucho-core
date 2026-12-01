@@ -46,12 +46,14 @@ echo "MUCHOCORE_MUSIC_CONTRACT_OK\n";
 
 require_once __DIR__ . '/../../src/Music/NewgroundsSource.php';
 require_once __DIR__ . '/../../src/Music/YouTubeSource.php';
+require_once __DIR__ . '/../../src/Music/UploadMetadata.php';
 require_once __DIR__ . '/../../src/Music/MusicLibrary.php';
 require_once __DIR__ . '/../../patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
 
 use MuchoCore\Music\MusicLibrary;
 use MuchoCore\Music\NewgroundsSource;
 use MuchoCore\Music\YouTubeSource;
+use MuchoCore\Music\UploadMetadata;
 use MuchoCoreLegacySongs\NetworkCatalog;
 
 function musicCheck(bool $condition, string $message): void
@@ -79,6 +81,37 @@ foreach (['https://youtube.com.evil.test/watch?v=AbCdEf123_4', 'http://youtu.be/
     try { YouTubeSource::parse($bad); throw new RuntimeException('Invalid YouTube source accepted'); }
     catch (InvalidArgumentException) {}
 }
+// Both upload entry points must share these exact rules, including malformed
+// PHP form arrays, Unicode limits and source permissions.
+$validUpload = ['title' => '  Тест 🎵  ', 'artist' => ' Artist '];
+musicCheck(UploadMetadata::parse($validUpload) === [
+    'title' => 'Тест 🎵', 'artist' => 'Artist', 'newgroundsId' => null, 'youtubeId' => null,
+], 'Normalize Unicode metadata');
+musicCheck(UploadMetadata::parse(['title' => 'Track'], 'Player')['artist'] === 'Player', 'Dashboard artist default');
+musicCheck(UploadMetadata::parse(['title' => str_repeat('🎵', 128), 'artist' => 'Artist'])['title'] === str_repeat('🎵', 128), '128 Unicode characters');
+musicCheck(UploadMetadata::parse($validUpload + ['newgrounds_source' => 'https://newgrounds.com/audio/listen/12345'])['newgroundsId'] === 12345, 'Upload Newgrounds source');
+musicCheck(UploadMetadata::parse($validUpload + ['youtube_source' => 'https://youtu.be/AbCdEf123_4', 'redistribution_allowed' => '1'])['youtubeId'] === 'AbCdEf123_4', 'Authorized YouTube attribution');
+foreach ([
+    [['title' => ['x']], 'invalid_title'],
+    [['title' => str_repeat('🎵', 129)], 'invalid_title'],
+    [['title' => "\xff"], 'invalid_title'],
+    [['title' => '  '], 'invalid_title'],
+    [['artist' => ['x']], 'invalid_artist'],
+    [['artist' => 123], 'invalid_artist'],
+    [['newgrounds_source' => ['12345']], 'invalid_newgrounds_source'],
+    [['youtube_source' => 'https://youtube.com.evil.test/watch?v=AbCdEf123_4'], 'invalid_youtube_source'],
+    [['newgrounds_source' => '12345', 'youtube_source' => 'AbCdEf123_4', 'redistribution_allowed' => '1'], 'choose_one_source'],
+    [['youtube_source' => 'AbCdEf123_4'], 'redistribution_permission_required'],
+    [['youtube_source' => 'AbCdEf123_4', 'redistribution_allowed' => ['1']], 'redistribution_permission_required'],
+] as [$input, $code]) {
+    try {
+        UploadMetadata::parse(array_replace($validUpload, $input));
+        throw new RuntimeException('Unexpectedly accepted upload metadata: '.$code);
+    } catch (InvalidArgumentException $error) {
+        musicCheck($error->getMessage() === $code, 'Metadata rejection: '.$code);
+    }
+}
+
 $musicDir = sys_get_temp_dir() . '/mucho-music-contract-' . bin2hex(random_bytes(8));
 mkdir($musicDir, 0700);
 $mp3 = $musicDir . '/fixture.mp3';

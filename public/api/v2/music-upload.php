@@ -17,8 +17,9 @@ const MUSIC_COOLDOWN = 180;
 try {
     $db = muchoV2Db();
 
-    $accountId = (int)($_POST['account_id'] ?? $_POST['accountID'] ?? 0);
-    $credential = trim((string)($_POST['gjp2'] ?? $_POST['gjp'] ?? ''));
+    $request = \MuchoCore\Http\Request::fromGlobals();
+    $accountId = $request->postInt(isset($_POST['account_id']) ? 'account_id' : 'accountID');
+    $credential = $request->postString(isset($_POST['gjp2']) ? 'gjp2' : 'gjp');
 
     if ($accountId <= 0 || $credential === '') {
         muchoV2Fail('unauthorized',401);
@@ -27,33 +28,11 @@ try {
     $auth = new \MuchoCore\Account\AccountAuthenticator($db);
     $auth->authenticate($accountId, $credential);
 
-    $title = trim((string)($_POST['title'] ?? ''));
-    $artist = trim((string)($_POST['artist'] ?? ''));
-
-    if ($title === '' || mb_strlen($title) > 128) {
-        muchoV2Fail('invalid_title',400);
-    }
-
-    if ($artist === '' || mb_strlen($artist) > 128) {
-        muchoV2Fail('invalid_artist',400);
-    }
-
     try {
-        $newgroundsId = \MuchoCore\Music\NewgroundsSource::parse($_POST['newgrounds_source'] ?? null);
-    } catch (InvalidArgumentException) {
-        muchoV2Fail('invalid_newgrounds_source',400);
-    }
-
-    try {
-        $youtubeId = \MuchoCore\Music\YouTubeSource::parse($_POST['youtube_source'] ?? null);
-    } catch (InvalidArgumentException) {
-        muchoV2Fail('invalid_youtube_source',400);
-    }
-    if ($youtubeId !== null && $newgroundsId !== null) {
-        muchoV2Fail('choose_one_source',400);
-    }
-    if ($youtubeId !== null && ($_POST['redistribution_allowed'] ?? '') !== '1') {
-        muchoV2Fail('redistribution_permission_required',400);
+        ['title' => $title, 'artist' => $artist, 'newgroundsId' => $newgroundsId, 'youtubeId' => $youtubeId]
+            = \MuchoCore\Music\UploadMetadata::parse($_POST);
+    } catch (InvalidArgumentException $error) {
+        muchoV2Fail($error->getMessage(), 400);
     }
 
     if (!isset($_FILES['file'])) {
@@ -62,17 +41,18 @@ try {
 
     $file = $_FILES['file'];
 
-    if (($file['error'] ?? -1) !== UPLOAD_ERR_OK) {
+    if (!is_array($file) || ($file['error'] ?? -1) !== UPLOAD_ERR_OK
+        || !is_int($file['size'] ?? null) || !is_string($file['tmp_name'] ?? null)) {
         muchoV2Fail('upload_failed',400);
     }
 
-    $size = (int)($file['size'] ?? 0);
+    $size = $file['size'];
 
     if ($size <= 0 || $size > MUSIC_MAX) {
         muchoV2Fail('file_too_large',413);
     }
 
-    $tmp = (string)$file['tmp_name'];
+    $tmp = $file['tmp_name'];
 
     if (!is_uploaded_file($tmp)) {
         muchoV2Fail('invalid_upload',400);

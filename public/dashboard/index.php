@@ -5,8 +5,7 @@ use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Core\Environment;
 use MuchoCore\Branding\BrandingService;
 use MuchoCore\Database\Database;
-use MuchoCore\Music\NewgroundsSource;
-use MuchoCore\Music\YouTubeSource;
+use MuchoCore\Music\UploadMetadata;
 use MuchoCore\Security\RateLimiter;
 use MuchoCore\Security\SoftAntiBot;
 use MuchoCore\Security\Turnstile;
@@ -454,30 +453,11 @@ if ($action === 'upload') {
     $accountId = (int)$account['id'];
     $username = (string)$account['username'];
 
-    $title = trim((string)($_POST['title'] ?? ''));
-    $artist = trim((string)($_POST['artist'] ?? $username));
-
-    if ($title === '' || mb_strlen($title, 'UTF-8') > 128) {
-        pdFlash('Song title is required and must be 128 characters or less.', 'error');
-        pdRedirect();
-    }
-
-    if ($artist === '' || mb_strlen($artist, 'UTF-8') > 128) {
-        pdFlash('Artist is required and must be 128 characters or less.', 'error');
-        pdRedirect();
-    }
-
     try {
-        $newgroundsId = NewgroundsSource::parse($_POST['newgrounds_source'] ?? null);
-        $youtubeId = YouTubeSource::parse($_POST['youtube_source'] ?? null);
-        if ($youtubeId !== null && $newgroundsId !== null) {
-            throw new InvalidArgumentException('Choose one source for this recording.');
-        }
-        if ($youtubeId !== null && ($_POST['redistribution_allowed'] ?? '') !== '1') {
-            throw new InvalidArgumentException('Confirm permission to redistribute the uploaded audio.');
-        }
+        ['title' => $title, 'artist' => $artist, 'newgroundsId' => $newgroundsId, 'youtubeId' => $youtubeId]
+            = UploadMetadata::parse($_POST, $username);
     } catch (InvalidArgumentException $error) {
-        pdFlash($error->getMessage(), 'error');
+        pdFlash(UploadMetadata::message($error->getMessage()), 'error');
         pdRedirect();
     }
 
