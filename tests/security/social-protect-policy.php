@@ -88,8 +88,20 @@ try {
             && $rate->calls === $expected && $penalty->lookups === $expectedLookups,$name.' alias parity');
         $rate->deny = $key;
         $penalty->writes = [];
+        $rate->calls = [];
         $check($guard->inspect($request($alias,$post),$alias) === ['decision'=>'block','reason'=>'ip_rate_limit']
             && $penalty->writes === [$key],$name.' route quota enforced');
+        $check(count(array_filter($rate->calls,static function($call) {
+            return strpos($call[0],'network:')===0;
+        }))===0,$name.' rejected IP does not consume subnet quota');
+        $rate->deny = $key . ':burst';
+        $rate->calls = [];
+        $penalty->writes = [];
+        $check($guard->inspect($request($alias,$post),$alias) === ['decision'=>'block','reason'=>'burst_limit']
+            && $penalty->writes === [$key],$name.' IP burst quota enforced');
+        $check(count(array_filter($rate->calls,static function($call) {
+            return strpos($call[0],'network:')===0;
+        }))===0,$name.' rejected IP burst does not consume subnet quota');
         $rate->deny = '';
         $rate->calls = $penalty->lookups = [];
         $withoutCredential = $post;

@@ -243,6 +243,20 @@ final class MuchoProtect
         if ($policy === null) {
             return ['decision' => 'allow', 'reason' => 'no_policy'];
         }
+        // Charge an endpoint's shared subnet budget only after the individual
+        // source passes its own endpoint limits. All requests still face the
+        // global IP budget and every admitted request faces the subnet limit.
+        if (!$this->allow($ipPenaltyKey, $policy['limit'], $policy['window'])) {
+            $penalty = $this->penalties->penalize($ipPenaltyKey);
+            $this->audit($request, $endpoint, 'ip_rate_limit', $penalty['seconds'], $penalty['strikes']);
+            return ['decision' => 'block', 'reason' => 'ip_rate_limit'];
+        }
+        if (!$this->allow($ipPenaltyKey . ':burst', $policy['burst'], $policy['burstWindow'])) {
+            $penalty = $this->penalties->penalize($ipPenaltyKey);
+            $this->audit($request, $endpoint, 'burst_limit', $penalty['seconds'], $penalty['strikes']);
+            return ['decision' => 'block', 'reason' => 'burst_limit'];
+        }
+
         if ($networkPenaltyKey !== null) {
             $networkLimit = $this->scaledLimit($policy['limit']);
             $networkBurst = $this->scaledLimit($policy['burst']);
@@ -257,16 +271,7 @@ final class MuchoProtect
                 return ['decision' => 'block', 'reason' => 'network_burst_limit'];
             }
         }
-        if (!$this->allow($ipPenaltyKey, $policy['limit'], $policy['window'])) {
-            $penalty = $this->penalties->penalize($ipPenaltyKey);
-            $this->audit($request, $endpoint, 'ip_rate_limit', $penalty['seconds'], $penalty['strikes']);
-            return ['decision' => 'block', 'reason' => 'ip_rate_limit'];
-        }
-        if (!$this->allow($ipPenaltyKey . ':burst', $policy['burst'], $policy['burstWindow'])) {
-            $penalty = $this->penalties->penalize($ipPenaltyKey);
-            $this->audit($request, $endpoint, 'burst_limit', $penalty['seconds'], $penalty['strikes']);
-            return ['decision' => 'block', 'reason' => 'burst_limit'];
-        }
+
         foreach ($identityKeys as $kind => $identityKey) {
             $identityRateKey = $kind . ':' . $identityKey . ':endpoint:' . $endpoint;
             if ($kind === 'device' && isset($policy['deviceLimit'])) {

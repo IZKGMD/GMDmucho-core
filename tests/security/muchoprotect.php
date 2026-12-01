@@ -495,6 +495,18 @@ foreach (range(1, 9) as $index) {
         fwrite(STDERR, "MuchoProtect network rotation setup failed at request {$index}\\n");
         exit(1);
     }
+    if ($index === 7) {
+        // Source .1 has used its own burst allowance. The rejected request
+        // must not spend the remaining shared budget for neighbouring IPs.
+        $rejected = $networkProtect->inspect(
+            new Request('POST','/uploadGJLevel21.php',[],[],
+                ['REMOTE_ADDR'=>'198.18.44.1']),
+            $networkPath
+        );
+        if ($rejected !== ['decision'=>'block','reason'=>'burst_limit']) {
+            throw new RuntimeException('Individual IP burst must be checked before shared subnet quota.');
+        }
+    }
 }
 
 $networkBlocked = $networkProtect->inspect(
