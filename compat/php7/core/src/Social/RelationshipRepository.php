@@ -63,7 +63,7 @@ final class RelationshipRepository
         }
     }
 
-    private function clearPairRequests(int $a, int $b): void
+    private function clearPairRequests(int $a, int $b)
     {
         $q = $this->pdo->prepare('DELETE FROM friend_requests
             WHERE (account_id=? AND to_account_id=?) OR (account_id=? AND to_account_id=?)');

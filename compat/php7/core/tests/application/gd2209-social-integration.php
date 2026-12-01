@@ -77,8 +77,55 @@ try {
     $notifications = new NotificationService($db, $auth);
     $check(!$following->follow(1, 'pass-1', 1), 'self-follow must fail');
     $check(!$following->follow(1, 'pass-1', 999), 'unknown peer must fail');
+    // A follow and its notification must commit together.
+    $db->exec("CREATE TRIGGER reject_follow_notification BEFORE INSERT ON mucho_notifications
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated notification failure'");
+    try {
+        $failed = false;
+        try {
+            $following->follow(1, 'pass-1', 2);
+        } catch (PDOException $error) {
+            $failed = true;
+        }
+        $check($failed && !$db->inTransaction()
+            && (int)$db->query('SELECT COUNT(*) FROM mucho_follows')->fetchColumn() === 0
+            && (int)$db->query('SELECT COUNT(*) FROM mucho_notifications')->fetchColumn() === 0,
+            'notification failure rolls back the follow');
+    } finally {
+        $db->exec('DROP TRIGGER reject_follow_notification');
+    }
+
+    $other = $connect($database);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT account_id FROM accounts WHERE account_id=1 FOR UPDATE')->fetchColumn();
+        $locked = false;
+        try {
+            $following->follow(1, 'pass-1', 2);
+        } catch (PDOException $error) {
+            $locked = (int)($error->errorInfo[1] ?? 0) === 1205;
+            if (!$locked) {
+                throw $error;
+            }
+        }
+        $check($locked && !$db->inTransaction()
+            && (int)$db->query('SELECT COUNT(*) FROM mucho_follows')->fetchColumn() === 0,
+            'follow waits for the account lock and rolls back on timeout');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+
     $check($following->follow(1, 'pass-1', 2), 'first follow succeeds');
     $check($following->follow(1, 'pass-1', 2), 'duplicate follow is idempotent');
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=2');
+    $filtered = $following->list(1, 'pass-1', 0, false);
+    $check($filtered['rows'] === [] && $filtered['total'] === 0,
+        'hidden peer is excluded from following rows and total');
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=2');
+
+
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_follows')->fetchColumn() === 1, 'duplicate follow does not duplicate relations');
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_notifications')->fetchColumn() === 1, 'follow creates exactly one notification');
     $check(count($following->list(1, 'pass-1', 0, false)['rows']) === 1, 'following list returns subscribed peer');
@@ -125,6 +172,14 @@ try {
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_muted_users')->fetchColumn() === 0, 'unmute removes row');
     $check($following->unfollow(1, 'pass-1', 2), 'unfollow succeeds');
     $check($following->unfollow(1, 'pass-1', 2), 'duplicate unfollow succeeds');
+    $check($following->follow(1, 'pass-1', 2), 're-follow succeeds');
+    $check((int)$db->query('SELECT COUNT(*) FROM mucho_notifications')->fetchColumn() === 1
+        && (int)$db->query('SELECT reward_claimed FROM mucho_notifications WHERE id=' . $notificationId)->fetchColumn() === 1
+        && !$notifications->claim(2, 'pass-2', $notificationId),
+        're-follow preserves original claimed notification without duplicate');
+    $check($following->unfollow(1, 'pass-1', 2), 're-follow cleanup');
+
+
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_follows')->fetchColumn() === 0, 'unfollow removes relation');
     $db->exec('INSERT INTO blocks(account_id,blocked_account_id) VALUES (2,1)');
     $check(!$following->follow(1, 'pass-1', 2), 'block denies follow');

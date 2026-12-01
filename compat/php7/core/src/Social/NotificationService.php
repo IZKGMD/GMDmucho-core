@@ -29,18 +29,18 @@ final class NotificationService
         $page = max(0, min(1000, $page));
         $offset = $page * 20;
         $count = $this->db->prepare(
-            "SELECT COUNT(*) FROM mucho_notifications
-             WHERE account_id=:account AND notification_type='follow'"
+            "SELECT COUNT(*) FROM mucho_notifications n
+             INNER JOIN accounts a ON a.account_id=n.actor_account_id
+             WHERE n.account_id=:account AND n.notification_type='follow'"
         );
         $count->execute(['account' => $accountId]);
         $total = (int)$count->fetchColumn();
 
         $stmt = $this->db->prepare(
             "SELECT n.id,n.notification_type,n.source_id,n.is_read,n.reward_claimed,
-                    n.created_at,n.actor_account_id,a.username,p.user_id
+                    n.created_at,n.actor_account_id,a.username
              FROM mucho_notifications n
              INNER JOIN accounts a ON a.account_id=n.actor_account_id
-             LEFT JOIN profiles p ON p.account_id=n.actor_account_id
              WHERE n.account_id=:account AND n.notification_type='follow'
              ORDER BY n.id DESC
              LIMIT 20 OFFSET {$offset}"
@@ -51,8 +51,9 @@ final class NotificationService
             return '-2';
         }
         $items = [];
+        $now = time();
         foreach ($rows as $row) {
-            $items[] = self::encodeNotification($row);
+            $items[] = self::encodeNotification($row, $now);
         }
         return implode('|', $items) . '#' . $total . ':' . $offset . ':20';
     }

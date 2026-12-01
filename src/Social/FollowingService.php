@@ -58,35 +58,50 @@ final readonly class FollowingService
     public function follow(int $accountId, string $credential, int $target): bool
     {
         $this->authorize($accountId, $credential);
-        if (!$this->verifyPeer($accountId, $target)) {
+        if ($accountId <= 0 || $target <= 0 || $accountId === $target) {
             return false;
         }
 
         $this->db->beginTransaction();
         try {
-            $stmt = $this->db->prepare(
-                'INSERT IGNORE INTO mucho_follows (follower_account_id, followed_account_id)
-                 VALUES (:me,:target)'
-            );
-            $stmt->execute(['me' => $accountId, 'target' => $target]);
-
-            if ($stmt->rowCount() === 1) {
-                // A genuine new follow is visible to its recipient. Duplicate
-                // requests do not create repeated notifications.
-                $notify = $this->db->prepare(
-                    'INSERT IGNORE INTO mucho_notifications
-                        (account_id,actor_account_id,notification_type,source_id)
-                     VALUES (:target,:actor,:type,:source)'
-                );
-                $notify->execute([
-                    'target' => $target,
-                    'actor' => $accountId,
-                    'type' => 'follow',
-                    'source' => $accountId,
-                ]);
+            // Match the relationship repository's lock order. Recheck peer
+            // eligibility and blocks only after both account rows are locked.
+            $lock = $this->db->prepare('SELECT account_id,is_active,is_banned FROM accounts WHERE account_id=? FOR UPDATE');
+            foreach ([min($accountId, $target), max($accountId, $target)] as $id) {
+                $lock->execute([$id]);
+                $row = $lock->fetch(PDO::FETCH_ASSOC);
+                $lock->closeCursor();
+                if (!$row || (int)$row['is_active'] !== 1 || (int)$row['is_banned'] !== 0) {
+                    $this->db->rollBack();
+                    return false;
+                }
+            }
+            if (!$this->verifyPeer($accountId, $target)) {
+                $this->db->rollBack();
+                return false;
             }
 
-            $this->db->commit();
+            $existing = $this->db->prepare('SELECT 1 FROM mucho_follows
+                WHERE follower_account_id=? AND followed_account_id=? FOR UPDATE');
+            $existing->execute([$accountId, $target]);
+            $alreadyFollowing = $existing->fetchColumn() !== false;
+            $existing->closeCursor();
+            if (!$alreadyFollowing) {
+                $stmt = $this->db->prepare('INSERT INTO mucho_follows
+                    (follower_account_id,followed_account_id) VALUES (?,?)');
+                $stmt->execute([$accountId, $target]);
+
+                // A re-follow preserves the original notification and its
+                // claimed/read state. Other SQL errors must abort the follow.
+                $notify = $this->db->prepare("INSERT INTO mucho_notifications
+                    (account_id,actor_account_id,notification_type,source_id)
+                    VALUES (?,?,'follow',?) ON DUPLICATE KEY UPDATE id=id");
+                $notify->execute([$target, $accountId, $accountId]);
+            }
+
+            if (!$this->db->commit()) {
+                throw new \RuntimeException('Unable to commit follow.');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -147,7 +162,7 @@ final readonly class FollowingService
         $peer = $followers ? 'follower_account_id' : 'followed_account_id';
 
         $total = $this->db->prepare(
-            "SELECT COUNT(*) FROM mucho_follows WHERE {$source}=:me"
+            "SELECT COUNT(*) FROM mucho_follows f JOIN accounts a ON a.account_id=f.{$peer} JOIN profiles p ON p.account_id=a.account_id WHERE f.{$source}=:me AND a.is_active=1 AND a.is_banned=0"
         );
         $total->execute(['me' => $accountId]);
         $count = (int)$total->fetchColumn();

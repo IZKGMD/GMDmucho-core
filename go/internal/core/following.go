@@ -107,7 +107,7 @@ func (h *Handler) following(r request) (string, error) {
 		source, peer = peer, source
 	}
 	var total int
-	err = h.db.QueryRowContext(r.ctx, `SELECT COUNT(*) FROM mucho_follows WHERE `+source+`=?`, me.ID).Scan(&total)
+	err = h.db.QueryRowContext(r.ctx, `SELECT COUNT(*) FROM mucho_follows f JOIN accounts a ON a.account_id=f.`+peer+` JOIN profiles p ON p.account_id=a.account_id WHERE f.`+source+`=? AND a.is_active=1 AND a.is_banned=0`, me.ID).Scan(&total)
 	if err != nil {
 		return "", err
 	}
@@ -143,9 +143,10 @@ func (h *Handler) notifications(r request) (string, error) {
 		return "-2", nil
 	}
 	items := make([]string, len(rows))
+	now := time.Now()
 	for i, n := range rows {
 		username := protocol.Username(n["username"])
-		age := protocol.MessageAgeAt(n["created_at"], time.Now())
+		age := protocol.MessageAgeAt(n["created_at"], now)
 		if strings.Contains(age, "second") {
 			age = "0 seconds"
 		}
@@ -173,5 +174,5 @@ func (h *Handler) claimNotification(r request) (string, error) {
 	if _, ok := r.form["notificationID"]; !ok {
 		id = r.int("id")
 	}
-	return success(h.db.ExecContext(r.ctx, `UPDATE mucho_notifications SET reward_claimed=1,is_read=1 WHERE id=? AND account_id=? AND reward_claimed=0`, id, me.ID))
+	return success(h.db.ExecContext(r.ctx, `UPDATE mucho_notifications SET reward_claimed=1,is_read=1 WHERE id=? AND account_id=? AND notification_type='follow' AND reward_claimed=0`, id, me.ID))
 }
