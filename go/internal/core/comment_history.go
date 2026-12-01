@@ -41,6 +41,9 @@ func (h *Handler) commentHistory(r request) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if len(rows) == 0 {
+		return "-2", nil
+	}
 	comments, users := []string{}, []string{}
 	seen := map[string]bool{}
 	inlineUsers := binary > 31 || game >= 22
