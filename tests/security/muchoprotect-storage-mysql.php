@@ -71,6 +71,33 @@ try {
     checkProtectStorage((int)$staleCount->fetchColumn() === 0, 'Expired fixture removed outside transaction');
     $staleCount->closeCursor();
 
+    // Real DB regression: penalty writes are atomic and cleanup must not
+    // enter an unrelated caller transaction.
+    $key = 'penalty-transaction-fixture';
+    checkProtectStorage($penalties->penalize($key) === ['seconds'=>15,'strikes'=>1],
+        'Initial penalty persists');
+    checkProtectStorage($penalties->penalize($key) === ['seconds'=>30,'strikes'=>2],
+        'Consecutive penalty increments strikes');
+    $hash = hash('sha256',$key);
+    $db->prepare('UPDATE mucho_security_penalties SET expires_at=0,last_at=UNIX_TIMESTAMP()-7200,
+        updated_at=FROM_UNIXTIME(UNIX_TIMESTAMP()-7200) WHERE bucket_key=?')->execute([$hash]);
+    $db->beginTransaction();
+    checkProtectStorage($penalties->cleanup(60) === 0 && $db->inTransaction(),
+        'Penalty cleanup preserves unrelated caller transaction');
+    $db->rollBack();
+    checkProtectStorage($penalties->penalize($key) === ['seconds'=>15,'strikes'=>1],
+        'Expired strike window resets correctly');
+    $db->exec("CREATE TRIGGER reject_penalty_update BEFORE UPDATE ON mucho_security_penalties
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated write failure'");
+    try {
+        checkProtectStorage($penalties->penalize($key) === ['seconds'=>0,'strikes'=>0]
+            && !$db->inTransaction() && $penalties->status($key)['strikes'] === 1,
+            'Failed penalty update does not report success or change strikes');
+    } finally {
+        $db->exec('DROP TRIGGER reject_penalty_update');
+    }
+    $db->prepare('DELETE FROM mucho_security_penalties WHERE bucket_key=?')->execute([$hash]);
+
     $ipKey = 'ip:192.0.2.15:endpoint:/getgjusers20';
     $globalKey = 'ip:192.0.2.15:global';
     $penalties->penalize($globalKey);

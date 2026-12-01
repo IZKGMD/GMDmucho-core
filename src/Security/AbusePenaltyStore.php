@@ -42,56 +42,71 @@ final readonly class AbusePenaltyStore implements PenaltyStoreBackend
     }
 
     /** @return array{seconds:int, strikes:int} */
-    public function penalize(
-        string $key,
-        int $baseSeconds = 15,
-        int $maxSeconds = 900,
-        int $strikeWindowSeconds = 600
-    ): array {
-        if ($baseSeconds < 1 || $maxSeconds < $baseSeconds) {
-            return ['seconds' => 0, 'strikes' => 0];
+    public function penalize(string $key, int $baseSeconds = 15, int $maxSeconds = 900, int $strikeWindowSeconds = 600): array
+    {
+        $failure = ['seconds'=>0,'strikes'=>0];
+        if ($baseSeconds < 1 || $maxSeconds < $baseSeconds || $strikeWindowSeconds < 0) {
+            return $failure;
         }
-
-        $fp = $this->open($key);
-        if ($fp === null) {
-            return ['seconds' => 0, 'strikes' => 0];
-        }
-
-        try {
-            if (!flock($fp, LOCK_EX)) {
-                return ['seconds' => 0, 'strikes' => 0];
+        $file = $this->filePath($key);
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            $fp = $this->open($key);
+            if ($fp === null) {
+                return $failure;
             }
-
-            rewind($fp);
-            $raw = stream_get_contents($fp);
-            $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
-            $now = time();
-            $last = is_array($state) ? (int)($state['last'] ?? 0) : 0;
-            $oldStrikes = is_array($state) ? (int)($state['strikes'] ?? 0) : 0;
-
-            $strikes = ($last > 0 && ($now - $last) <= $strikeWindowSeconds)
-                ? min(8, $oldStrikes + 1)
-                : 1;
-
-            $seconds = min($maxSeconds, $baseSeconds * (2 ** min(7, $strikes - 1)));
-            $expires = $now + $seconds;
-
-            rewind($fp);
-            ftruncate($fp, 0);
-            fwrite($fp, json_encode([
-                'expires' => $expires,
-                'last' => $now,
-                'strikes' => $strikes,
-            ], JSON_THROW_ON_ERROR));
-            fflush($fp);
-
-            return ['seconds' => $seconds, 'strikes' => $strikes];
-        } catch (\Throwable) {
-            return ['seconds' => 0, 'strikes' => 0];
-        } finally {
-            @flock($fp, LOCK_UN);
-            fclose($fp);
+            try {
+                if (!flock($fp, LOCK_EX)) {
+                    return $failure;
+                }
+                if (!$this->isCurrentFile($fp, $file)) {
+                    continue;
+                }
+                if (!rewind($fp)) {
+                    return $failure;
+                }
+                $raw = stream_get_contents($fp);
+                if ($raw === false) {
+                    return $failure;
+                }
+                $state = $raw !== '' ? json_decode($raw, true) : null;
+                if ($raw !== '' && !is_array($state)) {
+                    return $failure;
+                }
+                $now = time();
+                $last = is_array($state) ? (int)($state['last'] ?? 0) : 0;
+                $oldStrikes = is_array($state) ? max(0, min(8, (int)($state['strikes'] ?? 0))) : 0;
+                $strikes = ($last > 0 && ($now - $last) <= $strikeWindowSeconds)
+                    ? min(8, $oldStrikes + 1) : 1;
+                $seconds = min($maxSeconds, $baseSeconds * (2 ** min(7, $strikes - 1)));
+                if ($seconds > PHP_INT_MAX - $now) {
+                    return $failure;
+                }
+                $payload = json_encode(['expires'=>$now + $seconds,'last'=>$now,'strikes'=>$strikes]);
+                if (!is_string($payload) || !rewind($fp) || !ftruncate($fp, 0)
+                    || fwrite($fp, $payload) !== strlen($payload) || !fflush($fp)) {
+                    return $failure;
+                }
+                return ['seconds'=>$seconds,'strikes'=>$strikes];
+            } catch (\Throwable $error) {
+                return $failure;
+            } finally {
+                @flock($fp, LOCK_UN);
+                fclose($fp);
+            }
         }
+        return $failure;
+    }
+
+    /** Verify the locked handle is still the regular file at this path. */
+    private function isCurrentFile($fp, string $path): bool
+    {
+        clearstatcache(true, $path);
+        $opened = fstat($fp);
+        $current = @lstat($path);
+        return is_array($opened) && is_array($current)
+            && ($current['mode'] & 0170000) === 0100000
+            && (int)$opened['ino'] === (int)$current['ino']
+            && (int)$opened['dev'] === (int)$current['dev'];
     }
 
     /**
@@ -156,6 +171,7 @@ final readonly class AbusePenaltyStore implements PenaltyStoreBackend
                         continue;
                     }
 
+                    clearstatcache(true, $path);
                     $onDisk = @lstat($path);
                     if (!is_array($onDisk)
                         || (int)($onDisk['ino'] ?? -1) !== (int)($stat['ino'] ?? -2)
@@ -200,6 +216,11 @@ final readonly class AbusePenaltyStore implements PenaltyStoreBackend
         }
 
         $file = $this->filePath($key);
+        clearstatcache(true, $file);
+        $stat = @lstat($file);
+        if (is_array($stat) && ($stat['mode'] & 0170000) !== 0100000) {
+            return null;
+        }
         $fp = @fopen($file, 'c+');
         return $fp === false ? null : $fp;
     }
@@ -212,29 +233,35 @@ final readonly class AbusePenaltyStore implements PenaltyStoreBackend
     private function readState(string $key): ?array
     {
         $file = $this->filePath($key);
-        if (!is_file($file)) {
-            return null;
-        }
-
-        $fp = @fopen($file, 'r');
-        if ($fp === false) {
-            return null;
-        }
-
-        try {
-            if (!flock($fp, LOCK_SH)) {
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            clearstatcache(true, $file);
+            if (is_link($file) || !is_file($file)) {
                 return null;
             }
-
-            rewind($fp);
-            $raw = stream_get_contents($fp);
-            $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
-            return is_array($state) ? $state : null;
-        } catch (\Throwable) {
-            return null;
-        } finally {
-            @flock($fp, LOCK_UN);
-            fclose($fp);
+            $fp = @fopen($file, 'r');
+            if ($fp === false) {
+                return null;
+            }
+            try {
+                if (!flock($fp, LOCK_SH)) {
+                    return null;
+                }
+                if (!$this->isCurrentFile($fp, $file)) {
+                    continue;
+                }
+                if (!rewind($fp)) {
+                    return null;
+                }
+                $raw = stream_get_contents($fp);
+                $state = is_string($raw) && $raw !== '' ? json_decode($raw, true) : null;
+                return is_array($state) ? $state : null;
+            } catch (\Throwable $error) {
+                return null;
+            } finally {
+                @flock($fp, LOCK_UN);
+                fclose($fp);
+            }
         }
+        return null;
     }
 }

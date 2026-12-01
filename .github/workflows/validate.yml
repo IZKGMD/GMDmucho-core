@@ -218,6 +218,8 @@ jobs:
           php tests/security/long-window-cleanup.php
           php tests/security/database-rate-limiter-policy.php
           php tests/security/database-rate-limiter-policy.php --compiled
+          php tests/security/penalty-store-policy.php
+          php tests/security/penalty-store-policy.php --compiled
           php tests/security/rate-limiter-inode-race.php
           php tests/security/rate-limiter-inode-race.php --compiled
           php tests/security/admin-monitor-session.php

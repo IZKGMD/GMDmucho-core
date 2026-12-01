@@ -29,7 +29,9 @@ final class DatabasePenaltyStore implements PenaltyStoreBackend
         try {
             $stmt = $this->db->prepare('SELECT bucket_key,expires_at,strikes
                  FROM mucho_security_penalties WHERE bucket_key IN (' . $marks . ')');
-            $stmt->execute(array_keys($byHash));
+            if (!$stmt->execute(array_keys($byHash))) {
+                return [];
+            }
             $now = time();
             $statuses = [];
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
@@ -43,44 +45,68 @@ final class DatabasePenaltyStore implements PenaltyStoreBackend
     }
     public function penalize(string $key, int $baseSeconds = 15, int $maxSeconds = 900, int $strikeWindowSeconds = 600): array
     {
-        if ($baseSeconds < 1 || $maxSeconds < $baseSeconds || $this->db->inTransaction()) {
-            return ['seconds' => 0, 'strikes' => 0];
+        $failure = ['seconds'=>0,'strikes'=>0];
+        if ($baseSeconds < 1 || $maxSeconds < $baseSeconds || $strikeWindowSeconds < 0) {
+            return $failure;
         }
-        $bucket = hash('sha256', $key);
-        $now = time();
+        $owned = false;
         try {
-            $this->db->beginTransaction();
+            if ($this->db->inTransaction() || !$this->db->beginTransaction()) {
+                return $failure;
+            }
+            $owned = true;
+            $bucket = hash('sha256', $key);
             $insert = $this->db->prepare('INSERT INTO mucho_security_penalties
-                 (bucket_key,expires_at,last_at,strikes)
-                 VALUES(:bucket,0,0,0)
-                 ON DUPLICATE KEY UPDATE bucket_key=VALUES(bucket_key)');
-            $insert->execute(['bucket' => $bucket]);
-            $select = $this->db->prepare('SELECT last_at,strikes
-                 FROM mucho_security_penalties
-                 WHERE bucket_key=:bucket FOR UPDATE');
-            $select->execute(['bucket' => $bucket]);
+                (bucket_key,expires_at,last_at,strikes) VALUES(:bucket,0,0,0)
+                ON DUPLICATE KEY UPDATE bucket_key=VALUES(bucket_key)');
+            if (!$insert->execute(['bucket'=>$bucket])) {
+                return $failure;
+            }
+            $select = $this->db->prepare('SELECT last_at,strikes FROM mucho_security_penalties
+                WHERE bucket_key=:bucket FOR UPDATE');
+            if (!$select->execute(['bucket'=>$bucket])) {
+                return $failure;
+            }
             $row = $select->fetch(PDO::FETCH_ASSOC);
+            $select->closeCursor();
             if (!is_array($row)) {
-                $this->db->rollBack();
-                return ['seconds' => 0, 'strikes' => 0];
+                return $failure;
             }
-            $last = (int) ($row['last_at'] ?? 0);
-            $oldStrikes = max(0, (int) ($row['strikes'] ?? 0));
-            $strikes = $last > 0 && $now - $last <= $strikeWindowSeconds ? min(8, $oldStrikes + 1) : 1;
-            $seconds = min($maxSeconds, $baseSeconds * 2 ** min(7, $strikes - 1));
+            // Measure the penalty from acquisition of the bucket lock,
+            // not from the time spent waiting for a competing transaction.
+            $now = time();
+            $last = (int)($row['last_at'] ?? 0);
+            $oldStrikes = max(0, min(8, (int)($row['strikes'] ?? 0)));
+            $strikes = ($last > 0 && ($now - $last) <= $strikeWindowSeconds)
+                ? min(8, $oldStrikes + 1) : 1;
+            $seconds = min($maxSeconds, $baseSeconds * (2 ** min(7, $strikes - 1)));
+            if ($seconds > PHP_INT_MAX - $now) {
+                return $failure;
+            }
             $update = $this->db->prepare('UPDATE mucho_security_penalties
-                 SET expires_at=:expires,last_at=:last_at,strikes=:strikes,updated_at=CURRENT_TIMESTAMP
-                 WHERE bucket_key=:bucket');
-            $update->execute(['expires' => $now + (int) $seconds, 'last_at' => $now, 'strikes' => $strikes, 'bucket' => $bucket]);
-            $this->db->commit();
-            return ['seconds' => (int) $seconds, 'strikes' => $strikes];
-        } catch (Throwable $__mcCaught) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
+                SET expires_at=:expires,last_at=:last_at,strikes=:strikes,updated_at=CURRENT_TIMESTAMP
+                WHERE bucket_key=:bucket');
+            if (!$update->execute(['expires'=>$now + (int)$seconds,'last_at'=>$now,
+                'strikes'=>$strikes,'bucket'=>$bucket]) || !$this->db->commit()) {
+                return $failure;
             }
-            return ['seconds' => 0, 'strikes' => 0];
+            $owned = false;
+            return ['seconds'=>(int)$seconds,'strikes'=>$strikes];
+        } catch (Throwable $error) {
+            return $failure;
+        } finally {
+            if ($owned) {
+                try {
+                    if ($this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                } catch (Throwable $rollbackError) {
+                    // Do not turn a storage failure into a request exception.
+                }
+            }
         }
     }
+
     public function cleanup(int $staleAfterSeconds = 3600, int $maxEntries = 64): int
     {
         if ($staleAfterSeconds < 1 || $maxEntries < 1) {
@@ -89,8 +115,13 @@ final class DatabasePenaltyStore implements PenaltyStoreBackend
         $cutoff = time() - $staleAfterSeconds;
         $maxEntries = max(1, min(1000, $maxEntries));
         try {
+            if ($this->db->inTransaction()) {
+                return 0;
+            }
             $stmt = $this->db->prepare("DELETE FROM mucho_security_penalties\n                 WHERE updated_at < FROM_UNIXTIME(:cutoff) AND expires_at <= UNIX_TIMESTAMP()\n                 ORDER BY updated_at ASC LIMIT {$maxEntries}");
-            $stmt->execute(['cutoff' => $cutoff]);
+            if (!$stmt->execute(['cutoff' => $cutoff])) {
+                return 0;
+            }
             return $stmt->rowCount();
         } catch (Throwable $__mcCaught) {
             return 0;
