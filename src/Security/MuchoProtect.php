@@ -29,7 +29,7 @@ final readonly class MuchoProtect
      */
     private const NETWORK_FACTOR = 3;
 
-    /** @var array<string, array{limit:int, window:int, burst:int, burstWindow:int, identityLimit?:int, identityWindow?:int, deviceLimit?:int, deviceWindow?:int}> */
+    /** @var array<string, array{limit:int, window:int, burst:int, burstWindow:int, identityLimit?:int, identityWindow?:int, deviceLimit?:int, deviceWindow?:int, accountOnly?:bool}> */
     private const POLICIES = [
         '/logingjaccount' => ['limit' => 12, 'window' => 60, 'burst' => 5, 'burstWindow' => 10],
         // Registration is limited independently by source IP and the client-provided
@@ -150,6 +150,24 @@ final readonly class MuchoProtect
         '/uploadgjmessage20' => ['limit' => 20, 'window' => 60, 'burst' => 6, 'burstWindow' => 10],
         '/deletegjmessages20' => ['limit' => 20, 'window' => 60, 'burst' => 6, 'burstWindow' => 10],
 
+        // Native 2.209 social endpoints. The service still enforces its own
+        // authenticated send limits; these budgets protect the HTTP boundary.
+        '/getgjthreads' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/getgjthreadmessages' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/getgjthreadmembers' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/getgjthreadinvites' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/sendgjthreadmessage' => ['limit' => 60, 'window' => 60, 'burst' => 20, 'burstWindow' => 10, 'accountOnly' => true],
+        '/searchgjthreadmessages' => ['limit' => 60, 'window' => 60, 'burst' => 15, 'burstWindow' => 10, 'accountOnly' => true],
+        '/updategjthread' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/adminthreadaction' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10, 'accountOnly' => true],
+        '/getgjnotifications' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/claimgjnotificationreward' => ['limit' => 60, 'window' => 60, 'burst' => 15, 'burstWindow' => 10, 'accountOnly' => true],
+        '/getgjfollowing' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/syncgjfollowing' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10, 'accountOnly' => true],
+        '/followgjuser' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10, 'accountOnly' => true],
+        '/unfollowgjuser' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10, 'accountOnly' => true],
+        '/mutegjuser' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10, 'accountOnly' => true],
+
         '/uploadfriendrequest20' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10],
         '/acceptgjfriendrequest20' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10],
         '/blockgjuser20' => ['limit' => 30, 'window' => 60, 'burst' => 10, 'burstWindow' => 10],
@@ -225,6 +243,12 @@ final readonly class MuchoProtect
 
         $ip = $request->clientIp();
         $identityKeys = $this->identityKeys($request);
+        // These authenticated routes do not need global quotas keyed by
+        // unverified username, email or device fields. Account credentials
+        // remain a request fingerprint, not a substitute for authorization.
+        if (!empty(self::POLICIES[$endpoint]['accountOnly'])) {
+            $identityKeys = array_intersect_key($identityKeys, ['account'=>true]);
+        }
 
         $ipPenaltyKey = 'ip:' . $ip . ':endpoint:' . $endpoint;
         $globalKey = 'ip:' . $ip . ':global';

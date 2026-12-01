@@ -285,7 +285,7 @@
   "src/Security/AbusePenaltyStore.php": "010268a0c2a510a042d94f013557b37e8f269b96f9c9690099b08fd63670ae80",
   "src/Security/DatabasePenaltyStore.php": "286e6eaaaeabece36832a6d2e39eb420de06513a36bff7762e9a121610167dd0",
   "src/Security/DatabaseRateLimiter.php": "83a1ea20d5f31ac28c1bfd07c1d2ac2ede13e59aaf93b69be5fc623e0d7933e6",
-  "src/Security/MuchoProtect.php": "f63817d86e2db199c68940f29341c23f2e9d4d276ef48fefdf19ef2c60d8dee5",
+  "src/Security/MuchoProtect.php": "bcaeb6e512440e3b0995d4f42667f371fbf075b727ed4a43c8acd018e0103164",
   "src/Security/PenaltyStoreBackend.php": "b5388b5493aa0db9a7d4ee536a99a0c630e95f7712fa7f633916c10740b346af",
   "src/Security/RateLimitBackend.php": "b9d4021f82e61c1bd87b15242299ee47495680e11fd19c2c6631cd33d3b546b1",
   "src/Security/RateLimiter.php": "b03d14f00c53140717e19655752fc19981fd03f125e3be961baa8f1fc48c31c2",

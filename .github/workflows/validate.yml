@@ -227,6 +227,8 @@ jobs:
           php tests/client/gd-2209-trace.php
           php tests/security/muchoprotect.php
           php tests/security/muchoprotect-hardening.php
+          php tests/security/social-protect-policy.php
+          php tests/security/social-protect-policy.php --compiled
           php tests/client/windows-client-patcher.php
           php tests/client/windows-real-client.php
           php tests/client/android-client-patcher.php
