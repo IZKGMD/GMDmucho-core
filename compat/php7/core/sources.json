@@ -308,7 +308,7 @@
   "src/Social/ThreadService.php": "125dae0ff3e063e89e2f5cdf60d9422c537e32207c9849a358a742fb4b9f253d",
   "src/Url/UrlController.php": "8a7d4fe0431e6afae719bc91b7aa15c9e14bb4d2fbed96dfec47c31809db5b64",
   "src/User/GameRole.php": "7474b7eca1a7c0e3bc6be2a53b2f7032b49cf536549354482b645b1c61f522fc",
-  "src/User/ProfileScoreObservation.php": "c90686190b83953f8278c56a2cb6204308d6ed8a7cc54ce7e1f0a427db62f234",
+  "src/User/ProfileScoreObservation.php": "2eeff6b0488ddbc4a740f613beb30bb6046a85e577d36d9f1e5a5cbd99a41bd0",
   "src/User/UserController.php": "5f05e4c0f3ba97abfa71272fdcaac5aa26d0af32106b1ea0eb18f73658f8dec0",
   "src/User/UserRepository.php": "509d202fac0dd214a9b030194f23c0b0195b31c8d70d0fd7ee2021bbb836acd3",
   "src/User/UserService.php": "fdfe664c08b1b41adf8b7e5f421651b2f05d1b26fc99f0327eb07d91fca84f37",

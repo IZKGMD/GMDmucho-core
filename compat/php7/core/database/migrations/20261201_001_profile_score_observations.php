@@ -3,8 +3,7 @@
 declare(strict_types=1);
 
 return [
-    <<<'SQL'
-CREATE TABLE IF NOT EXISTS mucho_profile_score_observations (
+    'CREATE TABLE IF NOT EXISTS mucho_profile_score_observations (
     account_id BIGINT UNSIGNED NOT NULL,
     slot TINYINT UNSIGNED NOT NULL,
     sequence_no BIGINT UNSIGNED NOT NULL,
@@ -17,6 +16,5 @@ CREATE TABLE IF NOT EXISTS mucho_profile_score_observations (
     KEY idx_profile_observation_sequence (account_id, sequence_no),
     CONSTRAINT fk_profile_observation_account FOREIGN KEY (account_id)
         REFERENCES accounts(account_id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-SQL,
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4',
 ];

@@ -88,4 +88,91 @@ final class ProfileScoreObservation
             throw new RuntimeException('Unable to write profile observation.');
         }
     }
+
+    /**
+     * Read-only, bounded review signals. A score snapshot is not a play
+     * session: offline progress, imports and restores can look unusual.
+     */
+    public static function review(PDO $db, int $accountId): array
+    {
+        if ($accountId <= 0) {
+            throw new RuntimeException('Invalid account ID.');
+        }
+        $q = $db->prepare('SELECT sequence_no,UNIX_TIMESTAMP(observed_at) AS observed_at,
+            previous_stats,submitted_stats FROM mucho_profile_score_observations
+            WHERE account_id=? ORDER BY sequence_no ASC LIMIT 16');
+        if (!$q->execute([$accountId])) {
+            throw new RuntimeException('Unable to read profile observations.');
+        }
+        return self::summarize($q->fetchAll(PDO::FETCH_ASSOC), time());
+    }
+
+    /**
+     * Only count gains above an observed high-water mark, within a recent
+     * continuous per-counter history. Never use an unobserved baseline or
+     * count a rollback followed by restoration as newly earned progress.
+     */
+    public static function summarize(array $rows, int $now): array
+    {
+        $cutoff = $now - 600;
+        $thresholds = ['stars'=>1000,'moons'=>1000,'demons'=>100,'diamonds'=>2000,
+            'secret_coins'=>50,'user_coins'=>500];
+        $totals = array_fill_keys(array_keys($thresholds), 0);
+        $state = [];
+        $lastSequence = null;
+        $lastTime = null;
+        $observations = 0;
+        foreach (array_slice($rows, -self::HISTORY_LIMIT) as $row) {
+            $seq = (int)($row['sequence_no'] ?? 0);
+            $at = (int)($row['observed_at'] ?? 0);
+            $before = json_decode((string)($row['previous_stats'] ?? ''), true);
+            $after = json_decode((string)($row['submitted_stats'] ?? ''), true);
+            if ($seq <= 0 || $at <= 0 || $at > $now || !is_array($before) || !is_array($after)) {
+                $state = [];
+                $lastSequence = $lastTime = null;
+                continue;
+            }
+            if ($lastSequence !== null && ($seq !== $lastSequence + 1 || $at < $lastTime)) {
+                $state = [];
+            }
+            $lastSequence = $seq;
+            $lastTime = $at;
+            $observations++;
+            foreach ($thresholds as $key => $threshold) {
+                if (!array_key_exists($key, $before) && !array_key_exists($key, $after)) {
+                    continue;
+                }
+                $old = $before[$key] ?? null;
+                $new = $after[$key] ?? null;
+                if (!is_int($old) || !is_int($new) || $old < 0 || $new < 0) {
+                    unset($state[$key]);
+                    continue;
+                }
+                $prior = $state[$key] ?? null;
+                if ($prior === null || $prior['value'] !== $old) {
+                    $state[$key] = ['value'=>$new,'peak'=>max($old,$new),'at'=>$at];
+                    continue;
+                }
+                $peak = $prior['peak'];
+                if ($prior['at'] >= $cutoff && $at >= $cutoff) {
+                    $totals[$key] += max(0, $new - $peak);
+                }
+                $state[$key] = ['value'=>$new,'peak'=>max($peak,$new),'at'=>$at];
+            }
+        }
+        $signals = [];
+        foreach ($thresholds as $key => $threshold) {
+            if ($totals[$key] >= $threshold) {
+                $signals[] = $key;
+            }
+        }
+        return [
+            'status' => $signals !== [] ? 'review' : 'no_signal',
+            'window_seconds' => 600,
+            'observations' => $observations,
+            'new_high_water_growth' => $totals,
+            'signals' => $signals,
+            'enforcement' => false,
+        ];
+    }
 }
