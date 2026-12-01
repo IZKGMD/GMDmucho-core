@@ -123,19 +123,7 @@ final readonly class AccountAuthenticator
                 }
 
                 if (!$valid && $storedGjp2 !== '') {
-                    $current = sha1(
-                        $decodedPassword .
-                        AccountService::GJP2_SALT
-                    );
-
-                    $legacy = sha1(
-                        $decodedPassword .
-                        AccountService::LEGACY_GJP2_SALT
-                    );
-
-                    $valid =
-                        password_verify($current, $storedGjp2) ||
-                        password_verify($legacy, $storedGjp2);
+                    $valid = Gjp2Credential::matchesPassword($decodedPassword, $storedGjp2);
                 }
             }
         }

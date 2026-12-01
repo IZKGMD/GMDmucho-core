@@ -98,6 +98,10 @@ try {
     $service = new AccountService($db, new AccountRepository($db), new JobQueue($db));
     $check($service->register('BadPassword', "invalid\0password", 'bad@example.test', '192.0.2.8') === '-1',
         'a null byte in the password is rejected before hashing or writing');
+    $check($service->register('TooLong', str_repeat('a', 73), 'long@example.test', '192.0.2.8') === '-1',
+        'registration rejects passwords that would be truncated by bcrypt');
+    $check($service->register('TooLongUtf8', str_repeat("\xc3\xa9", 37), 'utf8@example.test', '192.0.2.8') === '-1',
+        'registration limit is measured in bytes, not Unicode characters');
     $check($service->register('Alpha', 'secure pass 1', 'alpha@example.test', '192.0.2.8') === '1',
         'valid account registration succeeds');
     $check($service->register('Alpha', 'other pass', 'other@example.test', '192.0.2.8') === '-2',

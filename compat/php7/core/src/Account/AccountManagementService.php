@@ -24,7 +24,7 @@ final class AccountManagementService
         $username = trim($username);
         // Bcrypt uses at most 72 bytes. Do not accept passwords that silently
         // lose their suffix or contain a NUL, on either supported runtime.
-        if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $username) || $current === '' || strlen($current) > 256 || strpos($current, "\x00") !== false || strlen($password) < 8 || strlen($password) > 72 || strpos($password, "\x00") !== false || !hash_equals($password, $confirmation)) {
+        if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $username) || $current === '' || strlen($current) > 256 || strpos($current, "\x00") !== false || strlen($password) < 8 || !Gjp2Credential::canHashNewPassword($password) || !hash_equals($password, $confirmation)) {
             return false;
         }
         if (!$this->limiter->allowStrict('account-manage-ip|' . $ip, 10, 900) || !$this->limiter->allowStrict('account-manage-user|' . hash('sha256', strtolower($username)), 5, 900)) {
@@ -40,13 +40,13 @@ final class AccountManagementService
         }
         $valid = password_verify($current, (string) $account['password_hash']);
         if (!$valid && (string) $account['gjp2_hash'] !== '') {
-            $valid = password_verify(sha1($current . AccountService::GJP2_SALT), (string) $account['gjp2_hash']) || password_verify(sha1($current . AccountService::LEGACY_GJP2_SALT), (string) $account['gjp2_hash']);
+            $valid = Gjp2Credential::matchesPassword($current, (string)$account['gjp2_hash']);
         }
         if (!$valid || (int) $account['is_active'] !== 1 || (int) $account['is_banned'] !== 0) {
             return false;
         }
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-        $gjp2Hash = password_hash(sha1($password . AccountService::GJP2_SALT), PASSWORD_DEFAULT);
+        $gjp2Hash = password_hash(Gjp2Credential::derive($password), PASSWORD_DEFAULT);
         $this->pdo->beginTransaction();
         try {
             // A recovery or another password change may have happened while

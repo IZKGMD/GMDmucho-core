@@ -1039,6 +1039,7 @@ jobs:
           php tests/application/ftp-installer-preserves-existing.php
           php tests/application/shared-hosting-ftp-deploy-contract.php
           php tests/application/input-hardening-contract.php
+          php tests/application/gjp2-credential-contract.php
           php tests/application/hotpath-bootstrap-contract.php
           php tests/application/fast-level-bootstrap-contract.php
           php tests/application/fast-discovery-bootstrap-contract.php

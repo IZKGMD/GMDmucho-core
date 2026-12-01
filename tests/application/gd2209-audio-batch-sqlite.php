@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 require_once dirname(__DIR__, 2) . '/src/Core/Environment.php';
 require_once dirname(__DIR__, 2) . '/src/Account/VerifiedCredentialCache.php';
+require_once dirname(__DIR__, 2) . '/src/Account/Gjp2Credential.php';
 require_once dirname(__DIR__, 2) . '/src/Account/AccountAuthenticator.php';
 require_once dirname(__DIR__, 2) . '/src/Compatibility/Gd2209UtilityService.php';
 

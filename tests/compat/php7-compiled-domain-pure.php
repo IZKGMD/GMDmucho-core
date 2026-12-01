@@ -11,7 +11,7 @@ $sources=json_decode(file_get_contents($root.'/compat/php7/core/sources.json'),t
 // PHP 7 retains its previous, verified single-build Android patcher.
 $php8OnlyDiagnosticHashes=array(
     // PHP 8 endpoint review. These exact revisions are pending the PHP 7 port.
-    'src/Account/AccountService.php'=>'2054764c4a92ba7fd490aee914283893dc153a5a1a4ec120a16813a7ff5bebc0',
+    'src/Account/AccountService.php'=>'6ddc348f6ba58f73ad2968dfa8bda1dfae553822bc5672d83cf9c511c427b353',
     'src/CloudSave/CloudSaveService.php'=>'7bf9310038af5eb52b0a1ce8d5fbc6a216448f56f79f6bd3d54ceb469afc129d',
     'src/Compatibility/DiscoveryController.php'=>'10edd5aabecad5adcb68cdd60251674814cb7a52656f6f7335b83ddbffc29063',
     'src/LevelList/LevelListRepository.php'=>'4dee38efcc2598f37fc7cdf4d1ee30a680c1ad8ce9d6d5887f57ec7560267370',
@@ -44,7 +44,7 @@ $php8OnlyDiagnosticHashes=array(
     // Keep the older shared dashboard pinned until its actual port is tested.
     'public/dashboard/index.php'=>'2e44a94346cbe20ca497b01529a1dd6f00dd0a03eeba533a338d54b8c3c5566e',
     // PHP 8 request bootstrap and authentication optimizations.
-    'src/Account/AccountAuthenticator.php'=>'df4c34f8cc1624fe475e1e7dff79f8bf14a113a8cf646155490e24788d23b9a0',
+    'src/Account/AccountAuthenticator.php'=>'2fa7621ea99ecb50021f943c70c1962746dc8bb229a28c39701b5e72f286c7be',
     'src/Core/Application.php'=>'44e8139178cc22edb7936c77b707d6256c69c9d6baac967656188527c3600998',
     'src/Level/LevelTransferRepository.php'=>'5d3fce996b77d2e0216d46d8e04804866ac98cfc7646835df812682c4c2349fb',
     'src/Level/LevelTransferService.php'=>'aa683406c7e5ab11c17bd56dbdd2300ffeffda86491d1c9d04b0c8f0ddef781a',
@@ -96,4 +96,6 @@ domainCheck(mucho7_json_decode('{"x":1}',true,512,JSON_THROW_ON_ERROR)===array('
 try{mucho7_json_decode('{broken',true,512,JSON_THROW_ON_ERROR);throw new LogicException('Invalid JSON accepted');}catch(JsonException $error){}
 try{mucho7_json_encode(array('bad'=>"\xff"),JSON_THROW_ON_ERROR);throw new LogicException('Invalid UTF-8 accepted');}catch(JsonException $error){}
 domainCheck(mucho7_json_encode(array('bad'=>"\xff"),JSON_INVALID_UTF8_SUBSTITUTE)==='{"bad":"\\ufffd"}','UTF-8 substitution');
+domainCheck(\MuchoCore\Account\Gjp2Credential::derive('modern-gjp2-password')==='1a1f6a7cbec30838efba53807ddbaa098b41018d','shared GJP2 vector');
+domainCheck(\MuchoCore\Account\Gjp2Credential::canHashNewPassword(str_repeat('a',72)) && !\MuchoCore\Account\Gjp2Credential::canHashNewPassword(str_repeat('a',73)),'compiled password byte limit');
 echo 'PHP7_COMPILED_ORIGINAL_CLASSES_OK '.$count."\n";

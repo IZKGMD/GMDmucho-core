@@ -11,8 +11,8 @@ use Throwable;
 
 final readonly class AccountService
 {
-    public const GJP2_SALT = 'mI29fmAnxgTs';
-    public const LEGACY_GJP2_SALT = 'mPtFakeGJKeyPair';
+    public const GJP2_SALT = Gjp2Credential::CURRENT_SALT;
+    public const LEGACY_GJP2_SALT = Gjp2Credential::LEGACY_SALT;
     private const DUMMY_PASSWORD_HASH = '$2y$12$1/MaE58zhdgQZQpBkgNBhuqdaaih/yUIuXVGBWgthDWALLCBtilDC';
 
     public function __construct(
@@ -44,8 +44,7 @@ final readonly class AccountService
         }
 
         if (
-            strlen($password) > 256 ||
-            str_contains($password, "\0") ||
+            !Gjp2Credential::canHashNewPassword($password) ||
             strlen($email) > 254
         ) {
             return '-1';
@@ -65,7 +64,7 @@ final readonly class AccountService
 
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
 
-        $gjp2 = sha1($password . self::GJP2_SALT);
+        $gjp2 = Gjp2Credential::derive($password);
         $gjp2Hash = password_hash($gjp2, PASSWORD_DEFAULT);
 
         try {
@@ -176,12 +175,7 @@ final readonly class AccountService
 
             // Совместимость с хранимым GJP2.
             if (!$valid && $storedGjp2 !== '') {
-                $derived = sha1($password . self::GJP2_SALT);
-                $legacy = sha1($password . self::LEGACY_GJP2_SALT);
-
-                $valid =
-                    password_verify($derived, $storedGjp2) ||
-                    password_verify($legacy, $storedGjp2);
+                $valid = Gjp2Credential::matchesPassword($password, $storedGjp2);
             }
 
             // Некоторые клиенты/патчеры могут прислать готовый hash.
@@ -289,7 +283,7 @@ final readonly class AccountService
         // only GJP2, and never overwrite a credential that is already present.
         if ($plainPasswordValid && $storedGjp2 === '') {
             try {
-                $derivedGjp2 = sha1($password . self::GJP2_SALT);
+                $derivedGjp2 = Gjp2Credential::derive($password);
                 $this->accounts->assignGjp2HashIfMissing(
                     $accountId,
                     password_hash($derivedGjp2, PASSWORD_DEFAULT),

@@ -54,14 +54,14 @@ final class RecoveryService
     public function resetPassword(string $token, string $password, string $confirmation, string $ip): bool
     {
         $token = trim($token);
-        if (!preg_match('/^[a-f0-9]{64}$/i', $token) || strlen($password) < 8 || strlen($password) > 72 || strpos($password, "\x00") !== false || !hash_equals($password, $confirmation)) {
+        if (!preg_match('/^[a-f0-9]{64}$/i', $token) || strlen($password) < 8 || !Gjp2Credential::canHashNewPassword($password) || !hash_equals($password, $confirmation)) {
             return false;
         }
         if (!$this->rateLimiter->allowStrict('recovery-reset-ip|' . $ip, 10, 900)) {
             return false;
         }
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-        $gjp2 = sha1($password . AccountService::GJP2_SALT);
+        $gjp2 = Gjp2Credential::derive($password);
         $gjp2Hash = password_hash($gjp2, PASSWORD_DEFAULT);
         $accountId = $this->repository->resetPassword(hash('sha256', strtolower($token)), $passwordHash, $gjp2Hash);
         if ($accountId === null) {

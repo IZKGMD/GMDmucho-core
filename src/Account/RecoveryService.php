@@ -111,8 +111,7 @@ final readonly class RecoveryService
         if (
             !preg_match('/^[a-f0-9]{64}$/i', $token) ||
             strlen($password) < 8 ||
-            strlen($password) > 72 ||
-            strpos($password, "\0") !== false ||
+            !Gjp2Credential::canHashNewPassword($password) ||
             !hash_equals($password, $confirmation)
         ) {
             return false;
@@ -131,9 +130,7 @@ final readonly class RecoveryService
             PASSWORD_DEFAULT
         );
 
-        $gjp2 = sha1(
-            $password . AccountService::GJP2_SALT
-        );
+        $gjp2 = Gjp2Credential::derive($password);
 
         $gjp2Hash = password_hash(
             $gjp2,
