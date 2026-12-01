@@ -98,9 +98,22 @@ if (!$compiled) {
         'account history returns the public profile userID');
 }
 
+
+$schemaSourceRoot = $compiled ? $root.'/compat/php7/core/src/' : $root.'/src/';
+foreach (array(
+    'Artist/TopArtistRepository.php',
+    'LevelList/LevelListRepository.php',
+    'V71/AuthService.php'
+) as $relativePath) {
+    $source = (string)file_get_contents($schemaSourceRoot.$relativePath);
+    commentSchemaCheck(strpos($source,'->inspect(')!==false
+        && strpos($source,'->tableExists(')===false
+        && strpos($source,'->columnExists(')===false,
+        'schema consumers use a single metadata snapshot: '.$relativePath);
+}
 echo json_encode(array(
     'runtime'=>PHP_VERSION,
     'compiled'=>$compiled,
-    'checks'=>$compiled?5:7,
+    'checks'=>$compiled?8:10,
     'result'=>'MUCHOCORE_COMMENT_SCHEMA_SNAPSHOT_OK'
 ), JSON_PRETTY_PRINT).PHP_EOL;

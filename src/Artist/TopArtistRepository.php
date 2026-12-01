@@ -18,10 +18,8 @@ final class TopArtistRepository
 
     public function page(int $offset, int $limit): array
     {
-        if (
-            !$this->schema->tableExists('songs') ||
-            !$this->schema->columnExists('songs', 'author_name')
-        ) {
+        $schema = $this->schema->inspect(['songs']);
+        if (!isset($schema['songs']['author_name'])) {
             throw new RuntimeException(
                 'songs.author_name missing'
             );

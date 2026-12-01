@@ -136,11 +136,9 @@ final class LevelListRepository
                        COALESCE(p.user_id, l.account_id) AS user_id,
                        l.account_id AS ext_id";
 
-        if (
-            $this->schema->tableExists('accounts') &&
-            $this->schema->columnExists('accounts', 'account_id') &&
-            $this->schema->columnExists('accounts', 'username')
-        ) {
+        $accountSchema = $this->schema->inspect(['accounts']);
+        if (isset($accountSchema['accounts']['account_id'])
+            && isset($accountSchema['accounts']['username'])) {
             $userJoin = ' LEFT JOIN accounts a ON a.account_id = l.account_id ';
             $userSelect = "COALESCE(a.username, 'Unknown') AS user_name,
                            COALESCE(p.user_id, l.account_id) AS user_id,
@@ -191,10 +189,8 @@ final class LevelListRepository
             return false;
         }
 
-        if (
-            !$this->schema->tableExists('levels') ||
-            !$this->schema->columnExists('levels', 'level_id')
-        ) {
+        $levelSchema = $this->schema->inspect(['levels']);
+        if (!isset($levelSchema['levels']['level_id'])) {
             return false;
         }
 
@@ -206,7 +202,7 @@ final class LevelListRepository
             $params[$key] = (int)$levelId;
         }
 
-        $visible = $this->schema->columnExists('levels', 'is_deleted')
+        $visible = isset($levelSchema['levels']['is_deleted'])
             ? ' AND COALESCE(is_deleted, 0) = 0'
             : '';
         $stmt = $this->db->prepare(

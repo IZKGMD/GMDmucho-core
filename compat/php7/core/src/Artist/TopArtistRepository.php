@@ -16,7 +16,8 @@ final class TopArtistRepository
     }
     public function page(int $offset, int $limit): array
     {
-        if (!$this->schema->tableExists('songs') || !$this->schema->columnExists('songs', 'author_name')) {
+        $schema = $this->schema->inspect(array('songs'));
+        if (!isset($schema['songs']['author_name'])) {
             throw new RuntimeException('songs.author_name missing');
         }
         $stmt = $this->db->prepare("SELECT\n                author_name AS authorName,\n                MIN(download_url) AS download,\n                COUNT(*) AS song_count\n\n             FROM songs\n\n             WHERE author_name IS NOT NULL\n               AND author_name <> ''\n               AND author_name NOT LIKE '%Reupload%'\n               AND LOWER(author_name) <> 'unknown'\n\n             GROUP BY author_name\n\n             ORDER BY\n                song_count DESC,\n                author_name ASC\n\n             LIMIT :limit OFFSET :offset");

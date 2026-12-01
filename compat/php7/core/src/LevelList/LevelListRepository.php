@@ -95,7 +95,8 @@ final class LevelListRepository
         $orderSql = $allowedOrder[$order] ?? $allowedOrder['likes'];
         $userJoin = '';
         $userSelect = "'Unknown' AS user_name,\n                       COALESCE(p.user_id, l.account_id) AS user_id,\n                       l.account_id AS ext_id";
-        if ($this->schema->tableExists('accounts') && $this->schema->columnExists('accounts', 'account_id') && $this->schema->columnExists('accounts', 'username')) {
+        $accountSchema = $this->schema->inspect(array('accounts'));
+        if (isset($accountSchema['accounts']['account_id']) && isset($accountSchema['accounts']['username'])) {
             $userJoin = ' LEFT JOIN accounts a ON a.account_id = l.account_id ';
             $userSelect = "COALESCE(a.username, 'Unknown') AS user_name,\n                           COALESCE(p.user_id, l.account_id) AS user_id,\n                           l.account_id AS ext_id";
         }
@@ -125,7 +126,8 @@ final class LevelListRepository
         if (!$levelIds) {
             return false;
         }
-        if (!$this->schema->tableExists('levels') || !$this->schema->columnExists('levels', 'level_id')) {
+        $levelSchema = $this->schema->inspect(array('levels'));
+        if (!isset($levelSchema['levels']['level_id'])) {
             return false;
         }
         $marks = [];

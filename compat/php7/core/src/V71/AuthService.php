@@ -24,7 +24,8 @@ final class AuthService
         if ($accountId <= 0 || $gjp2 === '') {
             return null;
         }
-        if (!$this->schema->tableExists('accounts') || !$this->schema->columnExists('accounts', 'account_id') || !$this->schema->columnExists('accounts', 'gjp2_hash')) {
+        $accountSchema = $this->schema->inspect(array('accounts'));
+        if (!isset($accountSchema['accounts']['account_id']) || !isset($accountSchema['accounts']['gjp2_hash'])) {
             return null;
         }
         try {
