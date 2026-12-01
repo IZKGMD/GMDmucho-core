@@ -90,14 +90,17 @@ final class UserService
              ON DUPLICATE KEY UPDATE %s', implode(', ', $quotedColumns), implode(', ', $placeholders), implode(', ', $updates));
         // Lock the clan before the profile, matching join/leave and quest writes.
         // Persist score and quest progress atomically; retries cannot double count.
-        if ($this->clanQuests !== null) {
-            $this->pdo->beginTransaction();
+        $observe = ProfileScoreObservation::enabled();
+        $transactional = $this->clanQuests !== null || $observe;
+        if ($transactional && !$this->pdo->beginTransaction()) {
+            throw new RuntimeException('Unable to begin profile transaction.');
         }
         try {
             $membership = (function () use (&$accountId) {
                 $__mcOptional1 = $this->clanQuests;
                 return $__mcOptional1 === null ? null : $__mcOptional1->lockForAccount($accountId);
             })();
+            if ($observe) ProfileScoreObservation::record($this->pdo, $accountId, $fields);
             $stmt = $this->pdo->prepare($sql);
             if (!$stmt->execute(array_merge(['account_id' => $accountId], $fields))) {
                 throw new RuntimeException('Unable to update profile.');
@@ -117,11 +120,11 @@ final class UserService
                     return $__mcOptional2 === null ? null : $__mcOptional2->settle((int) $membership['clan_id']);
                 })();
             }
-            if ($this->clanQuests !== null) {
-                $this->pdo->commit();
+            if ($transactional && !$this->pdo->commit()) {
+                throw new RuntimeException('Unable to commit profile transaction.');
             }
         } catch (\Throwable $e) {
-            if ($this->clanQuests !== null && $this->pdo->inTransaction()) {
+            if ($transactional && $this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
             throw $e;

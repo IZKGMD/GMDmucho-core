@@ -105,6 +105,23 @@ try {
         'explicit zero resets only submitted counters');
     $scoreService->updateScore(40,$token(40),array_merge(['gameVersion'=>'22'],array_fill_keys(array_keys($allCounters),'0')));
     clanCheck(array_sum($readCounters())===0,'full score reset remains supported');
+    foreach (require dirname(__DIR__,2).'/database/migrations/20261201_001_profile_score_observations.php' as $sql) $pdo->exec($sql);
+    $_ENV['MUCHO_PROFILE_SCORE_OBSERVATION']='1';
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'10','demons'=>'2']);
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'10']);
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'20','demons'=>'0']);
+    $events=$pdo->query('SELECT kind,deltas FROM mucho_profile_score_observations WHERE account_id=40 ORDER BY sequence_no')->fetchAll(PDO::FETCH_ASSOC);
+    clanCheck(count($events)===2 && $events[0]['kind']==='growth' && $events[1]['kind']==='mixed','profile observation ignores replay and distinguishes mixed updates');
+    clanCheck(json_decode($events[1]['deltas'],true)===['stars'=>10,'demons'=>-2],'profile observation preserves exact submitted deltas');
+    for ($n=21;$n<=40;$n++) {
+        $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>(string)$n]);
+    }
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'0']);
+    $history=$pdo->query('SELECT COUNT(*) AS entries,MIN(sequence_no) AS oldest,MAX(sequence_no) AS latest FROM mucho_profile_score_observations WHERE account_id=40')->fetch(PDO::FETCH_ASSOC);
+    clanCheck((int)$history['entries']===16 && (int)$history['oldest']===8 && (int)$history['latest']===23,'profile observation bounded ring retention');
+    clanCheck($pdo->query('SELECT kind FROM mucho_profile_score_observations WHERE account_id=40 ORDER BY sequence_no DESC LIMIT 1')->fetchColumn()==='decrease','save rollback is recorded without punishment');
+    $_ENV['MUCHO_PROFILE_SCORE_OBSERVATION']='0';
+
     $sync=static function(int $id,int $stars,int $demons) use ($scoreService,$token): void {
         clanCheck($scoreService->updateScore($id,$token($id),['gameVersion'=>'22','stars'=>(string)$stars,'demons'=>(string)$demons])===(string)$id,
             'authenticated score sync returns legacy user ID');

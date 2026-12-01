@@ -241,9 +241,14 @@ final readonly class UserService
 
         // Lock the clan before the profile, matching join/leave and quest writes.
         // Persist score and quest progress atomically; retries cannot double count.
-        if ($this->clanQuests!==null) $this->pdo->beginTransaction();
+        $observe = ProfileScoreObservation::enabled();
+        $transactional = $this->clanQuests !== null || $observe;
+        if ($transactional && !$this->pdo->beginTransaction()) {
+            throw new RuntimeException('Unable to begin profile transaction.');
+        }
         try {
             $membership=$this->clanQuests?->lockForAccount($accountId);
+            if ($observe) ProfileScoreObservation::record($this->pdo, $accountId, $fields);
             $stmt = $this->pdo->prepare($sql);
 
             if (!$stmt->execute(
@@ -273,9 +278,11 @@ final readonly class UserService
             }
 
             if ($membership!==null) $this->clanQuests?->settle((int)$membership['clan_id']);
-            if ($this->clanQuests!==null) $this->pdo->commit();
+            if ($transactional && !$this->pdo->commit()) {
+                throw new RuntimeException('Unable to commit profile transaction.');
+            }
         } catch (\Throwable $e) {
-            if ($this->clanQuests!==null && $this->pdo->inTransaction()) $this->pdo->rollBack();
+            if ($transactional && $this->pdo->inTransaction()) $this->pdo->rollBack();
             throw $e;
         }
 
