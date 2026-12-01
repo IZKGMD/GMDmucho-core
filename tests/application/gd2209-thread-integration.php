@@ -536,6 +536,45 @@ try {
     $check(count($service->invites(3,'pass-3')) === 1,
         'native inbox includes an invite when inviter profile is missing');
 
+    // The global per-sender limit must be shared between existing threads
+    // and the native start-new-thread path, not scoped to one thread lock.
+    $db->exec('UPDATE mucho_thread_messages SET created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)
+        WHERE sender_account_id=1');
+    $check($service->sendWithId(1,'pass-1',$dm,"\xff") === 0, 'invalid UTF-8 cannot be persisted');
+    $fixture = $db->prepare('INSERT INTO mucho_thread_messages(thread_id,sender_account_id,body) VALUES (?,1,?)');
+    for ($i=0; $i<19; $i++) {
+        $fixture->execute([$dm,'rate fixture']);
+    }
+    $recentCount = static function () use ($db): int {
+        return (int)$db->query('SELECT COUNT(*) FROM mucho_thread_messages WHERE sender_account_id=1
+            AND created_at>UTC_TIMESTAMP()-INTERVAL 60 SECOND')->fetchColumn();
+    };
+    $other = $connect($name);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT account_id FROM accounts WHERE account_id=1 FOR UPDATE')->fetchColumn();
+        $locked = false;
+        try {
+            $service->sendWithId(1,'pass-1',$newGroup,'competing sender');
+        } catch (PDOException $error) {
+            $locked = (int)($error->errorInfo[1] ?? 0) === 1205;
+            if (!$locked) {
+                throw $error;
+            }
+        }
+        $check($locked && !$db->inTransaction() && $recentCount() === 19,
+            'existing thread send waits for sender lock and rolls back on timeout');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+    $check($service->sendWithId(1,'pass-1',$newGroup,'twentieth message') > 0
+        && $recentCount() === 20, 'twentieth message in another thread succeeds');
+    $check($service->sendWithId(1,'pass-1',$dm,'over limit') === 0
+        && $recentCount() === 20 && !$db->inTransaction(),
+        'twenty-first message across threads is rejected without mutation');
+
     $db->exec('DELETE FROM accounts WHERE account_id=1');
     $check(
         (int)$db->query('SELECT COUNT(*) FROM mucho_threads')->fetchColumn() === 0,

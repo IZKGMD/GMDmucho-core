@@ -274,7 +274,7 @@ final class ThreadService
             return 0;
         }
         // Retain original message bytes; trim only for nonempty validation.
-        if (trim($body) === '' || mb_strlen($body, 'UTF-8') > 4000 || strlen($body) > 16000) {
+        if (trim($body) === '' || preg_match('//u', $body) !== 1 || mb_strlen($body, 'UTF-8') > 4000 || strlen($body) > 16000) {
             return 0;
         }
         $thread = $this->threadForMember($accountId, $threadId);
@@ -283,6 +283,21 @@ final class ThreadService
         }
         $this->db->beginTransaction();
         try {
+            // Match start-new-thread's account-first lock order. The shared
+            // sender rate limit must serialize even across distinct threads.
+            $sender = $this->db->prepare(
+                'SELECT account_id FROM accounts
+                 WHERE account_id=:actor AND is_active=1 AND is_banned=0 FOR UPDATE'
+            );
+            $sender->execute(['actor'=>$accountId]);
+            $active = $sender->fetchColumn() !== false;
+            $sender->closeCursor();
+            if (!$active || \MuchoCore\Moderation\Gd2209Restrictions::active(
+                $this->db, $accountId, 'message'
+            )) {
+                $this->db->rollBack();
+                return 0;
+            }
             // Serialize against owner-side close/rename and member removals.
             $lock = $this->db->prepare('SELECT t.is_closed FROM mucho_threads t
                  JOIN mucho_thread_members m ON m.thread_id=t.id
@@ -311,7 +326,9 @@ final class ThreadService
             $touch = $this->db->prepare('UPDATE mucho_threads SET updated_at=UTC_TIMESTAMP() WHERE id=:thread');
             $touch->execute(['thread' => $threadId]);
             // UPDATE rowCount can be zero when the timestamp has not changed.
-            $this->db->commit();
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit thread message');
+            }
             return $messageId;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {

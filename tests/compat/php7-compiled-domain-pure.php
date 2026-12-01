@@ -60,8 +60,8 @@ $php8OnlyDiagnosticHashes=array(
     'src/Protocol/ProtocolText.php'=>'3f23cd6158b6dcc6116e871c6490948dc4a67aac66a5969e6ed0daa685a05a06',
     'src/Score/PlatformerScoreController.php'=>'0a943fc14f7fc00399d3ff0328bf95e9dbf24c54b9084ea79fc7970909672cbc',
     'src/Score/LevelScoreController.php'=>'22e26c358f19ed939671ffcfa184898bb1b8e5479143ba45b82fb67b7f1163b0',
-    'src/Social/ThreadService.php'=>'736d728e9905b96f59036b7090a0d637167a86357a5ae9382fb2af094560a81e',
-    'tests/application/gd2209-thread-integration.php'=>'40b72d2aeba970da2d1325c5d47f830bd2295fb3b27c9a03e25df92e524cc3a0',
+    'src/Social/ThreadService.php'=>'b18210ade23dba82144b4620a243dc21c791fa8d00ebc70a4645d3866a827e53',
+    'tests/application/gd2209-thread-integration.php'=>'78f80eabd313e9076c5c064731342f230e5555548bee3debe295cb1dd9214449',
     'src/Level/LevelRepository.php'=>'e5147f6e4f1713ca162754f0573fbbacab570d4d2f4a84f4e383041b817d1866',
     'src/Protocol/GdLevelListEncoder.php'=>'92dcc92c8f1bd0f93a9c280b8bdc0760931ef6e6f48dc75cb2e4a4b54603efe1',
 );
