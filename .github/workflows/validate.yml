@@ -109,6 +109,8 @@ jobs:
           php tests/application/profile-leaderboard-integrity.php --compiled
           php tests/application/profile-score-observation-review.php
           php tests/application/profile-score-observation-review.php --compiled
+          php tests/application/profile-completion-context.php
+          php tests/application/profile-completion-context.php --compiled
           php tests/client/gd-2209-patcher-quality.php
           php tests/client/parallel-apk-upload.php
           php tests/application/client-patcher-cleanup.php

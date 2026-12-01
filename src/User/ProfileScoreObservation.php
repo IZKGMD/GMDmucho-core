@@ -104,7 +104,11 @@ final class ProfileScoreObservation
         if (!$q->execute([$accountId])) {
             throw new RuntimeException('Unable to read profile observations.');
         }
-        return self::summarize($q->fetchAll(PDO::FETCH_ASSOC), time());
+        $now = time();
+        $report = self::summarize($q->fetchAll(PDO::FETCH_ASSOC), $now);
+        $q->closeCursor();
+        $report['completion_context'] = self::completionContext($db, $accountId, $now);
+        return $report;
     }
 
     /**
@@ -174,5 +178,76 @@ final class ProfileScoreObservation
             'signals' => $signals,
             'enforcement' => false,
         ];
+    }
+
+    /**
+     * Server-recorded best scores provide context, not proof of new rewards.
+     * A recent update can be a replay; offline progress need not appear here.
+     * No inference about cheating or earned stars is made from this sample.
+     */
+    public static function completionContext(PDO $db, int $accountId, int $now): array
+    {
+        if ($accountId <= 0) {
+            throw new RuntimeException('Invalid account ID.');
+        }
+        $result = ['available'=>true,'complete_sample'=>true,'window_seconds'=>600,
+            'classic_records'=>0,'timely_records'=>0,'platformer_records'=>0,
+            'distinct_rated_levels'=>0,'current_rated_stars'=>0,
+            'flagged_records'=>0,'unassessed_records'=>0,'proof_of_progress'=>false];
+        $levels = [];
+        $queries = [
+            'classic' => "SELECT s.level_id,s.is_daily, l.stars,
+                e.status AS integrity_status,e.risk_score
+                FROM mucho_level_scores s
+                JOIN levels l ON l.level_id=s.level_id AND l.is_deleted=0
+                LEFT JOIN mucho_score_integrity_events e ON e.score_id=s.score_id
+                  AND e.score_type=CASE WHEN s.is_daily=1 THEN 'regular_daily' ELSE 'regular' END
+                WHERE s.account_id=? AND s.updated_at BETWEEN ? AND ? AND s.percent=100
+                AND l.length<>5 ORDER BY s.updated_at DESC,s.score_id DESC LIMIT 501",
+            'platformer' => "SELECT s.level_id,0 AS is_daily,l.stars,
+                e.status AS integrity_status,e.risk_score
+                FROM mucho_platformer_scores s
+                JOIN levels l ON l.level_id=s.level_id AND l.is_deleted=0 AND l.length=5
+                LEFT JOIN mucho_score_integrity_events e ON e.score_id=s.score_id
+                  AND e.score_type='platformer'
+                WHERE s.account_id=? AND s.updated_at BETWEEN ? AND ? AND s.time_ms>0
+                ORDER BY s.updated_at DESC,s.score_id DESC LIMIT 501",
+        ];
+        try {
+            foreach ($queries as $mode => $sql) {
+                $q = $db->prepare($sql);
+                if (!$q->execute([$accountId, $now - 600, $now])) {
+                    throw new RuntimeException('Unable to read completion context.');
+                }
+                $rows = $q->fetchAll(PDO::FETCH_ASSOC);
+                $q->closeCursor();
+                if (count($rows) > 500) {
+                    $result['complete_sample'] = false;
+                    $rows = array_slice($rows, 0, 500);
+                }
+                foreach ($rows as $row) {
+                    $kind = $mode === 'platformer' ? 'platformer_records'
+                        : ((int)$row['is_daily'] === 1 ? 'timely_records' : 'classic_records');
+                    $result[$kind]++;
+                    $status = $row['integrity_status'];
+                    if ($status === null || !in_array($status, ['trusted','suspicious','quarantined'], true)) {
+                        $result['unassessed_records']++;
+                    } elseif (in_array($status, ['suspicious','quarantined'], true)) {
+                        $result['flagged_records']++;
+                    }
+                    $stars = (int)$row['stars'];
+                    if ($stars >= 1 && $stars <= 10) {
+                        $levels[(string)$row['level_id']] = $stars;
+                    }
+                }
+            }
+        } catch (\Throwable $error) {
+            // Older/partially migrated installations may lack score tables.
+            // Never replace missing evidence with a misleading zero count.
+            return ['available'=>false,'complete_sample'=>false,'proof_of_progress'=>false];
+        }
+        $result['distinct_rated_levels'] = count($levels);
+        $result['current_rated_stars'] = array_sum($levels);
+        return $result;
     }
 }
