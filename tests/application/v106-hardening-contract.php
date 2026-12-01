@@ -37,7 +37,8 @@ $readme = (string)file_get_contents(
 
 
 assertV106(
-    str_contains($userRepository, 'OR p.user_id = :user_id') &&
+    str_contains($userRepository, 'EXISTS (SELECT 1 FROM profiles search_profile WHERE search_profile.user_id = :user_id') &&
+    !str_contains($userRepository, '$join = isset($parameters[\'user_id\'])') &&
     substr_count($userRepository, '$this->searchFilter($query)') === 2,
     'numeric player searches are counted by user_id'
 );

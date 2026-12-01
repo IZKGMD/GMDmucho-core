@@ -112,7 +112,7 @@ if ($mysql) {
 $pdo->exec("INSERT INTO roles(id,code) VALUES (1,'moderator')");
 $pdo->exec("INSERT INTO mucho_clans(clan_id,tag) VALUES (5,'TEST')");
 $accounts = array(
-    array(1,'AlphaRunner',null,1,0),
+    array(1,'Alpha123Runner',null,1,0),
     array(2,'RunnerAlpha',1,1,0),
     array(3,'NoProfile',null,1,0),
     array(4,'123Runner',null,1,0),
@@ -174,6 +174,6 @@ echo json_encode(array(
     'backend'=>$mysql?'mariadb':'sqlite',
     'runtime'=>PHP_VERSION,
     'compiled'=>$compiled,
-    'checks'=>15,
+    'checks'=>16,
     'result'=>'MUCHOCORE_USER_SEARCH_OK'
 ), JSON_PRETTY_PRINT).PHP_EOL;
