@@ -128,12 +128,17 @@ final readonly class ThreadService
     public function leave(int $accountId, string $credential, int $threadId): bool
     {
         $this->authorize($accountId, $credential);
-        $thread = $this->threadForMember($accountId, $threadId);
-        if ($thread === null || (int)$thread['owner_account_id'] === $accountId) {
+        if ($threadId <= 0) {
             return false;
         }
         $this->db->beginTransaction();
         try {
+            $thread = $this->lockThread($threadId);
+            if (!$thread || (int)$thread['owner_account_id'] === $accountId
+                || !$this->hasMember($threadId, $accountId)) {
+                $this->db->rollBack();
+                return false;
+            }
             $q = $this->db->prepare(
                 'SELECT COALESCE(MAX(id),0) FROM mucho_thread_messages
                  WHERE thread_id=:thread'
@@ -170,67 +175,81 @@ final readonly class ThreadService
         }
     }
 
+    /** Lock the conversation first, before reading or mutating membership. */
+    private function lockThread(int $threadId): array
+    {
+        $q = $this->db->prepare('SELECT owner_account_id,is_closed,is_dm
+            FROM mucho_threads WHERE id=? FOR UPDATE');
+        $q->execute([$threadId]);
+        $row = $q->fetch(PDO::FETCH_ASSOC);
+        $q->closeCursor();
+        return $row ?: [];
+    }
+
+    private function hasMember(int $threadId, int $accountId): bool
+    {
+        $q = $this->db->prepare('SELECT 1 FROM mucho_thread_members
+            WHERE thread_id=? AND account_id=? FOR UPDATE');
+        $q->execute([$threadId,$accountId]);
+        $found = $q->fetchColumn() !== false;
+        $q->closeCursor();
+        return $found;
+    }
+
+    private function eligibleInvitation(int $actor, int $target): bool
+    {
+        $q = $this->db->prepare('SELECT COUNT(*) FROM accounts
+            WHERE account_id IN (?,?) AND is_active=1 AND is_banned=0');
+        $q->execute([$actor,$target]);
+        if ((int)$q->fetchColumn() !== 2) {
+            return false;
+        }
+        $q = $this->db->prepare('SELECT 1 FROM blocks
+            WHERE (account_id=? AND blocked_account_id=?)
+               OR (account_id=? AND blocked_account_id=?) LIMIT 1');
+        $q->execute([$actor,$target,$target,$actor]);
+        return $q->fetchColumn() === false;
+    }
+
     public function invite(int $accountId, string $credential, int $threadId, int $target): bool
     {
         $this->authorize($accountId, $credential);
-        $thread = $this->threadForMember($accountId, $threadId);
-        if ($thread === null || (int)$thread['is_closed'] === 1 ||
-            (int)$thread['owner_account_id'] !== $accountId ||
-            $target <= 0 || $target === $accountId) {
-            return false;
-        }
-
-        $valid = $this->db->prepare(
-            'SELECT 1 FROM accounts WHERE account_id=:target AND is_active=1 AND is_banned=0'
-        );
-        $valid->execute(['target' => $target]);
-        if ($valid->fetchColumn() === false) {
-            return false;
-        }
-
-        $blocks = $this->db->prepare(
-            'SELECT 1 FROM blocks WHERE
-                (account_id=:a1 AND blocked_account_id=:b1)
-                OR (account_id=:b2 AND blocked_account_id=:a2)
-             LIMIT 1'
-        );
-        $blocks->execute(['a1'=>$accountId,'b1'=>$target,'b2'=>$target,'a2'=>$accountId]);
-        if ($blocks->fetchColumn() !== false) {
+        if ($threadId <= 0 || $target <= 0 || $target === $accountId) {
             return false;
         }
 
         $this->db->beginTransaction();
         try {
-            $members = $this->db->prepare(
-                'SELECT COUNT(*) FROM mucho_thread_members WHERE thread_id=:thread'
-            );
-            $members->execute(['thread' => $threadId]);
-            if ((int)$members->fetchColumn() >= 32) {
+            $thread = $this->lockThread($threadId);
+            if (!$thread || (int)$thread['is_closed'] !== 0 || (int)$thread['is_dm'] !== 0
+                || (int)$thread['owner_account_id'] !== $accountId
+                || !$this->hasMember($threadId, $accountId)
+                || !$this->eligibleInvitation($accountId, $target)
+                || $this->hasMember($threadId, $target)) {
                 $this->db->rollBack();
                 return false;
             }
 
-            $joined = $this->db->prepare(
-                'SELECT 1 FROM mucho_thread_members WHERE thread_id=:thread AND account_id=:target'
-            );
-            $joined->execute(['thread' => $threadId,'target' => $target]);
-            if ($joined->fetchColumn() !== false) {
+            // Match native batch invitations: pending invites reserve seats.
+            // Re-inviting an existing pending recipient consumes no new seat.
+            $count = $this->db->prepare("SELECT
+                (SELECT COUNT(*) FROM mucho_thread_members WHERE thread_id=?)
+                + (SELECT COUNT(*) FROM mucho_thread_invites
+                    WHERE thread_id=? AND status='pending' AND invitee_account_id<>?)");
+            $count->execute([$threadId,$threadId,$target]);
+            if ((int)$count->fetchColumn() >= 32) {
                 $this->db->rollBack();
                 return false;
             }
 
-            $stmt = $this->db->prepare(
-                "INSERT INTO mucho_thread_invites
-                    (thread_id,inviter_account_id,invitee_account_id,status)
-                 VALUES (:thread,:sender,:target,'pending')
-                 ON DUPLICATE KEY UPDATE
-                    inviter_account_id=VALUES(inviter_account_id),
-                    status='pending'"
-            );
-            $stmt->execute([
-                'thread'=>$threadId,'sender'=>$accountId,'target'=>$target,
-            ]);
-            $this->db->commit();
+            $stmt = $this->db->prepare("INSERT INTO mucho_thread_invites
+                (thread_id,inviter_account_id,invitee_account_id,status)
+                VALUES (?,?,?,'pending')
+                ON DUPLICATE KEY UPDATE inviter_account_id=VALUES(inviter_account_id),status='pending'");
+            $stmt->execute([$threadId,$accountId,$target]);
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit invitation');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -240,67 +259,66 @@ final readonly class ThreadService
         }
     }
 
-    public function respondInvite(
-        int $accountId,
-        string $credential,
-        int $invitationId,
-        bool $accept
-    ): bool {
+    public function respondInvite(int $accountId, string $credential, int $invitationId, bool $accept): bool
+    {
         $this->authorize($accountId, $credential);
         if ($invitationId <= 0) {
             return false;
         }
 
+        // Resolve the thread without taking an invite lock first. Every
+        // membership mutation then takes the same conversation lock first.
+        $lookup = $this->db->prepare("SELECT thread_id FROM mucho_thread_invites
+            WHERE id=? AND invitee_account_id=? AND status='pending'");
+        $lookup->execute([$invitationId,$accountId]);
+        $threadId = (int)$lookup->fetchColumn();
+        $lookup->closeCursor();
+        if ($threadId <= 0) {
+            return false;
+        }
+
         $this->db->beginTransaction();
         try {
-            $stmt = $this->db->prepare(
-                "SELECT i.thread_id,t.is_closed
-                 FROM mucho_thread_invites i
-                 JOIN mucho_threads t ON t.id=i.thread_id
-                 WHERE i.id=:invite AND i.invitee_account_id=:account
-                   AND i.status='pending'
-                 FOR UPDATE"
-            );
-            $stmt->execute(['invite'=>$invitationId,'account'=>$accountId]);
-            $row = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (!$row) {
+            $thread = $this->lockThread($threadId);
+            $stmt = $this->db->prepare("SELECT inviter_account_id FROM mucho_thread_invites
+                WHERE id=? AND thread_id=? AND invitee_account_id=? AND status='pending' FOR UPDATE");
+            $stmt->execute([$invitationId,$threadId,$accountId]);
+            $inviter = (int)$stmt->fetchColumn();
+            $stmt->closeCursor();
+            if (!$thread || $inviter <= 0) {
                 $this->db->rollBack();
                 return false;
             }
 
-            $threadId = (int)$row['thread_id'];
             if ($accept) {
-                if ((int)$row['is_closed'] === 1) {
+                // Pending permission is not permanent: recheck the inviter,
+                // recipient and block state before admitting a new member.
+                if ((int)$thread['is_closed'] !== 0 || (int)$thread['is_dm'] !== 0
+                    || !$this->hasMember($threadId, $inviter)
+                    || !$this->eligibleInvitation($inviter, $accountId)
+                    || $this->hasMember($threadId, $accountId)) {
                     $this->db->rollBack();
                     return false;
                 }
-
-                $members = $this->db->prepare(
-                    'SELECT COUNT(*) FROM mucho_thread_members WHERE thread_id=:thread'
-                );
-                $members->execute(['thread'=>$threadId]);
+                $members = $this->db->prepare('SELECT COUNT(*) FROM mucho_thread_members WHERE thread_id=?');
+                $members->execute([$threadId]);
                 if ((int)$members->fetchColumn() >= 32) {
                     $this->db->rollBack();
                     return false;
                 }
-
-                $join = $this->db->prepare(
-                    'INSERT IGNORE INTO mucho_thread_members (thread_id,account_id)
-                     VALUES (:thread,:account)'
-                );
-                $join->execute(['thread'=>$threadId,'account'=>$accountId]);
+                $join = $this->db->prepare('INSERT INTO mucho_thread_members (thread_id,account_id) VALUES (?,?)');
+                $join->execute([$threadId,$accountId]);
+                // A re-admitted member is no longer a former member.
+                $former = $this->db->prepare('DELETE FROM mucho_thread_former_members WHERE thread_id=? AND account_id=?');
+                $former->execute([$threadId,$accountId]);
             }
 
-            $update = $this->db->prepare(
-                'UPDATE mucho_thread_invites SET status=:status
-                 WHERE id=:invite AND invitee_account_id=:account'
-            );
-            $update->execute([
-                'status'=>$accept?'accepted':'declined',
-                'invite'=>$invitationId,
-                'account'=>$accountId,
-            ]);
-            $this->db->commit();
+            $update = $this->db->prepare("UPDATE mucho_thread_invites SET status=?
+                WHERE id=? AND thread_id=? AND invitee_account_id=? AND status='pending'");
+            $update->execute([$accept?'accepted':'declined',$invitationId,$threadId,$accountId]);
+            if ($update->rowCount() !== 1 || !$this->db->commit()) {
+                throw new RuntimeException('Unable to commit invitation response');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -309,7 +327,6 @@ final readonly class ThreadService
             throw $e;
         }
     }
-
 
     /** Resolve invitation by native thread ID, not by internal invite row ID. */
     public function respondThreadInvite(

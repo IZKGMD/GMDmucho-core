@@ -236,6 +236,43 @@ try {
     $earlierSegments = explode('#', $earlierWire);
     $earlierMetadata = explode(':', $earlierSegments[4]);
     $check($earlierMetadata[5] === '0' && str_contains($earlierSegments[0], base64_encode('Hello group')), 'native Show Earlier becomes zero on the actual oldest page');
+    // Restore the profiles removed in the historical-identity fixture.
+    $db->exec('INSERT IGNORE INTO profiles(account_id) VALUES (1),(2),(3)');
+    $inviteGroup = $service->create(1,'pass-1','Invitation invariants');
+    $check($inviteGroup > 0 && $service->invite(1,'pass-1',$inviteGroup,2), 'new pending invitation');
+    $findInvite = $db->prepare("SELECT id FROM mucho_thread_invites WHERE thread_id=? AND invitee_account_id=2");
+    $findInvite->execute([$inviteGroup]);
+    $pendingId = (int)$findInvite->fetchColumn();
+    $db->exec('INSERT INTO blocks(account_id,blocked_account_id) VALUES (2,1)');
+    $check(!$service->respondInvite(2,'pass-2',$pendingId,true), 'new block invalidates pending acceptance');
+    $db->exec('DELETE FROM blocks WHERE account_id=2 AND blocked_account_id=1');
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=1');
+    $check(!$service->respondInvite(2,'pass-2',$pendingId,true), 'banned inviter cannot admit new member');
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=1');
+    $check($service->respondInvite(2,'pass-2',$pendingId,true), 'eligible invitation can still be accepted');
+    $check($service->leave(2,'pass-2',$inviteGroup), 'member can leave under thread lock');
+    $check($service->invite(1,'pass-1',$inviteGroup,2)
+        && $service->respondInvite(2,'pass-2',$pendingId,true), 'former member can be re-admitted');
+    $check((int)$db->query('SELECT COUNT(*) FROM mucho_thread_former_members WHERE thread_id='
+        . $inviteGroup . ' AND account_id=2')->fetchColumn() === 0, 're-admission clears former status');
+    $check(!$service->invite(1,'pass-1',$dm,3), 'legacy invite cannot add a third participant to a DM');
+
+    // Reserve all remaining seats, then compare legacy single-invite behavior.
+    $fillAccount = $db->prepare("INSERT INTO accounts(account_id,username,password_hash,gjp2_hash)
+        VALUES (?,?,'unused','unused')");
+    $fillInvite = $db->prepare("INSERT INTO mucho_thread_invites
+        (thread_id,inviter_account_id,invitee_account_id,status) VALUES (?,1,?,'pending')");
+    for ($slot=40; $slot<=70; $slot++) {
+        $fillAccount->execute([$slot,'Capacity'.$slot]);
+        if ($slot < 70) {
+            $fillInvite->execute([$inviteGroup,$slot]);
+        }
+    }
+    $check($service->invite(1,'pass-1',$inviteGroup,40), 'repeat pending invite at capacity succeeds');
+    $check(!$service->invite(1,'pass-1',$inviteGroup,70), 'legacy single invite cannot exceed capacity');
+    $check(!$db->inTransaction(), 'invitation operations close transactions');
+    $db->exec('DELETE FROM accounts WHERE account_id BETWEEN 40 AND 70');
+
     // The global per-sender limit must be shared between existing threads
     // and the native start-new-thread path, not scoped to one thread lock.
     $db->exec('UPDATE mucho_thread_messages SET created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)
