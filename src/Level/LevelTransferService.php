@@ -319,42 +319,66 @@ final readonly class LevelTransferService
             );
         }
 
-        $savedId = $this->repository->saveLevel($levelData);
-        $saved = $this->repository->findLevel($savedId);
+        list($savedId, $saved) = $this->persistUpload(
+            $levelData,
+            $accountId,
+            $levelId === 0 ? 'upload' : 'update'
+        );
 
-        if ($saved !== null) {
-            $this->revisions->record(
-                $saved,
-                $accountId,
-                $levelId === 0 ? 'upload' : 'update'
+        $this->searchIndexer->upsert($savedId);
+        $this->invalidateLevelCache();
+
+        try {
+            $this->jobs->enqueue(
+                'level.index',
+                ['level_id' => $savedId]
             );
-            $this->searchIndexer->upsert($savedId);
-            $this->invalidateLevelCache();
-
-            try {
-                $this->jobs->enqueue(
-                    'level.index',
-                    ['level_id' => $savedId]
-                );
-                $this->jobs->enqueue(
-                    'webhook.dispatch',
-                    [
-                        'event' => $levelId === 0 ? 'level.uploaded' : 'level.updated',
-                        'request_id' => (string)($_SERVER['MUCHO_REQUEST_ID'] ?? ''),
-                        'data' => [
-                            'level_id' => $savedId,
-                            'account_id' => $accountId,
-                            'name' => (string)($saved['name'] ?? ''),
-                            'game_version' => (int)($saved['game_version'] ?? 0),
-                        ],
-                    ]
-                );
-            } catch (Throwable) {
-                // Background work is best-effort and must not break GD traffic.
-            }
+            $this->jobs->enqueue(
+                'webhook.dispatch',
+                [
+                    'event' => $levelId === 0 ? 'level.uploaded' : 'level.updated',
+                    'request_id' => (string)($_SERVER['MUCHO_REQUEST_ID'] ?? ''),
+                    'data' => [
+                        'level_id' => $savedId,
+                        'account_id' => $accountId,
+                        'name' => (string)($saved['name'] ?? ''),
+                        'game_version' => (int)($saved['game_version'] ?? 0),
+                    ],
+                ]
+            );
+        } catch (Throwable) {
+            // Background work is best-effort and must not break GD traffic.
         }
-
         return $savedId;
+    }
+
+    /** Persist the level and its optional revision under the same row lock. */
+    private function persistUpload(array $levelData, int $accountId, string $reason): array
+    {
+        $this->pdo->beginTransaction();
+        try {
+            // INSERT/UPDATE holds the level row lock until commit. Read the
+            // canonical database values while that lock is still held.
+            $savedId = $this->repository->saveLevel($levelData);
+            $saved = $this->repository->findLevel($savedId);
+            if ($saved === null) {
+                throw new RuntimeException('Unable to resolve saved level.');
+            }
+
+            $this->revisions->record($saved, $accountId, $reason);
+            // Revisions are optional on older installations. A failed
+            // revision statement may be ignored, but an aborted transaction
+            // (for example a deadlock) must never be reported as a save.
+            if (!$this->pdo->inTransaction() || !$this->pdo->commit()) {
+                throw new RuntimeException('Level upload transaction was aborted.');
+            }
+            return [$savedId, $saved];
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
     }
 
     public function checkUpdate(

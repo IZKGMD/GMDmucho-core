@@ -24,6 +24,32 @@ use MuchoCore\Protocol\GdLevelDownloadEncoder;
 use MuchoCore\Protocol\GdLevelListEncoder;
 use MuchoCore\Search\LevelSearchIndexer;
 
+/**
+ * Intercept only the snapshot boundary in the real MariaDB integration.
+ * The second connection uses a short lock timeout, not a timing race.
+ */
+final class LevelUploadRacePdo extends PDO
+{
+    public ?Closure $beforeSnapshot = null;
+    public bool $abortRevisionTransaction = false;
+
+    public function prepare(string $query, array $options = []): PDOStatement|false
+    {
+        if ($this->beforeSnapshot !== null && str_contains($query, 'SELECT l.*')
+            && str_contains($query, 'FROM levels l')) {
+            $probe = $this->beforeSnapshot;
+            $this->beforeSnapshot = null;
+            $probe();
+        }
+        if ($this->abortRevisionTransaction && str_contains($query, 'SELECT revision_no,payload_sha256')) {
+            $this->abortRevisionTransaction = false;
+            $this->rollBack();
+            throw new PDOException('Simulated transaction abort during optional revision write.');
+        }
+        return parent::prepare($query, $options);
+    }
+}
+
 $host = getenv('TEST_DB_HOST');
 $password = getenv('TEST_DB_ROOT_PASSWORD');
 $port = getenv('TEST_DB_PORT') ?: '3306';
@@ -31,7 +57,7 @@ if ($host !== '127.0.0.1' || !is_string($password) || $password === '') {
     throw new RuntimeException('Level reliability integration requires isolated CI MariaDB.');
 }
 
-$connect = static fn(?string $name): PDO => new PDO(
+$connect = static fn(?string $name): LevelUploadRacePdo => new LevelUploadRacePdo(
     'mysql:host=' . $host . ';port=' . $port .
     ($name === null ? '' : ';dbname=' . $name) . ';charset=utf8mb4',
     'root',
@@ -342,6 +368,75 @@ SQL);
     $check($service->upload(1, 'pass-1', $revisionData) === $revisionId
         && count($revisionService->list($revisionId)) === 3, 'missing revision payload is replaced on next save');
     $check(!$db->inTransaction(), 'revision operations leave no open transaction');
+
+    // A competing connection must not be able to change the just-written
+    // level before the canonical snapshot and its revision are captured.
+    $other = $connect($name);
+    $other->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $locked = false;
+    $db->beforeSnapshot = static function () use ($other, $revisionId, &$locked): void {
+        try {
+            $other->prepare('UPDATE levels SET name=? WHERE level_id=?')
+                ->execute(['Unexpected competing write', $revisionId]);
+        } catch (PDOException $error) {
+            if ((int)($error->errorInfo[1] ?? 0) !== 1205) {
+                throw $error;
+            }
+            $locked = true;
+        }
+    };
+    $revisionData['levelName'] = 'Atomic update';
+    $revisionData['levelString'] = 'kS1,1,2;1,5,6;';
+    $check($service->upload(1, 'pass-1', $revisionData) === $revisionId && $locked,
+        'competing connection cannot alter the level before its snapshot');
+    $latest = $db->query('SELECT payload_sha256,snapshot_json FROM mucho_level_revisions WHERE level_id='
+        . $revisionId . ' ORDER BY revision_no DESC LIMIT 1')->fetch();
+    $check($latest['payload_sha256'] === hash('sha256', $revisionData['levelString'])
+        && json_decode($latest['snapshot_json'], true)['name'] === 'Atomic update',
+        'committed revision matches the upload, not a competing writer');
+
+    $revisionData['levelName'] = 'Should roll back';
+    $db->beforeSnapshot = static function (): void {
+        throw new PDOException('Simulated snapshot read failure.');
+    };
+    $failed = false;
+    try {
+        $service->upload(1, 'pass-1', $revisionData);
+    } catch (PDOException) {
+        $failed = true;
+    }
+    $check($failed && !$db->inTransaction()
+        && $transferRepository->findLevel($revisionId)['name'] === 'Atomic update',
+        'snapshot failure rolls back the level update and reports failure');
+    $check(count($revisionService->list($revisionId)) === 4,
+        'failed snapshot does not create an extra revision');
+
+    $db->abortRevisionTransaction = true;
+    $aborted = false;
+    try {
+        $service->upload(1, 'pass-1', $revisionData);
+    } catch (RuntimeException $error) {
+        $aborted = $error->getMessage() === 'Level upload transaction was aborted.';
+    }
+    $check($aborted && !$db->inTransaction()
+        && $transferRepository->findLevel($revisionId)['name'] === 'Atomic update',
+        'optional revision handling cannot hide an aborted primary transaction');
+
+    // An ordinary statement failure is different from a transaction abort.
+    // Preserve the established optional-backend availability contract.
+    $db->exec("CREATE TRIGGER reject_level_revision BEFORE INSERT ON mucho_level_revisions
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated optional revision failure'");
+    try {
+        $revisionData['levelName'] = 'Optional revision unavailable';
+        $check($service->upload(1, 'pass-1', $revisionData) === $revisionId
+            && $transferRepository->findLevel($revisionId)['name'] === 'Optional revision unavailable'
+            && !$db->inTransaction(), 'ordinary revision insert failure still permits the level save');
+        $check(count($revisionService->list($revisionId)) === 4,
+            'failed optional revision is not recorded as successful');
+    } finally {
+        $db->exec('DROP TRIGGER reject_level_revision');
+    }
+    $other = null;
 
     echo "MUCHOCORE_PHP8_LEVEL_TRANSFER_RELIABILITY_OK\n";
 } finally {
