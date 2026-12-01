@@ -512,6 +512,70 @@ try {
         'deleted visible message cannot revive cleared preview');
     $check(!$db->inTransaction(), 'read operations close transactions');
 
+    // Authorization must be rechecked under the same locks as membership writes.
+    $accessGroup = $service->create(1,'pass-1','Access regression');
+    $check($accessGroup > 0 && $service->invite(1,'pass-1',$accessGroup,2)
+        && $service->respondThreadInvite(2,'pass-2',$accessGroup,true)
+        && $service->invite(1,'pass-1',$accessGroup,3), 'access fixture has member and pending invite');
+    $rosterAllowed = static function () use ($http,$req,$accessGroup): bool {
+        return $http->getMembers($req(3,'pass-3','getGJThreadMembers',[
+            'threadID'=>(string)$accessGroup
+        ]))->body !== '-1';
+    };
+    $check($rosterAllowed(), 'valid invite permits roster preview');
+    $db->exec('INSERT INTO blocks(account_id,blocked_account_id) VALUES (3,1)');
+    $check(!$rosterAllowed(), 'blocked invitation cannot reveal roster');
+    $db->exec('DELETE FROM blocks WHERE account_id=3 AND blocked_account_id=1');
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=1');
+    $check(!$rosterAllowed(), 'banned inviter cannot grant roster preview');
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=1');
+    $check($rosterAllowed(), 'eligible invitation retains preview');
+
+    $fixture = $db->prepare('INSERT INTO mucho_thread_messages(thread_id,sender_account_id,body) VALUES (?,2,?)');
+    $fixture->execute([$accessGroup,'member message']);
+    $accessMessage = (int)$db->lastInsertId();
+    $check(!$service->deleteOwnMessage(1,'pass-1',$accessGroup,$accessMessage),
+        'owner cannot delete another member message');
+    $other = $connect($name);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT id FROM mucho_threads WHERE id=' . $accessGroup . ' FOR UPDATE')->fetchColumn();
+        $locked = false;
+        try {
+            $service->deleteOwnMessage(2,'pass-2',$accessGroup,$accessMessage);
+        } catch (PDOException $error) {
+            $locked = (int)($error->errorInfo[1] ?? 0) === 1205;
+            if (!$locked) {
+                throw $error;
+            }
+        }
+        $check($locked && !$db->inTransaction()
+            && (int)$db->query('SELECT COUNT(*) FROM mucho_thread_messages WHERE id=' . $accessMessage)->fetchColumn() === 1,
+            'delete waits for conversation lock without mutating message on timeout');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+    $check($mode(1,'pass-1',$accessGroup,7,'2') === '1'
+        && !$service->modify(1,'pass-1',$accessGroup,'rename','Former owner')
+        && !$service->modify(1,'pass-1',$accessGroup,'close'),
+        'former owner loses modification rights');
+    $check($mode(2,'pass-2',$accessGroup,7,'1') === '1', 'ownership restored');
+    $check($mode(1,'pass-1',$accessGroup,6,'2') === '1'
+        && !$service->deleteOwnMessage(2,'pass-2',$accessGroup,$accessMessage),
+        'kicked sender cannot delete own previous message');
+    $check((int)$db->query('SELECT COUNT(*) FROM mucho_thread_messages WHERE id=' . $accessMessage)->fetchColumn() === 1,
+        'denied deletion leaves message untouched');
+    $check($service->modify(1,'pass-1',$accessGroup,'rename','Access regression')
+        && $service->modify(1,'pass-1',$accessGroup,'close')
+        && $service->modify(1,'pass-1',$accessGroup,'close'),
+        'authorized unchanged rename and repeated close are idempotent');
+    $check(!$rosterAllowed() && !$service->modify(1,'pass-1',$accessGroup,'rename','Closed rename'),
+        'closed group denies pending preview and rename');
+    $check(count($service->members(1,'pass-1',$accessGroup)) === 1 && !$db->inTransaction(),
+        'closed history remains visible to active member');
+
     $db->exec('DELETE FROM accounts WHERE account_id=1');
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_threads')->fetchColumn() === 0, 'deleting owner cascades thread deletion');
     $check((int) $db->query('SELECT COUNT(*) FROM mucho_thread_messages')->fetchColumn() === 0, 'deleting thread cascades messages');

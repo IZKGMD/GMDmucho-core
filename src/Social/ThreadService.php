@@ -87,42 +87,49 @@ final readonly class ThreadService
         }
     }
 
-    public function modify(
-        int $accountId,
-        string $credential,
-        int $threadId,
-        string $action,
-        string $title = ''
-    ): bool {
+    public function modify(int $accountId, string $credential, int $threadId, string $action, string $title = ''): bool
+    {
         $this->authorize($accountId, $credential);
-        $thread = $this->threadForMember($accountId, $threadId);
-        if ($thread === null || (int)$thread['owner_account_id'] !== $accountId) {
+        if ($threadId <= 0 || !in_array($action, ['rename','close'], true)) {
             return false;
         }
-
         if ($action === 'rename') {
             $title = $this->validTitle($title);
-            if ($title === null || (int)$thread['is_closed'] === 1) {
+            if ($title === null) {
                 return false;
             }
-            $stmt = $this->db->prepare(
-                'UPDATE mucho_threads SET title=:title
-                 WHERE id=:thread AND owner_account_id=:owner AND is_closed=0'
-            );
-            $stmt->execute([
-                'title' => $title, 'thread' => $threadId, 'owner' => $accountId,
-            ]);
-            return true;
         }
-        if ($action === 'close') {
-            $stmt = $this->db->prepare(
-                'UPDATE mucho_threads SET is_closed=1
-                 WHERE id=:thread AND owner_account_id=:owner'
-            );
-            $stmt->execute(['thread' => $threadId, 'owner' => $accountId]);
+
+        $this->db->beginTransaction();
+        try {
+            // Revalidate ownership and membership under the same thread
+            // lock used by ownership transfer, leave and kick.
+            $thread = $this->lockThread($threadId);
+            if (!$thread || (int)$thread['owner_account_id'] !== $accountId
+                || !$this->hasMember($threadId, $accountId)
+                || ($action === 'rename' && (int)$thread['is_closed'] !== 0)) {
+                $this->db->rollBack();
+                return false;
+            }
+            if ($action === 'rename') {
+                $q = $this->db->prepare('UPDATE mucho_threads SET title=? WHERE id=? AND owner_account_id=? AND is_closed=0');
+                $q->execute([$title,$threadId,$accountId]);
+            } else {
+                $q = $this->db->prepare('UPDATE mucho_threads SET is_closed=1 WHERE id=? AND owner_account_id=?');
+                $q->execute([$threadId,$accountId]);
+            }
+            // An unchanged title or already closed conversation is an
+            // idempotent success, not evidence that permission was lost.
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit thread modification');
+            }
             return true;
+        } catch (Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
         }
-        return false;
     }
 
     public function leave(int $accountId, string $credential, int $threadId): bool
@@ -356,38 +363,31 @@ final readonly class ThreadService
     }
 
     /** Owner-only deletion of one's own message, scoped to an active group. */
-    public function deleteOwnMessage(
-        int $accountId, string $credential,
-        int $threadId, int $messageId
-    ): bool {
+    public function deleteOwnMessage(int $accountId, string $credential, int $threadId, int $messageId): bool
+    {
         $this->authorize($accountId, $credential);
-        if ($threadId <= 0 || $messageId <= 0 ||
-            $this->threadForMember($accountId, $threadId) === null) {
+        if ($threadId <= 0 || $messageId <= 0) {
             return false;
         }
         $this->db->beginTransaction();
         try {
-            $lock = $this->db->prepare(
-                'SELECT sender_account_id FROM mucho_thread_messages
-                 WHERE id=:id AND thread_id=:thread FOR UPDATE'
-            );
-            $lock->execute(['id'=>$messageId,'thread'=>$threadId]);
-            if ((int)$lock->fetchColumn() !== $accountId) {
+            // A former member cannot mutate the conversation. Lock before
+            // checking membership so a concurrent kick cannot invalidate it.
+            if (!$this->lockThread($threadId) || !$this->hasMember($threadId, $accountId)) {
                 $this->db->rollBack();
                 return false;
             }
-            $del = $this->db->prepare(
-                'DELETE FROM mucho_thread_messages
-                 WHERE id=:id AND thread_id=:thread AND sender_account_id=:actor'
-            );
-            $del->execute(['id'=>$messageId,'thread'=>$threadId,'actor'=>$accountId]);
-            $ok = $del->rowCount() === 1;
-            if ($ok) {
-                $this->db->commit();
-            } else {
+            $del = $this->db->prepare('DELETE FROM mucho_thread_messages
+                WHERE id=? AND thread_id=? AND sender_account_id=?');
+            $del->execute([$messageId,$threadId,$accountId]);
+            if ($del->rowCount() !== 1) {
                 $this->db->rollBack();
+                return false;
             }
-            return $ok;
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit message deletion');
+            }
+            return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
@@ -708,21 +708,32 @@ final readonly class ThreadService
     }
 
     /** A member or an invited player may view the member roster. */
+    /** Active membership or a currently valid invitation permits roster preview. */
+    private function canViewRoster(int $accountId, int $threadId): bool
+    {
+        if ($this->threadForMember($accountId,$threadId) !== null) {
+            return true;
+        }
+        $q = $this->db->prepare("SELECT 1 FROM mucho_thread_invites i
+            JOIN mucho_threads t ON t.id=i.thread_id
+            JOIN mucho_thread_members m ON m.thread_id=i.thread_id AND m.account_id=i.inviter_account_id
+            JOIN accounts a ON a.account_id=i.inviter_account_id
+            WHERE i.thread_id=? AND i.invitee_account_id=? AND i.status='pending'
+              AND t.is_closed=0 AND t.is_dm=0 AND a.is_active=1 AND a.is_banned=0
+              AND NOT EXISTS (SELECT 1 FROM blocks b
+                WHERE (b.account_id=i.inviter_account_id AND b.blocked_account_id=i.invitee_account_id)
+                   OR (b.account_id=i.invitee_account_id AND b.blocked_account_id=i.inviter_account_id))
+            LIMIT 1");
+        $q->execute([$threadId,$accountId]);
+        return $q->fetchColumn() !== false;
+    }
+
     public function nativeMemberView(
         int $accountId, string $credential, int $threadId
     ): array {
         $this->authorize($accountId,$credential);
-        $member = $this->threadForMember($accountId,$threadId);
-        if ($member === null) {
-            $invite = $this->db->prepare(
-                "SELECT 1 FROM mucho_thread_invites
-                 WHERE thread_id=:thread AND invitee_account_id=:account
-                   AND status='pending' LIMIT 1"
-            );
-            $invite->execute(['thread'=>$threadId,'account'=>$accountId]);
-            if ($invite->fetchColumn() === false) {
-                throw new RuntimeException('Private member roster');
-            }
+        if (!$this->canViewRoster($accountId,$threadId)) {
+            throw new RuntimeException('Private member roster');
         }
         $members = $this->db->prepare(
             'SELECT m.account_id,a.username,p.user_id,p.cube,p.color1,
@@ -731,7 +742,7 @@ final readonly class ThreadService
                  ON a.account_id=m.account_id
              LEFT JOIN profiles p ON p.account_id=a.account_id
              WHERE m.thread_id=:thread
-             ORDER BY m.joined_at ASC LIMIT 32'
+             ORDER BY m.joined_at ASC,m.account_id ASC LIMIT 32'
         );
         $members->execute(['thread'=>$threadId]);
         $invites = $this->db->prepare(
@@ -744,8 +755,12 @@ final readonly class ThreadService
              ORDER BY i.id DESC LIMIT 32"
         );
         $invites->execute(['thread'=>$threadId]);
-        return ['members'=>$members->fetchAll(PDO::FETCH_ASSOC),
-            'invites'=>$invites->fetchAll(PDO::FETCH_ASSOC)];
+        $memberRows = $members->fetchAll(PDO::FETCH_ASSOC);
+        $inviteRows = $invites->fetchAll(PDO::FETCH_ASSOC);
+        if (!$this->canViewRoster($accountId,$threadId)) {
+            throw new RuntimeException('Roster visibility changed');
+        }
+        return ['members'=>$memberRows,'invites'=>$inviteRows];
     }
 
     /**
