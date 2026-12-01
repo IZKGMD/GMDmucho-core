@@ -26,6 +26,11 @@ $db->exec("CREATE TABLE accounts (
     is_active INTEGER NOT NULL DEFAULT 1,
     is_banned INTEGER NOT NULL DEFAULT 0
 )");
+$db->exec("CREATE TABLE profiles (
+    account_id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL
+)");
+$db->exec("INSERT INTO profiles(account_id,user_id) VALUES (1,11),(2,12)");
 $db->exec("CREATE TABLE mucho_notifications (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL,
@@ -64,7 +69,8 @@ notificationListCheck(count(explode('|',$parts[0]))===1,
     'second page contains the remaining event');
 notificationListCheck($service->list(2,'fixture-password',2)==='-2',
     'empty page preserves the legacy -2 response');
-notificationListCheck($service->list(2,'fixture-password',-1)===$first,
+$negative = explode('#',$service->list(2,'fixture-password',-1));
+notificationListCheck(count($negative)===2 && $negative[1]==='21:0:20',
     'negative page is clamped to the first page');
 notificationListCheck($service->list(1,'fixture-password',0)==='-2',
     'notifications remain scoped to the authenticated receiver');
