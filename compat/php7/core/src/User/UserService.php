@@ -54,6 +54,21 @@ final class UserService
             $fields['demon_info'] = $this->normalizeDemonInfo($data, (int) $fields['demons'], (string) $fields['demon_info']);
             list($fields['star_info'], $fields['platformer_info']) = $this->normalizeStarInfo($data, (string) $fields['star_info'], (string) $fields['platformer_info']);
         }
+        // Omitted counters are not a reset (older clients send fewer fields).
+        // Keep explicit zero so a legitimate save restore can decrease totals.
+        foreach ([
+            'stars' => 'stars',
+            'moons' => 'moons',
+            'demons' => 'demons',
+            'diamonds' => 'diamonds',
+            'secret_coins' => 'coins',
+            'user_coins' => 'userCoins',
+        ] as $column => $key) {
+            if (!array_key_exists($key, $data) || $data[$key] === null || $data[$key] === '') {
+                unset($fields[$column]);
+            }
+        }
+
         $fields = array_filter($fields, static function ($value, string $column) use ($available): bool {
             return isset($available[$column]);
         }, ARRAY_FILTER_USE_BOTH);

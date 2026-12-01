@@ -184,6 +184,21 @@ final readonly class UserService
                 );
         }
 
+        // Omitted counters are not a reset (older clients send fewer fields).
+        // Keep explicit zero so a legitimate save restore can decrease totals.
+        foreach ([
+            'stars' => 'stars',
+            'moons' => 'moons',
+            'demons' => 'demons',
+            'diamonds' => 'diamonds',
+            'secret_coins' => 'coins',
+            'user_coins' => 'userCoins',
+        ] as $column => $key) {
+            if (!array_key_exists($key, $data) || $data[$key] === null || $data[$key] === '') {
+                unset($fields[$column]);
+            }
+        }
+
         $fields = array_filter(
             $fields,
             static fn (mixed $value, string $column): bool =>

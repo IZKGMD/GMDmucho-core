@@ -91,6 +91,20 @@ try {
     $scoreService=new \MuchoCore\User\UserService($pdo,new AccountAuthenticator($pdo),
         new \MuchoCore\Account\AccountRepository($pdo),new \MuchoCore\User\UserRepository($pdo),
         new \MuchoCore\Protocol\GdUserEncoder(),null,$questRepository);
+    // Partial legacy sync must not erase modern profile counters.
+    $allCounters=['stars'=>'123','moons'=>'45','demons'=>'6','diamonds'=>'789','coins'=>'12','userCoins'=>'34'];
+    $scoreService->updateScore(40,$token(40),array_merge(['gameVersion'=>'22'],$allCounters));
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'19','stars'=>'124','diamonds'=>'']);
+    $readCounters=static function() use ($pdo): array {
+        return array_map('intval',$pdo->query('SELECT stars,moons,demons,diamonds,secret_coins,user_coins FROM profiles WHERE account_id=40')->fetch(PDO::FETCH_ASSOC));
+    };
+    clanCheck($readCounters()===['stars'=>124,'moons'=>45,'demons'=>6,'diamonds'=>789,'secret_coins'=>12,'user_coins'=>34],
+        'partial legacy score sync preserves omitted and empty counters');
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'0','coins'=>'0']);
+    clanCheck($readCounters()===['stars'=>0,'moons'=>45,'demons'=>6,'diamonds'=>789,'secret_coins'=>0,'user_coins'=>34],
+        'explicit zero resets only submitted counters');
+    $scoreService->updateScore(40,$token(40),array_merge(['gameVersion'=>'22'],array_fill_keys(array_keys($allCounters),'0')));
+    clanCheck(array_sum($readCounters())===0,'full score reset remains supported');
     $sync=static function(int $id,int $stars,int $demons) use ($scoreService,$token): void {
         clanCheck($scoreService->updateScore($id,$token($id),['gameVersion'=>'22','stars'=>(string)$stars,'demons'=>(string)$demons])===(string)$id,
             'authenticated score sync returns legacy user ID');
