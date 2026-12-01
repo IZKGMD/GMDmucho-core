@@ -24,37 +24,59 @@ final class DatabaseRateLimiter implements RateLimitBackend
     /** null means storage was unavailable; false means the quota was exhausted. */
     private function consume(string $key, int $limit, int $windowSeconds)
     {
-        if ($this->db->inTransaction()) {
-            // Limiter writes have their own lifetime and must never roll back
-            // the caller's transaction on a shared database connection.
-            return null;
-        }
-        $bucket = hash('sha256', $key);
-        $now = time();
-        $cutoff = max(0, $now - $windowSeconds);
+        $owned = false;
         try {
-            $this->db->beginTransaction();
+            // Never mutate or roll back a transaction owned by the caller.
+            if ($this->db->inTransaction() || !$this->db->beginTransaction()) {
+                return null;
+            }
+            $owned = true;
+            $bucket = hash('sha256', $key);
+            $now = time();
+            $cutoff = max(0, $now - $windowSeconds);
             $increment = $this->db->prepare('INSERT INTO mucho_security_rate_limits (bucket_key,window_start,request_count)
                  VALUES (:bucket,:start,1)
                  ON DUPLICATE KEY UPDATE
                     request_count = IF(window_start <= :reset_count, 1, LEAST(request_count + 1, 4294967295)),
                     window_start = IF(window_start <= :reset_start, VALUES(window_start), window_start),
                     updated_at = CURRENT_TIMESTAMP');
-            $increment->execute(['bucket' => $bucket, 'start' => $now, 'reset_count' => $cutoff, 'reset_start' => $cutoff]);
+            if (!$increment->execute(['bucket' => $bucket, 'start' => $now, 'reset_count' => $cutoff, 'reset_start' => $cutoff])) {
+                return null;
+            }
+
             // The upsert already owns the row lock. Read our own increment
             // before committing so parallel workers see distinct counts.
             $read = $this->db->prepare('SELECT request_count FROM mucho_security_rate_limits WHERE bucket_key=:bucket');
-            $read->execute(['bucket' => $bucket]);
-            $count = $read->fetchColumn();
-            $this->db->commit();
-            return $count === false ? null : (float) $count <= $limit;
-        } catch (Throwable $__mcCaught) {
-            if ($this->db->inTransaction()) {
-                $this->db->rollBack();
+            if (!$read->execute(['bucket' => $bucket])) {
+                return null;
             }
+            $count = $read->fetchColumn();
+            $read->closeCursor();
+            if ((!is_int($count) && !is_string($count))
+                || preg_match('/^[1-9][0-9]{0,9}$/D', (string)$count) !== 1
+                || (float)$count > 4294967295) {
+                return null;
+            }
+            if (!$this->db->commit()) {
+                return null;
+            }
+            $owned = false;
+            return (float)$count <= $limit;
+        } catch (Throwable $error) {
             return null;
+        } finally {
+            if ($owned) {
+                try {
+                    if ($this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                } catch (Throwable $rollbackError) {
+                    // Preserve the limiter failure policy on a broken connection.
+                }
+            }
         }
     }
+
     public function cleanup(int $staleAfterSeconds = self::MIN_BUCKET_RETENTION, int $maxEntries = 64): int
     {
         if ($staleAfterSeconds < 1 || $maxEntries < 1) {
@@ -63,8 +85,13 @@ final class DatabaseRateLimiter implements RateLimitBackend
         $cutoff = time() - max($staleAfterSeconds, self::MIN_BUCKET_RETENTION);
         $maxEntries = max(1, min(1000, $maxEntries));
         try {
+            if ($this->db->inTransaction()) {
+                return 0;
+            }
             $stmt = $this->db->prepare("DELETE FROM mucho_security_rate_limits\n                 WHERE updated_at < FROM_UNIXTIME(:cutoff)\n                 ORDER BY updated_at ASC LIMIT {$maxEntries}");
-            $stmt->execute(['cutoff' => $cutoff]);
+            if (!$stmt->execute(['cutoff' => $cutoff])) {
+                return 0;
+            }
             return $stmt->rowCount();
         } catch (Throwable $__mcCaught) {
             return 0;

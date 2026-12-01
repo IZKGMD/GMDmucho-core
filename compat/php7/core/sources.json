@@ -284,7 +284,7 @@
   "src/Search/LevelSearchIndexer.php": "aab165013ea69de857ead246bba52f44c924dc86125316f294466db82d5b83ab",
   "src/Security/AbusePenaltyStore.php": "8607ac94f2744122cc83252690f0a510086a16f42b836a64cd0afdbdf8969f7d",
   "src/Security/DatabasePenaltyStore.php": "deba40877dee97ebfad8dbd1a1ba683cde354d5d1c6dc84a3adba1896c76e42a",
-  "src/Security/DatabaseRateLimiter.php": "0a096876033ddedf5812574cd8b3f5b3626493e2bdc3b88afb96179c04c5fe5c",
+  "src/Security/DatabaseRateLimiter.php": "83a1ea20d5f31ac28c1bfd07c1d2ac2ede13e59aaf93b69be5fc623e0d7933e6",
   "src/Security/MuchoProtect.php": "f63817d86e2db199c68940f29341c23f2e9d4d276ef48fefdf19ef2c60d8dee5",
   "src/Security/PenaltyStoreBackend.php": "b5388b5493aa0db9a7d4ee536a99a0c630e95f7712fa7f633916c10740b346af",
   "src/Security/RateLimitBackend.php": "b9d4021f82e61c1bd87b15242299ee47495680e11fd19c2c6631cd33d3b546b1",

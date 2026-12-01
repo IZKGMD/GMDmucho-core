@@ -52,11 +52,24 @@ try {
     checkProtectStorage($rate->allowStrict('available', 1, 60), 'Expired rate window resets to one');
     checkProtectStorage(!$rate->allowStrict('available', 1, 60), 'Rate window enforces its next request');
 
+    $stale = hash('sha256', 'stale-cleanup-fixture');
+    $db->prepare('INSERT INTO mucho_security_rate_limits(bucket_key,window_start,request_count,updated_at)
+        VALUES (?,UNIX_TIMESTAMP()-172800,1,FROM_UNIXTIME(UNIX_TIMESTAMP()-172800))')->execute([$stale]);
+    $staleCount = $db->prepare('SELECT COUNT(*) FROM mucho_security_rate_limits WHERE bucket_key=?');
     $db->beginTransaction();
+    checkProtectStorage($rate->cleanup(60) === 0 && $db->inTransaction(),
+        'Rate limiter cleanup does not mutate caller transaction');
+    $staleCount->execute([$stale]);
+    checkProtectStorage((int)$staleCount->fetchColumn() === 1, 'Caller transaction preserves stale fixture');
+    $staleCount->closeCursor();
     checkProtectStorage(!$rate->allowStrict('inside-transaction', 1, 60), 'Limiter starts no nested transaction');
     checkProtectStorage($penalties->penalize('inside-transaction')['seconds'] === 0 && $db->inTransaction(),
         'Security storage must preserve the caller transaction');
     $db->rollBack();
+    checkProtectStorage($rate->cleanup(60) === 1, 'Independent cleanup collects expired fixture');
+    $staleCount->execute([$stale]);
+    checkProtectStorage((int)$staleCount->fetchColumn() === 0, 'Expired fixture removed outside transaction');
+    $staleCount->closeCursor();
 
     $ipKey = 'ip:192.0.2.15:endpoint:/getgjusers20';
     $globalKey = 'ip:192.0.2.15:global';
