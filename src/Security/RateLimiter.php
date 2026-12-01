@@ -47,84 +47,98 @@ final readonly class RateLimiter implements RateLimitBackend
         }
 
         $file = $this->directory . '/' . hash('sha256', $key) . '.json';
-        if (is_link($file)) {
-            return null;
+        for ($attempt = 0; $attempt < 3; ++$attempt) {
+            if (is_link($file)) {
+                return null;
+            }
+            $fp = @fopen($file, 'c+');
+
+            if ($fp === false) {
+                return null;
+            }
+
+            try {
+                if (!flock($fp, LOCK_EX)) {
+                    return null;
+                }
+
+                // Cleanup may unlink an expired bucket while this worker waits.
+                // Never update a detached inode; reopen the current bucket instead.
+                clearstatcache(true, $file);
+                $opened = fstat($fp);
+                $current = @lstat($file);
+                if (!is_array($opened) || !is_array($current)
+                    || (int)$opened['ino'] !== (int)$current['ino']
+                    || (int)$opened['dev'] !== (int)$current['dev']
+                    || ($current['mode'] & 0170000) !== 0100000) {
+                    continue;
+                }
+                rewind($fp);
+                $raw = stream_get_contents($fp);
+
+                $state = is_string($raw) && $raw !== ''
+                    ? json_decode($raw, true)
+                    : null;
+
+                // A torn or invalid on-disk counter must never be interpreted
+                // as a fresh budget. Only genuinely empty new buckets reset.
+                if ($raw === false || ($raw !== '' && (
+                    !is_array($state) ||
+                    !isset($state['start'], $state['count']) ||
+                    !is_int($state['start']) ||
+                    !is_int($state['count']) ||
+                    $state['start'] < 0 ||
+                    $state['count'] < 0 ||
+                    $state['count'] === PHP_INT_MAX
+                ))) {
+                    return null;
+                }
+
+                $now = time();
+                $start = is_array($state) ? $state['start'] : 0;
+                $count = is_array($state) ? $state['count'] : 0;
+                // Allow minor wall-clock corrections without changing quota.
+                if ($start > $now + $windowSeconds) {
+                    return null;
+                }
+                $start = min($start, $now);
+
+                if ($start <= 0 || ($now - $start) >= $windowSeconds) {
+                    $start = $now;
+                    $count = 0;
+                }
+
+                $count++;
+
+                rewind($fp);
+                if (!ftruncate($fp, 0)) {
+                    return null;
+                }
+
+                $payload = json_encode([
+                    'start' => $start,
+                    'count' => $count,
+                    'window' => $windowSeconds,
+                ], JSON_THROW_ON_ERROR);
+
+                $written = fwrite($fp, $payload);
+                if ($written !== strlen($payload)) {
+                    return null;
+                }
+
+                if (!fflush($fp)) {
+                    return null;
+                }
+
+                return $count <= $limit;
+            } catch (\Throwable) {
+                return null;
+            } finally {
+                @flock($fp, LOCK_UN);
+                fclose($fp);
+            }
         }
-        $fp = @fopen($file, 'c+');
-
-        if ($fp === false) {
-            return null;
-        }
-
-        try {
-            if (!flock($fp, LOCK_EX)) {
-                return null;
-            }
-
-            rewind($fp);
-            $raw = stream_get_contents($fp);
-
-            $state = is_string($raw) && $raw !== ''
-                ? json_decode($raw, true)
-                : null;
-
-            // A torn or invalid on-disk counter must never be interpreted
-            // as a fresh budget. Only genuinely empty new buckets reset.
-            if ($raw === false || ($raw !== '' && (
-                !is_array($state) ||
-                !isset($state['start'], $state['count']) ||
-                !is_int($state['start']) ||
-                !is_int($state['count']) ||
-                $state['start'] < 0 ||
-                $state['count'] < 0 ||
-                $state['count'] === PHP_INT_MAX
-            ))) {
-                return null;
-            }
-
-            $now = time();
-            $start = is_array($state) ? $state['start'] : 0;
-            $count = is_array($state) ? $state['count'] : 0;
-            // Allow minor wall-clock corrections without changing quota.
-            if ($start > $now + $windowSeconds) {
-                return null;
-            }
-            $start = min($start, $now);
-
-            if ($start <= 0 || ($now - $start) >= $windowSeconds) {
-                $start = $now;
-                $count = 0;
-            }
-
-            $count++;
-
-            rewind($fp);
-            if (!ftruncate($fp, 0)) {
-                return null;
-            }
-
-            $payload = json_encode([
-                'start' => $start,
-                'count' => $count,
-                'window' => $windowSeconds,
-            ], JSON_THROW_ON_ERROR);
-
-            $written = fwrite($fp, $payload);
-            if ($written !== strlen($payload)) {
-                return null;
-            }
-
-            if (!fflush($fp)) {
-                return null;
-            }
-
-            return $count <= $limit;
-        } catch (\Throwable) {
-            return null;
-        } finally {
-            @flock($fp, LOCK_UN);
-            fclose($fp);
-        }
+        return null;
     }
 
     /**
@@ -203,6 +217,7 @@ final readonly class RateLimiter implements RateLimitBackend
 
                     // A concurrent worker may have replaced the path
                     // since it was opened. Never remove its fresh bucket.
+                    clearstatcache(true, $path);
                     $onDisk = @lstat($path);
                     if (!is_array($onDisk)
                         || (int)($onDisk['ino'] ?? -1) !== (int)($stat['ino'] ?? -2)

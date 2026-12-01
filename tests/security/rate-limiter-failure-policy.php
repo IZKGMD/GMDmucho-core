@@ -13,15 +13,16 @@ use MuchoCore\Security\RateLimiter;
 final class BrokenRateLimitStream
 {
     public $context;
+    public static int $writeAttempts = 0;
 
     public function url_stat(string $path, int $flags): array|false
     {
-        return stat(sys_get_temp_dir());
+        return stat(str_ends_with($path, '.json') ? __FILE__ : sys_get_temp_dir());
     }
 
     public function stream_stat(): array|false
     {
-        return stat(sys_get_temp_dir());
+        return stat(__FILE__);
     }
 
     public function stream_open(string $path, string $mode, int $options, ?string &$openedPath): bool
@@ -61,6 +62,7 @@ final class BrokenRateLimitStream
 
     public function stream_write(string $data): int
     {
+        self::$writeAttempts++;
         throw new RuntimeException('Simulated storage failure');
     }
 
@@ -87,6 +89,9 @@ try {
 
     if ($broken->allow('game-levels', 1, 60) !== true) {
         throw new RuntimeException('Legacy limiter must fail open without a fatal exception.');
+    }
+    if (BrokenRateLimitStream::$writeAttempts !== 2) {
+        throw new RuntimeException('Both policies must reach the failing write.');
     }
 } finally {
     stream_wrapper_unregister('muchobroken');
