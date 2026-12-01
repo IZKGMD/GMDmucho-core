@@ -118,6 +118,24 @@ try {
     notifCheck($newValues[13] === '0', 'claimed follow event is not new');
     notifCheck($service->list(1,'pass-1',0) === '-2',
         'notification inbox belongs solely to authenticated receiver');
+    $extra = $db->prepare("INSERT INTO mucho_notifications
+        (account_id,actor_account_id,notification_type,source_id)
+        VALUES (2,1,'follow',?)");
+    for ($source = 1; $source <= 20; $source++) {
+        $extra->execute(array($source));
+    }
+    $firstPage = $service->list(2,'pass-2',0);
+    $firstParts = explode('#',$firstPage);
+    notifCheck(count($firstParts) === 2 && $firstParts[1] === '21:0:20'
+        && count(explode('|',$firstParts[0])) === 20,
+        'window count returns the complete total with the first page');
+    $secondPage = $service->list(2,'pass-2',1);
+    $secondParts = explode('#',$secondPage);
+    notifCheck(count($secondParts) === 2 && $secondParts[1] === '21:20:20'
+        && count(explode('|',$secondParts[0])) === 1,
+        'window count preserves the total on the final page');
+    notifCheck($service->list(2,'pass-2',2) === '-2',
+        'empty notification page preserves the legacy response');
     echo "MUCHOCORE_PHP7_GD2209_NOTIFICATION_PARITY_OK\n";
 } finally {
     $server->exec('DROP DATABASE IF EXISTS ' . $name);

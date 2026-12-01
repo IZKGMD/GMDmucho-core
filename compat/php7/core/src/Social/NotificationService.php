@@ -28,17 +28,13 @@ final class NotificationService
         $this->auth->authenticate($accountId, $credential);
         $page = max(0, min(1000, $page));
         $offset = $page * 20;
-        $count = $this->db->prepare(
-            "SELECT COUNT(*) FROM mucho_notifications n
-             INNER JOIN accounts a ON a.account_id=n.actor_account_id
-             WHERE n.account_id=:account AND n.notification_type='follow'"
-        );
-        $count->execute(['account' => $accountId]);
-        $total = (int)$count->fetchColumn();
 
+        // The window count shares the same actor filter and database snapshot
+        // as the page query, replacing a separate COUNT round trip.
         $stmt = $this->db->prepare(
             "SELECT n.id,n.notification_type,n.source_id,n.is_read,n.reward_claimed,
-                    n.created_at,n.actor_account_id,a.username
+                    n.created_at,n.actor_account_id,a.username,
+                    COUNT(*) OVER() AS total
              FROM mucho_notifications n
              INNER JOIN accounts a ON a.account_id=n.actor_account_id
              WHERE n.account_id=:account AND n.notification_type='follow'
@@ -50,9 +46,12 @@ final class NotificationService
         if (!$rows) {
             return '-2';
         }
+
+        $total = (int)$rows[0]['total'];
         $items = [];
         $now = time();
         foreach ($rows as $row) {
+            unset($row['total']);
             $items[] = self::encodeNotification($row, $now);
         }
         return implode('|', $items) . '#' . $total . ':' . $offset . ':20';

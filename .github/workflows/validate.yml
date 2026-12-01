@@ -138,6 +138,8 @@ jobs:
           php tests/application/message-mailbox-contract.php
           php tests/application/message-mailbox-contract.php --php7
           php tests/protocol/gd2209-notification-wire.php
+          php tests/application/gd2209-notification-list-integrity.php
+          php tests/application/gd2209-notification-list-integrity.php --compiled
           php tests/protocol/gd2209-message-trace.php
           php tests/protocol/level-protocol-guards.php
           php tests/protocol/protocol-22-hashes.php
