@@ -41,7 +41,15 @@ final class CommentHistoryRepository
         bool $orderByLikes,
         bool $byAccountId
     ): array {
-        if (!$this->schema->tableExists('comments')) {
+        $schema = $this->schema->inspect(['comments', 'accounts', 'profiles', 'levels']);
+        $hasTable = static function (string $table) use ($schema): bool {
+            return isset($schema[$table]);
+        };
+        $hasColumn = static function (string $table, string $column) use ($schema): bool {
+            return isset($schema[$table][$column]);
+        };
+
+        if (!$hasTable('comments')) {
             throw new RuntimeException('comments table missing');
         }
 
@@ -49,9 +57,9 @@ final class CommentHistoryRepository
         $username = "'Unknown' AS userName";
 
         if (
-            $this->schema->tableExists('accounts') &&
-            $this->schema->columnExists('accounts', 'account_id') &&
-            $this->schema->columnExists('accounts', 'username')
+            $hasTable('accounts') &&
+            $hasColumn('accounts', 'account_id') &&
+            $hasColumn('accounts', 'username')
         ) {
             $accountJoin =
                 ' INNER JOIN accounts a ON a.account_id = c.account_id ';
@@ -66,10 +74,10 @@ final class CommentHistoryRepository
             'icon' => '1', 'color1' => '0', 'color2' => '3',
             'iconType' => '0', 'special' => '0',
         ];
-        if ($this->schema->tableExists('profiles') &&
-            $this->schema->columnExists('profiles', 'account_id')) {
+        if ($hasTable('profiles') &&
+            $hasColumn('profiles', 'account_id')) {
             $profileJoin = ' LEFT JOIN profiles p ON p.account_id = c.account_id ';
-            if ($this->schema->columnExists('profiles', 'user_id')) {
+            if ($hasColumn('profiles', 'user_id')) {
                 $userId = 'COALESCE(p.user_id, c.account_id)';
             }
             foreach ([
@@ -78,7 +86,7 @@ final class CommentHistoryRepository
                 'iconType' => ['icon_type'], 'special' => ['special', 'glow'],
             ] as $alias => $columns) {
                 foreach ($columns as $column) {
-                    if ($this->schema->columnExists('profiles', $column)) {
+                    if ($hasColumn('profiles', $column)) {
                         $appearance[$alias] = "COALESCE(p.{$column}, {$appearance[$alias]})";
                         break;
                     }
@@ -91,20 +99,20 @@ final class CommentHistoryRepository
         $levelWhere = '';
 
         if (
-            $this->schema->tableExists('levels') &&
-            $this->schema->columnExists('levels', 'level_id')
+            $hasTable('levels') &&
+            $hasColumn('levels', 'level_id')
         ) {
             $levelJoin =
                 ' INNER JOIN levels l ON l.level_id = c.level_id ';
 
-            if ($this->schema->columnExists('levels', 'is_deleted')) {
+            if ($hasColumn('levels', 'is_deleted')) {
                 $levelWhere .= ' AND COALESCE(l.is_deleted, 0) = 0 ';
             }
 
-            if ($this->schema->columnExists('levels', 'is_unlisted')) {
+            if ($hasColumn('levels', 'is_unlisted')) {
                 $levelWhere .= ' AND COALESCE(l.is_unlisted, 0) = 0 ';
             }
-            if ($this->schema->columnExists('levels', 'unlisted2')) {
+            if ($hasColumn('levels', 'unlisted2')) {
                 $levelWhere .= ' AND COALESCE(l.unlisted2, 0) = 0 ';
             }
         } else {

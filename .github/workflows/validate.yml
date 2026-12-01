@@ -840,6 +840,7 @@ jobs:
           php tests/security/muchoprotect-storage-mysql.php
           php tests/security/muchoprotect-concurrency.php --mysql
           php tests/application/profile-leaderboard-integrity.php --mysql
+          php tests/application/comment-history-schema-snapshot.php --mysql
           php tests/application/user-search-integrity.php --mysql
 
       - name: Verify bounded search index rebuild
