@@ -573,6 +573,83 @@ try {
     $check(!$db->inTransaction(), 'invitation operations close transactions');
     $db->exec('DELETE FROM accounts WHERE account_id BETWEEN 40 AND 70');
 
+    // Transfer requires an eligible current member; pending users and
+    // banned or inactive accounts must never gain ownership.
+    $ownerOf = static function () use ($db,$inviteGroup): int {
+        return (int)$db->query('SELECT owner_account_id FROM mucho_threads WHERE id=' . $inviteGroup)->fetchColumn();
+    };
+    $check($service->invite(1,'pass-1',$inviteGroup,3)
+        && $mode(1,'pass-1',$inviteGroup,7,'3') === '-1'
+        && $ownerOf() === 1, 'pending invitee cannot become owner');
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=2');
+    $check($mode(1,'pass-1',$inviteGroup,7,'2') === '-1' && $ownerOf() === 1,
+        'banned member cannot receive ownership');
+    $db->exec('UPDATE accounts SET is_banned=0,is_active=0 WHERE account_id=2');
+    $check($mode(1,'pass-1',$inviteGroup,7,'2') === '-1' && $ownerOf() === 1,
+        'inactive member cannot receive ownership');
+    $db->exec('UPDATE accounts SET is_active=1 WHERE account_id=2');
+
+    $action = new Gd2209ThreadActionService($db,new AccountAuthenticator($db));
+    $other = $connect($name);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT account_id FROM accounts WHERE account_id=2 FOR UPDATE')->fetchColumn();
+        $locked = false;
+        try {
+            $action->change(1,'pass-1',$inviteGroup,7,'2');
+        } catch (PDOException $error) {
+            $locked = (int)($error->errorInfo[1] ?? 0) === 1205;
+            if (!$locked) {
+                throw $error;
+            }
+        }
+        $check($locked && !$db->inTransaction() && $ownerOf() === 1,
+            'ownership transfer waits for target account lock and rolls back on timeout');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+    $check($mode(1,'pass-1',$inviteGroup,7,'2') === '1' && $ownerOf() === 2
+        && !$service->leave(2,'pass-2',$inviteGroup), 'new owner cannot leave as ordinary member');
+    $check($mode(2,'pass-2',$inviteGroup,7,'1') === '1' && $ownerOf() === 1,
+        'reverse transfer restores original owner');
+    $check($mode(1,'pass-1',$inviteGroup,13,'0') === '1'
+        && $mode(2,'pass-2',$inviteGroup,4,'3') === '1', 'member owns a pending invitation');
+    $pendingByMember = static function () use ($db,$inviteGroup): int {
+        return (int)$db->query("SELECT COUNT(*) FROM mucho_thread_invites WHERE thread_id="
+            . $inviteGroup . " AND inviter_account_id=2 AND status='pending'")->fetchColumn();
+    };
+
+    $db->exec("CREATE TRIGGER reject_departed_invite_cleanup BEFORE DELETE ON mucho_thread_invites
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated invitation cleanup failure'");
+    try {
+        $failed = false;
+        try {
+            $action->change(1,'pass-1',$inviteGroup,6,'2');
+        } catch (PDOException $error) {
+            $failed = true;
+        }
+        $check($failed && !$db->inTransaction() && $pendingByMember() === 1
+            && count($service->members(2,'pass-2',$inviteGroup)) === 2
+            && (int)$db->query('SELECT COUNT(*) FROM mucho_thread_former_members WHERE thread_id='
+                . $inviteGroup . ' AND account_id=2')->fetchColumn() === 0,
+            'invitation cleanup failure rolls back member kick and former status');
+    } finally {
+        $db->exec('DROP TRIGGER reject_departed_invite_cleanup');
+    }
+    $check($mode(1,'pass-1',$inviteGroup,6,'2') === '1' && $pendingByMember() === 0,
+        'kick frees pending invitation seats');
+    $check($service->invite(1,'pass-1',$inviteGroup,2)
+        && $service->respondInvite(2,'pass-2',$pendingId,true), 'member re-admitted for leave test');
+    $check($mode(2,'pass-2',$inviteGroup,4,'3') === '1' && $pendingByMember() === 1,
+        're-admitted member creates pending invite');
+    $check($service->leave(2,'pass-2',$inviteGroup) && $pendingByMember() === 0,
+        'voluntary departure frees pending invitation seats');
+    $check(!$db->inTransaction(), 'administrative operations close transactions');
+
+
+
     // The global per-sender limit must be shared between existing threads
     // and the native start-new-thread path, not scoped to one thread lock.
     $db->exec('UPDATE mucho_thread_messages SET created_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 MINUTE)

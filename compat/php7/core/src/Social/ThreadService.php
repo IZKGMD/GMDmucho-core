@@ -125,7 +125,13 @@ final class ThreadService
                 $this->db->rollBack();
                 return false;
             }
-            $this->db->commit();
+            // A departing member's pending invitations must not occupy seats.
+            $pending = $this->db->prepare("DELETE FROM mucho_thread_invites
+                WHERE thread_id=? AND inviter_account_id=? AND status='pending'");
+            $pending->execute([$threadId,$accountId]);
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit departure');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {

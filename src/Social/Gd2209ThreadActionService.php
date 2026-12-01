@@ -108,8 +108,32 @@ final readonly class Gd2209ThreadActionService
             return $remove->rowCount() === 1;
         }
 
+        $newOwner = 0;
+        if ($mode === 7) {
+            $ids = self::positiveIds($value);
+            if (count($ids) !== 1 || $ids[0] === $actor) {
+                return false;
+            }
+            $newOwner = $ids[0];
+        }
+
         $this->db->beginTransaction();
         try {
+            // Account locks precede the conversation lock, matching the
+            // sender path. Both accounts must still be eligible at transfer.
+            if ($mode === 7) {
+                $account = $this->db->prepare('SELECT account_id FROM accounts
+                    WHERE account_id=? AND is_active=1 AND is_banned=0 FOR UPDATE');
+                foreach ([min($actor, $newOwner), max($actor, $newOwner)] as $id) {
+                    $account->execute([$id]);
+                    $eligible = $account->fetchColumn() !== false;
+                    $account->closeCursor();
+                    if (!$eligible) {
+                        $this->db->rollBack();
+                        return false;
+                    }
+                }
+            }
             $lock = $this->db->prepare(
                 'SELECT t.owner_account_id,t.is_dm,t.is_closed,
                         t.invite_owner_only,m.account_id AS member
@@ -140,7 +164,7 @@ final readonly class Gd2209ThreadActionService
                 1 => $this->clearHistory($actor, $thread),
                 4 => $this->inviteMany($actor, $thread, $value),
                 6 => $this->kick($actor, $thread, $value),
-                7 => $this->transfer($actor, $thread, $value),
+                7 => $this->transfer($actor, $thread, $newOwner),
                 10 => $this->memberToggle($actor, $thread, 'is_muted', $value),
                 11 => $this->revokeInvite($thread, $value),
                 13 => $this->threadToggle($thread, 'invite_owner_only', $value),
@@ -153,7 +177,9 @@ final readonly class Gd2209ThreadActionService
                 $this->db->rollBack();
                 return false;
             }
-            $this->db->commit();
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit thread action');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -251,29 +277,30 @@ final readonly class Gd2209ThreadActionService
             'DELETE FROM mucho_thread_members WHERE thread_id=:thread AND account_id=:target'
         );
         $delete->execute(['thread'=>$thread,'target'=>$target]);
-        return $delete->rowCount() === 1;
+        if ($delete->rowCount() !== 1) {
+            return false;
+        }
+        // Invitations from an expelled member no longer reserve group seats.
+        $pending = $this->db->prepare("DELETE FROM mucho_thread_invites
+            WHERE thread_id=? AND inviter_account_id=? AND status='pending'");
+        $pending->execute([$thread,$target]);
+        return true;
     }
 
-    private function transfer(int $actor, int $thread, string $value): bool
+    private function transfer(int $actor, int $thread, int $newOwner): bool
     {
-        $ids = self::positiveIds($value);
-        if (count($ids) !== 1 || $ids[0] === $actor) {
+        $q = $this->db->prepare('SELECT 1 FROM mucho_thread_members
+            WHERE thread_id=? AND account_id=? FOR UPDATE');
+        $q->execute([$thread,$newOwner]);
+        $member = $q->fetchColumn() !== false;
+        $q->closeCursor();
+        if (!$member) {
             return false;
         }
-        $newOwner = $ids[0];
-        $q = $this->db->prepare(
-            'SELECT 1 FROM mucho_thread_members
-             WHERE thread_id=:thread AND account_id=:target'
-        );
-        $q->execute(['thread'=>$thread,'target'=>$newOwner]);
-        if ($q->fetchColumn() === false) {
-            return false;
-        }
-        $update = $this->db->prepare(
-            'UPDATE mucho_threads SET owner_account_id=:owner WHERE id=:thread'
-        );
-        $update->execute(['owner'=>$newOwner,'thread'=>$thread]);
-        return true;
+        $update = $this->db->prepare('UPDATE mucho_threads SET owner_account_id=?
+            WHERE id=? AND owner_account_id=? AND is_dm=0 AND is_closed=0');
+        $update->execute([$newOwner,$thread,$actor]);
+        return $update->rowCount() === 1;
     }
 
     private function revokeInvite(int $thread, string $value): bool
