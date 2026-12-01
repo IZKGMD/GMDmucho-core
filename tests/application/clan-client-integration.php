@@ -91,6 +91,23 @@ try {
     $scoreService=new \MuchoCore\User\UserService($pdo,new AccountAuthenticator($pdo),
         new \MuchoCore\Account\AccountRepository($pdo),new \MuchoCore\User\UserRepository($pdo),
         new \MuchoCore\Protocol\GdUserEncoder(),null,$questRepository);
+    // The returned protocol ID must be the profile ID, not the account ID
+    // or an earlier insert ID on this reused connection.
+    $insert->execute([9001,'ScoreIdentityFixture',password_hash($token(9001),PASSWORD_BCRYPT,['cost'=>4])]);
+    try {
+        $fresh=$scoreService->updateScore(9001,$token(9001),['gameVersion'=>'22','stars'=>'7']);
+        $actual=(string)$pdo->query('SELECT user_id FROM profiles WHERE account_id=9001')->fetchColumn();
+        clanCheck($fresh===$actual && (int)$fresh>0 && $fresh!=='9001','new profile returns generated user ID');
+        $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'0']);
+        clanCheck($scoreService->updateScore(9001,$token(9001),['gameVersion'=>'22','stars'=>'7'])===$actual,
+            'unchanged upsert returns existing profile ID after another account writes');
+        clanCheck($scoreService->updateScore(9001,$token(9001),['gameVersion'=>'22','stars'=>'8'])===$actual &&
+            (string)$pdo->query('SELECT user_id FROM profiles WHERE account_id=9001')->fetchColumn()===$actual,
+            'changed upsert preserves existing profile ID');
+    } finally {
+        $pdo->exec('DELETE FROM profiles WHERE account_id=9001');
+        $pdo->exec('DELETE FROM accounts WHERE account_id=9001');
+    }
     // Partial legacy sync must not erase modern profile counters.
     $allCounters=['stars'=>'123','moons'=>'45','demons'=>'6','diamonds'=>'789','coins'=>'12','userCoins'=>'34'];
     $scoreService->updateScore(40,$token(40),array_merge(['gameVersion'=>'22'],$allCounters));

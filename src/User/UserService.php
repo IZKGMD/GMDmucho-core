@@ -233,7 +233,7 @@ final readonly class UserService
         $sql = sprintf(
             'INSERT INTO profiles (`account_id`, %s)
              VALUES (:account_id, %s)
-             ON DUPLICATE KEY UPDATE %s',
+             ON DUPLICATE KEY UPDATE `user_id` = LAST_INSERT_ID(`user_id`), %s',
             implode(', ', $quotedColumns),
             implode(', ', $placeholders),
             implode(', ', $updates)
@@ -260,18 +260,20 @@ final readonly class UserService
                 throw new RuntimeException('Unable to update profile.');
             }
 
-            $userStmt = $this->pdo->prepare(
-                'SELECT user_id
-                 FROM profiles
-                 WHERE account_id = :account_id
-                 LIMIT 1'
-            );
-
-            $userStmt->execute([
-                'account_id' => $accountId,
-            ]);
-
-            $userId = (int)$userStmt->fetchColumn();
+            // The upsert returns the inserted or existing profile ID on this
+            // connection. Read it before clan settlement or COMMIT can change it.
+            $userId = (int)$this->pdo->lastInsertId();
+            if ($userId <= 0) {
+                // Older drivers may not expose LAST_INSERT_ID from an upsert.
+                $userStmt = $this->pdo->prepare(
+                    'SELECT user_id FROM profiles WHERE account_id = :account_id LIMIT 1'
+                );
+                if (!$userStmt->execute(['account_id' => $accountId])) {
+                    throw new RuntimeException('Unable to resolve profile user ID.');
+                }
+                $userId = (int)$userStmt->fetchColumn();
+                $userStmt->closeCursor();
+            }
 
             if ($userId <= 0) {
                 throw new RuntimeException('Unable to resolve profile user ID.');
