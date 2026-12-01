@@ -689,6 +689,54 @@ try {
         && $recentCount() === 20 && !$db->inTransaction(),
         'twenty-first message across threads is rejected without mutation');
 
+    // Cursor parity and literal search over a conversation larger than one page.
+    $historyGroup = $service->create(1,'pass-1','History regression');
+    $check($historyGroup > 0 && $service->invite(1,'pass-1',$historyGroup,2)
+        && $service->respondThreadInvite(2,'pass-2',$historyGroup,true), 'history fixture has two members');
+    $postFixture = $db->prepare('INSERT INTO mucho_thread_messages(thread_id,sender_account_id,body) VALUES (?,1,?)');
+    $ids = [];
+    $literal = 'literal%_!\\path';
+    for ($i=0; $i<65; $i++) {
+        $postFixture->execute([$historyGroup, in_array($i,[5,45],true) ? $literal : 'literalXX!\\path']);
+        $ids[] = (int)$db->lastInsertId();
+    }
+    $windowIds = static function (array $snapshot): array {
+        return array_map('intval',array_column($snapshot['messages'],'id'));
+    };
+    $check($windowIds($service->nativeSnapshot(2,'pass-2',$historyGroup)) === array_slice($ids,-50),
+        'latest history is chronological and bounded');
+    $check($windowIds($service->nativeSnapshot(2,'pass-2',$historyGroup,0,$ids[0])) === array_slice($ids,1,50),
+        'afterID returns the nearest 50 subsequent messages, not the newest 50');
+    $check($windowIds($service->nativeSnapshot(2,'pass-2',$historyGroup,$ids[64])) === array_slice($ids,14,50),
+        'beforeID returns preceding messages chronologically');
+    $check($windowIds($service->nativeSnapshot(2,'pass-2',$historyGroup,0,0,$ids[30])) === array_slice($ids,6,50),
+        'aroundID returns ordered context on both sides');
+    foreach (['bad', str_repeat('9',32), ['1']] as $badCursor) {
+        $check($http->getMessages($req(2,'pass-2','getGJThreadMessages',[
+            'threadID'=>(string)$historyGroup,'beforeID'=>$badCursor
+        ]))->body === '-1', 'malformed history cursor fails closed');
+        $check($http->search($req(2,'pass-2','searchGJThreadMessages',[
+            'threadID'=>(string)$historyGroup,'query'=>base64_encode('literal'),'beforeID'=>$badCursor
+        ]))->body === '-1', 'malformed search cursor fails closed');
+    }
+    $matchIds = static function (array $rows): array {
+        return array_map('intval',array_column($rows,'id'));
+    };
+    $check($matchIds($service->nativeSearch(2,'pass-2',$historyGroup,$literal,0)['rows']) === [$ids[45],$ids[5]]
+        && $matchIds($service->search(2,'pass-2',$historyGroup,$literal,0)) === [$ids[45],$ids[5]],
+        'search interprets percent underscore exclamation and backslash literally');
+    $db->prepare('UPDATE mucho_thread_members SET last_cleared_message_id=? WHERE thread_id=? AND account_id=2')
+        ->execute([$ids[20],$historyGroup]);
+    $check($matchIds($service->nativeSearch(2,'pass-2',$historyGroup,$literal,0)['rows']) === [$ids[45]]
+        && $matchIds($service->search(2,'pass-2',$historyGroup,$literal,0)) === [$ids[45]],
+        'both searches enforce current member clear marker');
+    $check($windowIds($service->nativeSnapshot(2,'pass-2',$historyGroup)) === array_slice($ids,21),
+        'cleared history is excluded from all cursor windows');
+    $check($service->leave(2,'pass-2',$historyGroup)
+        && $service->messages(2,'pass-2',$historyGroup,0) === []
+        && $service->search(2,'pass-2',$historyGroup,$literal,0) === [],
+        'departed member cannot access legacy message history or search');
+
     $db->exec('DELETE FROM accounts WHERE account_id=1');
     $check(
         (int)$db->query('SELECT COUNT(*) FROM mucho_threads')->fetchColumn() === 0,

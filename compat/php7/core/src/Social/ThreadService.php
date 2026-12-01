@@ -427,12 +427,13 @@ final class ThreadService
         if ($thread === null || $before < 0 || $after < 0 || $around < 0 || (int) ($before > 0) + (int) ($after > 0) + (int) ($around > 0) > 1) {
             throw new RuntimeException('Invalid thread cursor or access denied');
         }
-        $args = ['thread' => $threadId, 'cleared' => (int) $thread['last_cleared_message_id']];
+        $args = ['thread' => $threadId, 'viewer'=>$accountId];
         $select = 'SELECT m.id,m.thread_id,m.sender_account_id,m.body,
-                          m.created_at,a.username
+                          m.created_at,UNIX_TIMESTAMP(m.created_at) AS created_epoch,a.username
                    FROM mucho_thread_messages m
                    JOIN accounts a ON a.account_id=m.sender_account_id
-                   WHERE m.thread_id=:thread AND m.id>:cleared';
+                   JOIN mucho_thread_members viewer ON viewer.thread_id=m.thread_id AND viewer.account_id=:viewer
+                   WHERE m.thread_id=:thread AND m.id>viewer.last_cleared_message_id';
         if ($around > 0) {
             $args['cursor'] = $around;
             // Center on the requested message and include newer context.
@@ -441,10 +442,10 @@ final class ThreadService
             $older->execute($args);
             $newer = $this->db->prepare($select . ' AND m.id>:cursor ORDER BY m.id ASC LIMIT 25');
             $newer->execute($args);
-            $messages = array_merge($older->fetchAll(PDO::FETCH_ASSOC), $newer->fetchAll(PDO::FETCH_ASSOC));
-            usort($messages, static function (array $a, array $b): int {
-                return (int) $b['id'] <=> (int) $a['id'];
-            });
+            $messages = array_merge(
+                array_reverse($older->fetchAll(PDO::FETCH_ASSOC)),
+                $newer->fetchAll(PDO::FETCH_ASSOC)
+            );
         } else {
             $filter = '';
             if ($before > 0) {
@@ -454,20 +455,23 @@ final class ThreadService
                 $filter = ' AND m.id>:cursor';
                 $args['cursor'] = $after;
             }
-            $stmt = $this->db->prepare($select . $filter . ' ORDER BY m.id DESC LIMIT 50');
+            $order = $after > 0 ? 'ASC' : 'DESC';
+            $stmt = $this->db->prepare($select . $filter . ' ORDER BY m.id ' . $order . ' LIMIT 50');
             $stmt->execute($args);
             $messages = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($after === 0) {
+                $messages = array_reverse($messages);
+            }
         }
         // Native metadata field 6 tells the client when "Show Earlier"
         // should be available. Never hide history if older rows exist.
         $hasOlder = false;
         if ($messages !== []) {
-            $lowest = min(array_map(static function (array $message): int {
-                return (int) $message['id'];
-            }, $messages));
-            $olderCheck = $this->db->prepare('SELECT 1 FROM mucho_thread_messages
-                 WHERE thread_id=:thread AND id>:cleared AND id<:lowest LIMIT 1');
-            $olderCheck->execute(['thread' => $threadId, 'cleared' => (int) $thread['last_cleared_message_id'], 'lowest' => $lowest]);
+            $lowest = (int)$messages[0]['id'];
+            $olderCheck = $this->db->prepare('SELECT 1 FROM mucho_thread_messages m
+                 JOIN mucho_thread_members viewer ON viewer.thread_id=m.thread_id AND viewer.account_id=:viewer
+                 WHERE m.thread_id=:thread AND m.id>viewer.last_cleared_message_id AND m.id<:lowest LIMIT 1');
+            $olderCheck->execute(['thread' => $threadId, 'viewer'=>$accountId, 'lowest' => $lowest]);
             $hasOlder = $olderCheck->fetchColumn() !== false;
         }
         $thread['has_older_messages'] = $hasOlder ? 1 : 0;
@@ -482,7 +486,12 @@ final class ThreadService
         $members = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $stmt = $this->db->prepare("SELECT i.id,i.inviter_account_id,i.invitee_account_id,a.username,\n                    p.user_id,p.cube,p.color1,p.color2,p.special\n             FROM mucho_thread_invites i\n             JOIN accounts a ON a.account_id=i.invitee_account_id\n             LEFT JOIN profiles p ON p.account_id=i.invitee_account_id\n             WHERE i.thread_id=:thread AND i.status='pending'\n             ORDER BY i.id DESC LIMIT 32");
         $stmt->execute(['thread' => $threadId]);
-        return ['thread' => $thread, 'messages' => $messages, 'members' => $members, 'invites' => $stmt->fetchAll(PDO::FETCH_ASSOC)];
+        $pending = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $current = $this->threadForMember($accountId, $threadId);
+        if (!$current || (int)$current['last_cleared_message_id'] !== (int)$thread['last_cleared_message_id']) {
+            throw new RuntimeException('Thread visibility changed');
+        }
+        return ['thread' => $thread, 'messages' => $messages, 'members' => $members, 'invites'=>$pending];
     }
     /**
      * Native 2.209 thread listing with its proper 10-per-page envelope.
@@ -603,12 +612,10 @@ final class ThreadService
     public function messages(int $accountId, string $credential, int $threadId, int $page): array
     {
         $this->authorize($accountId, $credential);
-        if (!($state = $this->threadForMember($accountId, $threadId))) {
-            return [];
-        }
         $offset = max(0, min($page, 1000)) * 20;
-        $stmt = $this->db->prepare("SELECT m.id,m.thread_id,m.sender_account_id,m.body,m.created_at,a.username\n             FROM mucho_thread_messages m\n             JOIN accounts a ON a.account_id=m.sender_account_id\n             WHERE m.thread_id=:thread AND m.id>:cleared\n             ORDER BY m.id DESC LIMIT 20 OFFSET {$offset}");
-        $stmt->execute(['thread' => $threadId, 'cleared' => (int)$state['last_cleared_message_id']]);
+        $stmt = $this->db->prepare("SELECT m.id,m.thread_id,m.sender_account_id,m.body,m.created_at,a.username\n             FROM mucho_thread_messages m\n             JOIN accounts a ON a.account_id=m.sender_account_id\n             JOIN mucho_thread_members viewer ON viewer.thread_id=m.thread_id AND viewer.account_id=:viewer
+             WHERE m.thread_id=:thread AND m.id>viewer.last_cleared_message_id\n             ORDER BY m.id DESC LIMIT 20 OFFSET {$offset}");
+        $stmt->execute(['thread' => $threadId, 'viewer'=>$accountId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     /**
@@ -647,29 +654,31 @@ final class ThreadService
     public function nativeSearch(int $accountId, string $credential, int $threadId, string $term, int $beforeId): array
     {
         $this->authorize($accountId, $credential);
-        if ($beforeId < 0 || $beforeId > PHP_INT_MAX || !$this->threadForMember($accountId, $threadId)) {
+        if ($beforeId < 0 || !$this->threadForMember($accountId, $threadId)) {
             throw new RuntimeException('Thread search access denied');
         }
         $term = trim($term);
-        if (mb_strlen($term, 'UTF-8') < 2 || mb_strlen($term, 'UTF-8') > 120) {
+        if (preg_match('//u', $term) !== 1 || mb_strlen($term, 'UTF-8') < 2 || mb_strlen($term, 'UTF-8') > 120) {
             throw new RuntimeException('Invalid search query');
         }
-        $state = $this->threadForMember($accountId, $threadId);
-        $needle = '%' . addcslashes($term, '%_\\') . '%';
+        $needle = '%' . strtr($term, ['!'=>'!!','%'=>'!%','_'=>'!_']) . '%';
         $condition = $beforeId > 0 ? ' AND m.id < :before' : '';
-        $args = ['thread' => $threadId, 'needle' => $needle, 'cleared' => (int) $state['last_cleared_message_id']];
+        $args = ['thread' => $threadId, 'needle' => $needle, 'viewer'=>$accountId];
         if ($beforeId > 0) {
             $args['before'] = $beforeId;
         }
         $count = $this->db->prepare('SELECT COUNT(*) FROM mucho_thread_messages m
-             WHERE m.thread_id=:thread AND m.id>:cleared AND m.body LIKE :needle' . $condition);
+             JOIN accounts a ON a.account_id=m.sender_account_id
+             JOIN mucho_thread_members viewer ON viewer.thread_id=m.thread_id AND viewer.account_id=:viewer
+             WHERE m.thread_id=:thread AND m.id>viewer.last_cleared_message_id AND m.body LIKE :needle ESCAPE \'!\'' . $condition);
         $count->execute($args);
         $total = (int) $count->fetchColumn();
         $rows = $this->db->prepare('SELECT m.id,m.thread_id,m.sender_account_id,m.body,m.created_at,
-                    a.username
+                    UNIX_TIMESTAMP(m.created_at) AS created_epoch,a.username
              FROM mucho_thread_messages m
              JOIN accounts a ON a.account_id=m.sender_account_id
-             WHERE m.thread_id=:thread AND m.id>:cleared AND m.body LIKE :needle' . $condition . ' ORDER BY m.id DESC LIMIT 20');
+             JOIN mucho_thread_members viewer ON viewer.thread_id=m.thread_id AND viewer.account_id=:viewer
+             WHERE m.thread_id=:thread AND m.id>viewer.last_cleared_message_id AND m.body LIKE :needle ESCAPE \'!\'' . $condition . ' ORDER BY m.id DESC LIMIT 20');
         $rows->execute($args);
         return ['rows' => $rows->fetchAll(PDO::FETCH_ASSOC), 'remaining' => max(0, (int) ceil($total / 20) - 1)];
     }
@@ -680,13 +689,14 @@ final class ThreadService
     {
         $this->authorize($accountId, $credential);
         $term = trim($term);
-        if (mb_strlen($term, 'UTF-8') < 2 || mb_strlen($term, 'UTF-8') > 120 || !($state = $this->threadForMember($accountId, $threadId))) {
+        if (preg_match('//u', $term) !== 1 || mb_strlen($term, 'UTF-8') < 2 || mb_strlen($term, 'UTF-8') > 120) {
             return [];
         }
-        $escaped = addcslashes($term, '%_\\');
+        $escaped = strtr($term, ['!'=>'!!','%'=>'!%','_'=>'!_']);
         $offset = max(0, min($page, 1000)) * 20;
-        $stmt = $this->db->prepare("SELECT m.id,m.thread_id,m.sender_account_id,m.body,m.created_at,a.username\n             FROM mucho_thread_messages m\n             JOIN accounts a ON a.account_id=m.sender_account_id\n             WHERE m.thread_id=:thread AND m.id>:cleared AND m.body LIKE :needle\n             ORDER BY m.id DESC LIMIT 20 OFFSET {$offset}");
-        $stmt->execute(['thread' => $threadId, 'cleared' => (int)$state['last_cleared_message_id'], 'needle' => '%' . $escaped . '%']);
+        $stmt = $this->db->prepare("SELECT m.id,m.thread_id,m.sender_account_id,m.body,m.created_at,a.username\n             FROM mucho_thread_messages m\n             JOIN accounts a ON a.account_id=m.sender_account_id\n             JOIN mucho_thread_members viewer ON viewer.thread_id=m.thread_id AND viewer.account_id=:viewer
+             WHERE m.thread_id=:thread AND m.id>viewer.last_cleared_message_id AND m.body LIKE :needle ESCAPE '!'\n             ORDER BY m.id DESC LIMIT 20 OFFSET {$offset}");
+        $stmt->execute(['thread' => $threadId, 'viewer'=>$accountId, 'needle' => '%' . $escaped . '%']);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     private $db;

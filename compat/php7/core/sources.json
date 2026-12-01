@@ -302,7 +302,7 @@
   "src/Social/RelationshipController.php": "d0fad3aac6c08cb0231bebb8008caa56d094382a8e04c9de21428eebb43ab557",
   "src/Social/RelationshipRepository.php": "6b8931e0f78a78da33148f326a90d863b80ee66ba5b801aae51581988a670137",
   "src/Social/RelationshipService.php": "855fc65c0fe981243068fa77a0b2f7604bea405864b2ff48d4492a66b41151d5",
-  "src/Social/ThreadController.php": "f526a3cef377622b82b382173d8cd0b5f85aefa906fc740038bdc58e56193a5a",
+  "src/Social/ThreadController.php": "4f99d6096eb8861ca724917a002eb72fb06c0d6ad4ca5d4498aaabc37cb53039",
   "src/Social/ThreadService.php": "125dae0ff3e063e89e2f5cdf60d9422c537e32207c9849a358a742fb4b9f253d",
   "src/Url/UrlController.php": "8a7d4fe0431e6afae719bc91b7aa15c9e14bb4d2fbed96dfec47c31809db5b64",
   "src/User/GameRole.php": "7474b7eca1a7c0e3bc6be2a53b2f7032b49cf536549354482b645b1c61f522fc",

@@ -75,10 +75,16 @@ final class ThreadController
             return Response::text('-1');
         }
     }
+    /** Missing cursors mean zero; malformed supplied cursors must fail closed. */
+    private function cursor(Request $r, string $key): int
+    {
+        return $r->postInt($key, array_key_exists($key, $r->post) ? -1 : 0);
+    }
+
     public function getMessages(Request $r): Response
     {
         try {
-            $snapshot = $this->service->nativeSnapshot($r->postInt('accountID'), $r->gdCredential(), $this->threadId($r), $r->postInt('beforeID'), $r->postInt('afterID'), $r->postInt('aroundID'));
+            $snapshot = $this->service->nativeSnapshot($r->postInt('accountID'), $r->gdCredential(), $this->threadId($r), $this->cursor($r, 'beforeID'), $this->cursor($r, 'afterID'), $this->cursor($r, 'aroundID'));
             return Response::text(Gd2209ThreadWire::snapshot($snapshot, $this->userEncoder));
         } catch (Throwable $__mcCaught) {
             return Response::text('-1');
@@ -139,7 +145,7 @@ final class ThreadController
             if ($needle === null) {
                 return Response::text('-1');
             }
-            $page = $this->service->nativeSearch($r->postInt('accountID'), $r->gdCredential(), $this->threadId($r), $needle, $r->postInt('beforeID'));
+            $page = $this->service->nativeSearch($r->postInt('accountID'), $r->gdCredential(), $this->threadId($r), $needle, $this->cursor($r, 'beforeID'));
             return Response::text($this->encodeMessages($page['rows']) . '#' . $page['remaining']);
         } catch (Throwable $__mcCaught) {
             return Response::text('-1');
