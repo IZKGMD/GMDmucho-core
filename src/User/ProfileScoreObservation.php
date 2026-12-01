@@ -27,6 +27,48 @@ final class ProfileScoreObservation
         return in_array(strtolower(trim((string)$raw)), ['1', 'true', 'yes', 'on'], true);
     }
 
+    /**
+     * Isolate optional telemetry failures without abandoning the caller's
+     * transaction. Never continue if a deadlock or connection failure has
+     * invalidated that transaction, or the savepoint cannot be restored.
+     */
+    public static function recordBestEffort(PDO $db, int $accountId, array $fields)
+    {
+        if (!$db->inTransaction()) {
+            throw new RuntimeException('Profile observation requires an active transaction.');
+        }
+        if (array_intersect_key($fields, self::fields()) === []) {
+            return;
+        }
+        if ($db->exec('SAVEPOINT mucho_profile_observation') === false) {
+            throw new RuntimeException('Unable to isolate profile observation.');
+        }
+        try {
+            self::record($db, $accountId, $fields);
+        } catch (RuntimeException $error) {
+            if (!$db->inTransaction()) {
+                throw $error;
+            }
+            if ($error instanceof \PDOException) {
+                $state = (string)($error->errorInfo[0] ?? $error->getCode());
+                $driver = (int)($error->errorInfo[1] ?? 0);
+                if (substr($state, 0, 2) === '08' || substr($state, 0, 2) === '40'
+                    || in_array($driver, [1213, 2006, 2013], true)) {
+                    throw $error;
+                }
+            }
+            if ($db->exec('ROLLBACK TO SAVEPOINT mucho_profile_observation') === false
+                || !$db->inTransaction()) {
+                throw new RuntimeException('Unable to restore profile transaction.', 0, $error);
+            }
+            // No SQL, credentials or player data in the diagnostic.
+            error_log('MuchoCore: optional profile observation unavailable.');
+        }
+        if (!$db->inTransaction() || $db->exec('RELEASE SAVEPOINT mucho_profile_observation') === false) {
+            throw new RuntimeException('Unable to release profile observation savepoint.');
+        }
+    }
+
     public static function record(PDO $db, int $accountId, array $fields)
     {
         if (!$db->inTransaction()) {

@@ -138,6 +138,47 @@ try {
     clanCheck((int)$pdo->query('SELECT MAX(sequence_no) FROM mucho_profile_score_observations WHERE account_id=40')->fetchColumn()===23,
         'disabled observation leaves history unchanged while score sync succeeds');
 
+    $setObservation('1');
+    $pdo->exec('RENAME TABLE mucho_profile_score_observations TO observation_fixture_hidden');
+    try {
+        $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'2']);
+        clanCheck($readCounters()['stars']===2 && !$pdo->inTransaction(),
+            'missing optional history table does not block profile sync');
+    } finally {
+        $pdo->exec('RENAME TABLE observation_fixture_hidden TO mucho_profile_score_observations');
+    }
+    $pdo->exec("CREATE TRIGGER observation_fixture_fault BEFORE INSERT ON mucho_profile_score_observations
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated observation fault'");
+    try {
+        $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'3']);
+        clanCheck($readCounters()['stars']===3 && !$pdo->inTransaction() &&
+            (int)$pdo->query('SELECT MAX(sequence_no) FROM mucho_profile_score_observations WHERE account_id=40')->fetchColumn()===23,
+            'failed optional write preserves profile and previous history');
+    } finally {
+        $pdo->exec('DROP TRIGGER observation_fixture_fault');
+    }
+    $pdo->exec("CREATE TRIGGER profile_fixture_fault BEFORE INSERT ON profiles FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated profile fault'");
+    $profileFailed=false;
+    try {
+        try {
+            $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'4']);
+        } catch (PDOException $error) {
+            $profileFailed=true;
+        }
+        clanCheck($profileFailed && !$pdo->inTransaction() && $readCounters()['stars']===3 &&
+            (int)$pdo->query('SELECT MAX(sequence_no) FROM mucho_profile_score_observations WHERE account_id=40')->fetchColumn()===23,
+            'core profile failure rolls back pending observation too');
+    } finally {
+        $pdo->exec('DROP TRIGGER profile_fixture_fault');
+    }
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'4']);
+    clanCheck($readCounters()['stars']===4 && !$pdo->inTransaction() &&
+        (int)$pdo->query('SELECT MAX(sequence_no) FROM mucho_profile_score_observations WHERE account_id=40')->fetchColumn()===24,
+        'observation resumes after recovery');
+    $setObservation('0');
+
+
     $sync = static function (int $id, int $stars, int $demons) use ($scoreService, $token) {
         clanCheck($scoreService->updateScore($id, $token($id), ['gameVersion' => '22', 'stars' => (string) $stars, 'demons' => (string) $demons]) === (string) $id, 'authenticated score sync returns legacy user ID');
     };

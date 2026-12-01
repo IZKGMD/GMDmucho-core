@@ -248,7 +248,7 @@ final readonly class UserService
         }
         try {
             $membership=$this->clanQuests?->lockForAccount($accountId);
-            if ($observe) ProfileScoreObservation::record($this->pdo, $accountId, $fields);
+            if ($observe) ProfileScoreObservation::recordBestEffort($this->pdo, $accountId, $fields);
             $stmt = $this->pdo->prepare($sql);
 
             if (!$stmt->execute(

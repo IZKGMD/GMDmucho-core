@@ -100,7 +100,7 @@ final class UserService
                 $__mcOptional1 = $this->clanQuests;
                 return $__mcOptional1 === null ? null : $__mcOptional1->lockForAccount($accountId);
             })();
-            if ($observe) ProfileScoreObservation::record($this->pdo, $accountId, $fields);
+            if ($observe) ProfileScoreObservation::recordBestEffort($this->pdo, $accountId, $fields);
             $stmt = $this->pdo->prepare($sql);
             if (!$stmt->execute(array_merge(['account_id' => $accountId], $fields))) {
                 throw new RuntimeException('Unable to update profile.');
