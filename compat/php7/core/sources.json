@@ -289,7 +289,7 @@
   "src/Security/PenaltyStoreBackend.php": "b5388b5493aa0db9a7d4ee536a99a0c630e95f7712fa7f633916c10740b346af",
   "src/Security/RateLimitBackend.php": "b9d4021f82e61c1bd87b15242299ee47495680e11fd19c2c6631cd33d3b546b1",
   "src/Security/RateLimiter.php": "b03d14f00c53140717e19655752fc19981fd03f125e3be961baa8f1fc48c31c2",
-  "src/Security/SoftAntiBot.php": "21a9087ddb0ea3b5e9836be07e31253324e2b22843a8dd2c1da7c0dadb7a8541",
+  "src/Security/SoftAntiBot.php": "635bdd29ff8425677eaec89cf647dbedae7aae4252da2d9db76e23c5b4207c86",
   "src/Security/Turnstile.php": "b695e9c45a87a28d6391ec2ce240f9b7beadde1ee115572b8ec749a5c3bdcdcd",
   "src/Social/FollowingController.php": "ee7cb730530c5456b870c3bad199b81c15065f713996e8eb9926c096145c98c7",
   "src/Social/FollowingService.php": "4cf0aba45702902a42bf2175de87e4c2e8f155b23e9d81149c7644a938fadf1c",
