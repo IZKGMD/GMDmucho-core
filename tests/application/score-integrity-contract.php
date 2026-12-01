@@ -68,5 +68,30 @@ if (ScoreIntegrity::effectiveStatus($suspicious) !== ScoreIntegrity::STATUS_QUAR
     throw new RuntimeException('suspicious score must persist as quarantined when quarantine is enabled');
 }
 
+// Missing telemetry table intentionally forces a verdict write failure.
+$db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$db->exec('CREATE TABLE score_fixture (id INTEGER PRIMARY KEY)');
+$write = static function () use ($db): int {
+    $db->exec('INSERT INTO score_fixture DEFAULT VALUES');
+    return (int)$db->lastInsertId();
+};
+$failed = false;
+try {
+    ScoreIntegrity::persist($db, $write, 'regular', 1, 1, $suspicious);
+} catch (PDOException $error) {
+    $failed = true;
+}
+if (!$failed || $db->inTransaction() || (int)$db->query('SELECT COUNT(*) FROM score_fixture')->fetchColumn() !== 0) {
+    throw new RuntimeException('quarantine must roll back score without verdict');
+}
+ScoreIntegrity::persist($db, static fn () => null, 'regular', 1, 1, $trusted);
+if ($db->inTransaction()) {
+    throw new RuntimeException('unchanged score must close transaction without writing verdict');
+}
+$_ENV['MUCHO_ANTICHEAT_QUARANTINE'] = '0';
+ScoreIntegrity::persist($db, $write, 'regular', 1, 1, $trusted);
+if ($db->inTransaction() || (int)$db->query('SELECT COUNT(*) FROM score_fixture')->fetchColumn() !== 1) {
+    throw new RuntimeException('telemetry failure must not block score in observation mode');
+}
 echo "score-integrity-contract: OK
 ";

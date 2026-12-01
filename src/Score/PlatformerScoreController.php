@@ -66,27 +66,16 @@ final readonly class PlatformerScoreController
              * Only time > 0 represents a real platformer result.
              */
             if($time>0){
-                $scoreId=$this->save(
+                ScoreIntegrity::persist(
+                    $this->db,
+                    function () use ($accountId, $levelId, $time, $points, $mode) {
+                        return $this->save($accountId, $levelId, $time, $points, $mode);
+                    },
+                    'platformer',
                     $accountId,
                     $levelId,
-                    $time,
-                    $points,
-                    $mode
+                    ScoreIntegrity::evaluatePlatformer($time, $points)
                 );
-
-                if($scoreId!==null){
-                    ScoreIntegrity::record(
-                        $this->db,
-                        'platformer',
-                        $scoreId,
-                        $accountId,
-                        $levelId,
-                        ScoreIntegrity::evaluatePlatformer(
-                            $time,
-                            $points
-                        )
-                    );
-                }
             }
 
             $client = $request->clientVersion();

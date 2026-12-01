@@ -60,6 +60,31 @@ final class ScoreIntegrity
         $status = $risk >= 70 ? self::STATUS_SUSPICIOUS : self::STATUS_TRUSTED;
         return ['risk_score' => $risk, 'status' => $status, 'reasons' => $reasons, 'metrics' => ['time_ms' => $timeMs, 'points' => $points]];
     }
+    /**
+     * Commit a score and its verdict together, keeping the score row locked.
+     * An unchanged best score keeps its existing verdict.
+     */
+    public static function persist(PDO $db, callable $write, string $scoreType, int $accountId, int $levelId, array $result)
+    {
+        if (!$db->beginTransaction()) {
+            throw new \RuntimeException('Unable to begin score transaction.');
+        }
+        try {
+            $scoreId = $write();
+            if ($scoreId !== null) {
+                self::record($db, $scoreType, $scoreId, $accountId, $levelId, $result);
+            }
+            if (!$db->commit()) {
+                throw new \RuntimeException('Unable to commit score transaction.');
+            }
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
     public static function record(PDO $db, string $scoreType, int $scoreId, int $accountId, int $levelId, array $result)
     {
         if ($scoreType === '' || $scoreId <= 0 || $accountId <= 0 || $levelId <= 0) {
@@ -78,9 +103,14 @@ final class ScoreIntegrity
                     reasons=VALUES(reasons),
                     metrics=VALUES(metrics),
                     updated_at=CURRENT_TIMESTAMP');
-            $q->execute(['type' => $scoreType, 'score' => $scoreId, 'account' => $accountId, 'level' => $levelId, 'risk' => (int) ($result['risk_score'] ?? 0), 'status' => self::effectiveStatus($result), 'reasons' => \mucho7_json_encode($result['reasons'] ?? [], JSON_UNESCAPED_SLASHES), 'metrics' => \mucho7_json_encode($result['metrics'] ?? [], JSON_UNESCAPED_SLASHES)]);
-        } catch (Throwable $__mcCaught) {
-            // Integrity telemetry must never break the GD score protocol.
+            if (!$q->execute(['type' => $scoreType, 'score' => $scoreId, 'account' => $accountId, 'level' => $levelId, 'risk' => (int) ($result['risk_score'] ?? 0), 'status' => self::effectiveStatus($result), 'reasons' => \mucho7_json_encode($result['reasons'] ?? [], JSON_UNESCAPED_SLASHES), 'metrics' => \mucho7_json_encode($result['metrics'] ?? [], JSON_UNESCAPED_SLASHES)])) {
+                throw new \RuntimeException('Unable to record score integrity.');
+            }
+        } catch (Throwable $error) {
+            if (self::quarantineEnabled()) {
+                throw $error;
+            }
+            // Telemetry-only mode must not block normal gameplay.
         }
     }
     public static function effectiveStatus(array $result): string

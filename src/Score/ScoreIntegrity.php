@@ -106,6 +106,31 @@ final class ScoreIntegrity
         ];
     }
 
+    /**
+     * Commit a score and its verdict together, keeping the score row locked.
+     * An unchanged best score keeps its existing verdict.
+     */
+    public static function persist(PDO $db, callable $write, string $scoreType, int $accountId, int $levelId, array $result): void
+    {
+        if (!$db->beginTransaction()) {
+            throw new \RuntimeException('Unable to begin score transaction.');
+        }
+        try {
+            $scoreId = $write();
+            if ($scoreId !== null) {
+                self::record($db, $scoreType, $scoreId, $accountId, $levelId, $result);
+            }
+            if (!$db->commit()) {
+                throw new \RuntimeException('Unable to commit score transaction.');
+            }
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            throw $error;
+        }
+    }
+
     public static function record(
         PDO $db,
         string $scoreType,
@@ -139,7 +164,7 @@ final class ScoreIntegrity
                     updated_at=CURRENT_TIMESTAMP'
             );
 
-            $q->execute([
+            if (!$q->execute([
                 'type' => $scoreType,
                 'score' => $scoreId,
                 'account' => $accountId,
@@ -154,9 +179,14 @@ final class ScoreIntegrity
                     $result['metrics'] ?? [],
                     JSON_UNESCAPED_SLASHES
                 ),
-            ]);
-        } catch (Throwable) {
-            // Integrity telemetry must never break the GD score protocol.
+            ])) {
+                throw new \RuntimeException('Unable to record score integrity.');
+            }
+        } catch (Throwable $error) {
+            if (self::quarantineEnabled()) {
+                throw $error;
+            }
+            // Telemetry-only mode must not block normal gameplay.
         }
     }
 

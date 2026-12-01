@@ -95,22 +95,16 @@ final class LevelScoreController
                     return Response::text('-1');
                 }
 
-                $scoreId = $this->saveScore(
-                    $accountId, $levelId, $percent, $coins, $attempts,
-                    $clicks, $playTime, $progresses, $dailyId, $isDaily
+                ScoreIntegrity::persist(
+                    $this->db,
+                    function () use ($accountId, $levelId, $percent, $coins, $attempts, $clicks, $playTime, $progresses, $dailyId, $isDaily) {
+                        return $this->saveScore($accountId, $levelId, $percent, $coins, $attempts, $clicks, $playTime, $progresses, $dailyId, $isDaily);
+                    },
+                    $isDaily ? 'regular_daily' : 'regular',
+                    $accountId,
+                    $levelId,
+                    ScoreIntegrity::evaluateRegular($percent, $attempts, $clicks, $playTime, $progresses)
                 );
-                if ($scoreId !== null) {
-                    ScoreIntegrity::record(
-                        $this->db,
-                        $isDaily ? 'regular_daily' : 'regular',
-                        $scoreId,
-                        $accountId,
-                        $levelId,
-                        ScoreIntegrity::evaluateRegular(
-                            $percent, $attempts, $clicks, $playTime, $progresses
-                        )
-                    );
-                }
             }
 
             return Response::text(
