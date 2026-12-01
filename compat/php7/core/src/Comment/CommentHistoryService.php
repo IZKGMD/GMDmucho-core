@@ -34,7 +34,7 @@ final class CommentHistoryService
         } catch (Throwable $__mcCaught) {
             return '-1';
         }
-        if ($result['total'] === 0) {
+        if ($result['total'] === 0 || $result['rows'] === []) {
             return '-2';
         }
         $comments = [];

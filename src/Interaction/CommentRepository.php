@@ -39,7 +39,7 @@ final class CommentRepository
     public function countLevelComments(int $levelId): int
     {
         $stmt = $this->db->prepare(
-            'SELECT COUNT(*) FROM comments WHERE level_id=:level_id'
+            'SELECT COUNT(*) FROM comments c JOIN accounts a ON a.account_id=c.account_id WHERE c.level_id=:level_id'
         );
         $stmt->execute(['level_id'=>$levelId]);
         return (int)$stmt->fetchColumn();
@@ -107,7 +107,9 @@ final class CommentRepository
         int $limit = 10,
         bool $orderByLikes = false
     ): array {
-        $offset = max(0, $page) * $limit;
+        $limit = min(100, max(1, $limit));
+        $page = min(1000, max(0, $page));
+        $offset = $page * $limit;
         $order = $orderByLikes
             ? 'c.likes DESC, c.id DESC'
             : 'c.id DESC';
@@ -165,7 +167,7 @@ final class CommentRepository
     public function countAccountComments(int $accountId): int
     {
         $stmt = $this->db->prepare(
-            'SELECT COUNT(*) FROM account_comments WHERE account_id=:account_id'
+            'SELECT COUNT(*) FROM account_comments c JOIN accounts a ON a.account_id=c.account_id WHERE c.account_id=:account_id'
         );
         $stmt->execute(['account_id'=>$accountId]);
         return (int)$stmt->fetchColumn();
@@ -185,7 +187,7 @@ final class CommentRepository
              JOIN accounts a ON c.account_id = a.account_id
              LEFT JOIN profiles p ON p.account_id = a.account_id
              WHERE c.account_id = :account_id
-             ORDER BY c.created_at DESC
+             ORDER BY c.created_at DESC, c.id DESC
              LIMIT :limit OFFSET :offset"
         );
         $stmt->bindValue(":account_id", $accountId, PDO::PARAM_INT);

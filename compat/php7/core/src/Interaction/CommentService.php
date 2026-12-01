@@ -92,12 +92,12 @@ final class CommentService
               0, 0, 0, 0, \'\',
               :created_at, :updated_at)
              ON DUPLICATE KEY UPDATE
-                percent = GREATEST(percent, VALUES(percent)),
                 updated_at = CASE
                     WHEN VALUES(percent) > percent
                     THEN VALUES(updated_at)
                     ELSE updated_at
-                END');
+                END,
+                percent = GREATEST(percent, VALUES(percent))');
         $q->execute(['account_id' => $accountId, 'level_id' => $levelId, 'percent' => $percent, 'created_at' => $now, 'updated_at' => $now]);
     }
     private function commandResponse(int $gameVersion, bool $success, string $message = ""): string
@@ -456,7 +456,8 @@ final class CommentService
     public function getAccountComments(int $accountId, int $page, int $gameVersion = 22, int $binaryVersion = 0): string
     {
         $limit = 10;
-        $offset = max(0, $page) * $limit;
+        $page = min(1000, max(0, $page));
+        $offset = $page * $limit;
         $comments = $this->repository->getAccountComments($accountId, $page, $limit);
         $total = $this->repository->countAccountComments($accountId);
         if ($total === 0 || empty($comments)) {

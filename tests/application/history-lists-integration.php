@@ -109,6 +109,52 @@ try {
     $_POST = ['userID'=>'777'];
     historyCheck($service->get() === '-2', 'unknown players have no comments');
 
+    $_POST = ['userID'=>'501', 'gameVersion'=>'22', 'page'=>'1000'];
+    historyCheck($service->get() === '-2', 'page beyond comment history is an empty result');
+
+    // Verify ordinary comment repositories and actual MariaDB assignment order.
+    $db->exec("ALTER TABLE accounts ADD role VARCHAR(20) NOT NULL DEFAULT 'user'");
+    $db->exec('CREATE TABLE account_comments (
+        id BIGINT PRIMARY KEY, account_id BIGINT, content TEXT, created_at TIMESTAMP
+    ) ENGINE=InnoDB');
+    $db->exec("INSERT INTO account_comments VALUES
+        (1,1,'first','2026-01-01 00:00:00'),(2,1,'second','2026-01-01 00:00:00'),
+        (3,1,'third','2026-01-01 00:00:00'),(4,999,'orphan','2026-01-01 00:00:00')");
+    $comments = new \MuchoCore\Interaction\CommentRepository($db);
+    historyCheck($comments->countLevelComments(10) === 4, 'level count excludes missing author');
+    historyCheck($comments->countAccountComments(999) === 0, 'profile count excludes missing author');
+    historyCheck(array_map('intval', array_column($comments->getAccountComments(1,0,2),'id')) === [3,2]
+        && array_map('intval', array_column($comments->getAccountComments(1,1,2),'id')) === [1],
+        'equal-timestamp profile comments have stable non-overlapping pages');
+    historyCheck($comments->getAccountComments(1,PHP_INT_MAX,PHP_INT_MAX) === [],
+        'oversized profile pagination is bounded');
+
+    $db->exec('CREATE TABLE mucho_level_scores (
+        account_id BIGINT NOT NULL, level_id BIGINT NOT NULL,
+        is_daily INT NOT NULL, daily_id BIGINT NOT NULL, percent INT NOT NULL,
+        coins INT, attempts INT, clicks INT, play_time INT, progresses TEXT,
+        created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+        PRIMARY KEY(account_id,level_id,is_daily,daily_id)
+    ) ENGINE=InnoDB');
+    $commentService = new \MuchoCore\Interaction\CommentService(
+        $comments, new \MuchoCore\Account\AccountAuthenticator($db),
+        new \MuchoCore\Protocol\GdCommentEncoder(), $db
+    );
+    $progress = new ReflectionMethod($commentService, 'recordCommentProgress');
+    $progress->invoke($commentService,1,10,40);
+    $db->exec('UPDATE mucho_level_scores SET updated_at=1');
+    $progress->invoke($commentService,1,10,75);
+    $score = $db->query('SELECT percent,updated_at,created_at FROM mucho_level_scores')->fetch();
+    historyCheck((int)$score['percent'] === 75 && (int)$score['updated_at'] > 1,
+        'improving comment progress refreshes the record timestamp');
+    $db->exec('UPDATE mucho_level_scores SET updated_at=123');
+    $progress->invoke($commentService,1,10,75);
+    $progress->invoke($commentService,1,10,60);
+    $scoreAfter = $db->query('SELECT percent,updated_at,created_at FROM mucho_level_scores')->fetch();
+    historyCheck((int)$scoreAfter['percent'] === 75 && (int)$scoreAfter['updated_at'] === 123
+        && $scoreAfter['created_at'] === $score['created_at'],
+        'equal and lower progress preserve the record and its timestamp');
+
     $db->exec('CREATE TABLE friends (account_id BIGINT, friend_account_id BIGINT) ENGINE=InnoDB');
     $db->exec('INSERT INTO friends VALUES (1,2),(501,1),(1,501)');
     $lists = new LevelListRepository($db);

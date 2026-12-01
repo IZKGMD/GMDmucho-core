@@ -52,8 +52,8 @@ $php8OnlyDiagnosticHashes=array(
     'src/Level/LevelDownloadTracker.php'=>'81a0a1314d86793d76961e4a4cf4b90b0f9ffe7b9a79f0951a63fb13ddd0e290',
     // Native Windows 2.209.1 acceptance fixes in PHP 8.
     'src/Client/Gd2209Binary.php'=>'f149799654efc57fe47df9c6f8bf811602343ca187dd3b20fec1f7c5e12bcb85',
-    'src/Comment/CommentHistoryService.php'=>'4308ca747433d2b156cb9e7aeff89e88661513aebf8e4c94536f68c29b1529fc',
-    'src/Interaction/CommentRepository.php'=>'49f44575467becfaa4210f46a2489a502cbec2c5adda76dca8ba4068d6a15343',
+    'src/Comment/CommentHistoryService.php'=>'9ce75afea162dc7500eaac3dfd1c8a8da4f4df466185983a268b619a69e62e73',
+    'src/Interaction/CommentRepository.php'=>'dddbcdd3897691037af6016a0c6eded45b855f50fb40db83e7e4902e62734f44',
     'src/Interaction/RewardsService.php'=>'9c924049d86732c2d94c0e341f88ba2ef077d88d15b0b15884b48897dc62de34',
     'src/Protocol/Gd2209ThreadWire.php'=>'ee7277d71dc5524937f8dd272af4c42af53ac1737135a58c0fa6e1f4cbbf831c',
     'src/Protocol/GdCommentEncoder.php'=>'0687a6e6be2335301b62c9b80b5762e226e48796776cb3f29c2d1d10965b032a',

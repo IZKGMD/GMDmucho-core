@@ -195,7 +195,7 @@
   "src/Integration/WebhookDispatcher.php": "97b8a69185d62620927f4368e377e9e5b5cbaef7e09f7bc058ac846a23af050c",
   "src/Interaction/CommentController.php": "579974f90ebc5397c86adb820e6de7bcae141e49576e150dbc9a1a84ff2fa823",
   "src/Interaction/CommentRepository.php": "a25cb11dad29762b54fcdac7e89d9db671b375a4d13e31c2f05ff26497be3b78",
-  "src/Interaction/CommentService.php": "48c357fb3f551ed8da65fee29ca7aa22d39da5e395136690651290e32473bb5a",
+  "src/Interaction/CommentService.php": "6fdf106cef5f1f449adf4cb909eb2d09d976c34a1a6986c4a430bb90c8421538",
   "src/Interaction/InteractionController.php": "75385ede267db7de3dbe35245315ad378bfa70a93f18da251d9ccb5b639c36ec",
   "src/Interaction/LikeController.php": "a1a6efb2c6622abc266da3f41649ee5c6ab60000c5d1073c027fb5f111dac875",
   "src/Interaction/LikeRepository.php": "5f706363bdfd6555847187c0e3d3689f614daef73ee6903f1ca405eba4fc42fb",
