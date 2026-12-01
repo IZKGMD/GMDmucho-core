@@ -232,6 +232,10 @@ final class UserRepository
     }
     private function leaderboardByMetric(string $metric, int $limit, int $gameVersion): array
     {
+        $limit = max(0, min(1000, $limit));
+        // Imported profiles can bypass the score writer's hard range checks.
+        // Do not rank invalid star totals; creator points are server-managed.
+        $metricFilter = $metric === 'stars' ? 'AND ranked.stars <= 10000000' : '';
         // Select leaders before fetching full profiles and resolving their
         // clan tags. Filters run before LIMIT so rank stays gap-free.
         $versionFilter = (function () use (&$gameVersion) {
@@ -244,7 +248,7 @@ final class UserRepository
             }
             return '';
         })();
-        $sql = "\n            SELECT\n                p.*,\n                a.username,\n                COALESCE((\n                    SELECT c.tag FROM mucho_clan_members cm\n                    INNER JOIN mucho_clans c ON c.clan_id = cm.clan_id\n                    WHERE cm.account_id = p.account_id LIMIT 1\n                ), '') AS clan_tag,\n                COALESCE(ar.code, 'user') AS role_code\n            FROM (\n                SELECT ranked.account_id, ranked.{$metric}\n                FROM profiles ranked\n                INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id\n                WHERE ranked.{$metric} > 0\n                  AND eligible.is_active = 1\n                  AND eligible.is_banned = 0\n                  {$versionFilter}\n                ORDER BY ranked.{$metric} DESC, ranked.account_id ASC\n                LIMIT {$limit}\n            ) leaders\n            INNER JOIN profiles p ON p.account_id = leaders.account_id\n            INNER JOIN accounts a ON a.account_id = leaders.account_id\n            LEFT JOIN roles ar ON ar.id = a.role_id\n            ORDER BY leaders.{$metric} DESC, leaders.account_id ASC";
+        $sql = "\n            SELECT\n                p.*,\n                a.username,\n                COALESCE((\n                    SELECT c.tag FROM mucho_clan_members cm\n                    INNER JOIN mucho_clans c ON c.clan_id = cm.clan_id\n                    WHERE cm.account_id = p.account_id LIMIT 1\n                ), '') AS clan_tag,\n                COALESCE(ar.code, 'user') AS role_code\n            FROM (\n                SELECT ranked.account_id, ranked.{$metric}\n                FROM profiles ranked\n                INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id\n                WHERE ranked.{$metric} > 0\n                  {$metricFilter}\n                  AND eligible.is_active = 1\n                  AND eligible.is_banned = 0\n                  {$versionFilter}\n                ORDER BY ranked.{$metric} DESC, ranked.account_id ASC\n                LIMIT {$limit}\n            ) leaders\n            INNER JOIN profiles p ON p.account_id = leaders.account_id\n            INNER JOIN accounts a ON a.account_id = leaders.account_id\n            LEFT JOIN roles ar ON ar.id = a.role_id\n            ORDER BY leaders.{$metric} DESC, leaders.account_id ASC";
         $rows = $this->pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as $index => &$row) {
             $row['rank'] = $index + 1;
@@ -254,6 +258,7 @@ final class UserRepository
     }
     public function leaderboardFriends(int $accountId, int $limit = 100, int $gameVersion = 0): array
     {
+        $limit = max(0, min(1000, $limit));
         if ($accountId <= 0) {
             return [];
         }
@@ -287,18 +292,28 @@ final class UserRepository
                     ON ar.id = a.role_id
                 WHERE a.is_active=1
                   AND a.is_banned=0
-                  AND (:game_version < 20 OR COALESCE(p.game_version, 0) >= 20)
+                  AND p.stars BETWEEN 0 AND 10000000
+                  AND (:version_any <= 0
+                    OR (:version_modern >= 20 AND p.game_version >= 20)
+                    OR (:version_legacy BETWEEN 1 AND 19 AND p.game_version BETWEEN 1 AND 19))
             )
             SELECT *
             FROM RankedFriends
             ORDER BY `rank`
             LIMIT ' . (int) $limit;
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute(['account_a' => $accountId, 'account_b' => $accountId, 'self_id' => $accountId, 'game_version' => $gameVersion]);
+        $stmt->bindValue(':account_a', $accountId, PDO::PARAM_INT);
+        $stmt->bindValue(':account_b', $accountId, PDO::PARAM_INT);
+        $stmt->bindValue(':self_id', $accountId, PDO::PARAM_INT);
+        $stmt->bindValue(':version_any', $gameVersion, PDO::PARAM_INT);
+        $stmt->bindValue(':version_modern', $gameVersion, PDO::PARAM_INT);
+        $stmt->bindValue(':version_legacy', $gameVersion, PDO::PARAM_INT);
+        $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     public function leaderboardRelative(int $accountId, int $limit = 50, int $gameVersion = 0): array
     {
+        $limit = max(0, min(1000, $limit));
         $versionFilter = (function () use (&$gameVersion) {
             $__mcMatch2 = true;
             if ($__mcMatch2 === $gameVersion >= 20) {
@@ -309,7 +324,7 @@ final class UserRepository
             }
             return '';
         })();
-        $sql = "WITH RankedProfiles AS (\n            SELECT ranked.account_id,\n                   ROW_NUMBER() OVER (ORDER BY ranked.stars DESC, ranked.account_id ASC) AS `rank`\n            FROM profiles ranked\n            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id\n            WHERE eligible.is_active = 1 AND eligible.is_banned = 0\n            {$versionFilter}\n        ),\n        TargetRank AS (\n            SELECT `rank` FROM RankedProfiles WHERE account_id = :account_id\n        ),\n        Nearby AS (\n            SELECT r.account_id, r.`rank`\n            FROM RankedProfiles r CROSS JOIN TargetRank t\n            WHERE r.`rank` BETWEEN GREATEST(CAST(t.`rank` AS SIGNED) - 25, 1) AND t.`rank` + 25\n            ORDER BY r.`rank`\n            LIMIT " . (int) $limit . "\n        )\n        SELECT p.*, a.username, n.`rank`,\n               COALESCE((SELECT c.tag FROM mucho_clan_members cm\n                   INNER JOIN mucho_clans c ON c.clan_id = cm.clan_id\n                   WHERE cm.account_id = n.account_id LIMIT 1), '') AS clan_tag,\n               COALESCE(ar.code, 'user') AS role_code\n        FROM Nearby n\n        INNER JOIN profiles p ON p.account_id = n.account_id\n        INNER JOIN accounts a ON a.account_id = n.account_id\n        LEFT JOIN roles ar ON ar.id = a.role_id\n        ORDER BY n.`rank`";
+        $sql = "WITH RankedProfiles AS (\n            SELECT ranked.account_id,\n                   ROW_NUMBER() OVER (ORDER BY ranked.stars DESC, ranked.account_id ASC) AS `rank`\n            FROM profiles ranked\n            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id\n            WHERE eligible.is_active = 1 AND eligible.is_banned = 0\n            AND ranked.stars BETWEEN 0 AND 10000000\n            {$versionFilter}\n        ),\n        TargetRank AS (\n            SELECT `rank` FROM RankedProfiles WHERE account_id = :account_id\n        ),\n        Nearby AS (\n            SELECT r.account_id, r.`rank`\n            FROM RankedProfiles r CROSS JOIN TargetRank t\n            WHERE r.`rank` BETWEEN GREATEST(CAST(t.`rank` AS SIGNED) - 25, 1) AND t.`rank` + 25\n            ORDER BY r.`rank`\n            LIMIT " . (int) $limit . "\n        )\n        SELECT p.*, a.username, n.`rank`,\n               COALESCE((SELECT c.tag FROM mucho_clan_members cm\n                   INNER JOIN mucho_clans c ON c.clan_id = cm.clan_id\n                   WHERE cm.account_id = n.account_id LIMIT 1), '') AS clan_tag,\n               COALESCE(ar.code, 'user') AS role_code\n        FROM Nearby n\n        INNER JOIN profiles p ON p.account_id = n.account_id\n        INNER JOIN accounts a ON a.account_id = n.account_id\n        LEFT JOIN roles ar ON ar.id = a.role_id\n        ORDER BY n.`rank`";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute(['account_id' => $accountId]);
         $res = $stmt->fetchAll(PDO::FETCH_ASSOC);

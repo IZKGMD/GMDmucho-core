@@ -278,6 +278,10 @@ final readonly class UserRepository
 
     private function leaderboardByMetric(string $metric, int $limit, int $gameVersion): array
     {
+        $limit = max(0, min(1000, $limit));
+        // Imported profiles can bypass the score writer's hard range checks.
+        // Do not rank invalid star totals; creator points are server-managed.
+        $metricFilter = $metric === 'stars' ? 'AND ranked.stars <= 10000000' : '';
         // Select leaders before fetching full profiles and resolving their
         // clan tags. Filters run before LIMIT so rank stays gap-free.
         $versionFilter = match (true) {
@@ -300,6 +304,7 @@ final readonly class UserRepository
                 FROM profiles ranked
                 INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
                 WHERE ranked.{$metric} > 0
+                  {$metricFilter}
                   AND eligible.is_active = 1
                   AND eligible.is_banned = 0
                   {$versionFilter}
@@ -322,6 +327,7 @@ final readonly class UserRepository
 
     public function leaderboardFriends(int $accountId, int $limit = 100, int $gameVersion = 0): array
     {
+        $limit = max(0, min(1000, $limit));
         if ($accountId <= 0) {
             return [];
         }
@@ -356,7 +362,10 @@ final readonly class UserRepository
                     ON ar.id = a.role_id
                 WHERE a.is_active=1
                   AND a.is_banned=0
-                  AND (:game_version < 20 OR COALESCE(p.game_version, 0) >= 20)
+                  AND p.stars BETWEEN 0 AND 10000000
+                  AND (:version_any <= 0
+                    OR (:version_modern >= 20 AND p.game_version >= 20)
+                    OR (:version_legacy BETWEEN 1 AND 19 AND p.game_version BETWEEN 1 AND 19))
             )
             SELECT *
             FROM RankedFriends
@@ -364,17 +373,19 @@ final readonly class UserRepository
             LIMIT ' . (int)$limit;
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([
-            'account_a' => $accountId,
-            'account_b' => $accountId,
-            'self_id' => $accountId,
-            'game_version' => $gameVersion,
-        ]);
+        $stmt->bindValue(':account_a', $accountId, PDO::PARAM_INT);
+        $stmt->bindValue(':account_b', $accountId, PDO::PARAM_INT);
+        $stmt->bindValue(':self_id', $accountId, PDO::PARAM_INT);
+        $stmt->bindValue(':version_any', $gameVersion, PDO::PARAM_INT);
+        $stmt->bindValue(':version_modern', $gameVersion, PDO::PARAM_INT);
+        $stmt->bindValue(':version_legacy', $gameVersion, PDO::PARAM_INT);
+        $stmt->execute();
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     public function leaderboardRelative(int $accountId, int $limit = 50, int $gameVersion = 0): array
     {
+        $limit = max(0, min(1000, $limit));
         $versionFilter = match (true) {
             $gameVersion >= 20 => 'AND ranked.game_version >= 20',
             $gameVersion > 0 => 'AND ranked.game_version > 0 AND ranked.game_version < 20',
@@ -386,6 +397,7 @@ final readonly class UserRepository
             FROM profiles ranked
             INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
             WHERE eligible.is_active = 1 AND eligible.is_banned = 0
+            AND ranked.stars BETWEEN 0 AND 10000000
             {$versionFilter}
         ),
         TargetRank AS (

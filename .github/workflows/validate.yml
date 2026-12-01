@@ -105,6 +105,8 @@ jobs:
           php tests/client/gd-2209-synthetic.php
           php tests/application/gd2209-audio-batch-sqlite.php
           php tests/application/gd2209-level-score-batch-sqlite.php
+          php tests/application/profile-leaderboard-integrity.php
+          php tests/application/profile-leaderboard-integrity.php --compiled
           php tests/client/gd-2209-patcher-quality.php
           php tests/client/parallel-apk-upload.php
           php tests/application/client-patcher-cleanup.php
