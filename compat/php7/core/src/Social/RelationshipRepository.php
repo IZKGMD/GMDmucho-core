@@ -28,37 +28,71 @@ final class RelationshipRepository
         $q->execute(['a' => $a, 'b' => $b]);
         return (bool) $q->fetchColumn();
     }
+    /** Serialize pair mutations by locking both accounts in numeric order. */
+    private function mutatePair(int $a, int $b, callable $operation, bool $requireEligiblePeer = true): bool
+    {
+        if ($a <= 0 || $b <= 0 || $a === $b) {
+            return false;
+        }
+        $this->pdo->beginTransaction();
+        try {
+            $lock = $this->pdo->prepare('SELECT account_id,is_active,is_banned FROM accounts WHERE account_id=? FOR UPDATE');
+            foreach ([min($a, $b), max($a, $b)] as $id) {
+                $lock->execute([$id]);
+                $row = $lock->fetch(PDO::FETCH_ASSOC);
+                $lock->closeCursor();
+                if (!$row || (($id === $a || $requireEligiblePeer)
+                    && ((int)$row['is_active'] !== 1 || (int)$row['is_banned'] !== 0))) {
+                    $this->pdo->rollBack();
+                    return false;
+                }
+            }
+            if (!$operation()) {
+                $this->pdo->rollBack();
+                return false;
+            }
+            if (!$this->pdo->commit()) {
+                throw new \RuntimeException('Unable to commit relationship mutation.');
+            }
+            return true;
+        } catch (Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    private function clearPairRequests(int $a, int $b): void
+    {
+        $q = $this->pdo->prepare('DELETE FROM friend_requests
+            WHERE (account_id=? AND to_account_id=?) OR (account_id=? AND to_account_id=?)');
+        $q->execute([$a, $b, $b, $a]);
+    }
+
     public function createRequest(int $from, int $to, string $comment): bool
     {
-        if ($from === $to || $this->blocked($from, $to)) {
-            return false;
-        }
-        $q = $this->pdo->prepare('SELECT friend_requests_state
-             FROM accounts
-             WHERE account_id=:id
-               AND is_active=1
-               AND is_banned=0');
-        $q->execute(['id' => $to]);
-        $state = $q->fetchColumn();
-        if ($state === false || (int) $state !== 0) {
-            return false;
-        }
-        if ($this->isFriend($from, $to)) {
-            return false;
-        }
-        $q = $this->pdo->prepare('SELECT 1 FROM friend_requests
-             WHERE (account_id=:a1 AND to_account_id=:b1)
-                OR (account_id=:b2 AND to_account_id=:a2)
-             LIMIT 1');
-        $q->execute(['a1' => $from, 'b1' => $to, 'b2' => $to, 'a2' => $from]);
-        if ($q->fetchColumn()) {
-            return false;
-        }
-        $q = $this->pdo->prepare('INSERT INTO friend_requests
-             (account_id,to_account_id,comment)
-             VALUES (:a,:b,:comment)');
-        return $q->execute(['a' => $from, 'b' => $to, 'comment' => $comment]);
+        return $this->mutatePair($from, $to, function () use ($from, $to, $comment): bool {
+            if ($this->blocked($from, $to) || $this->isFriend($from, $to) || $this->isFriend($to, $from)) {
+                return false;
+            }
+            $q = $this->pdo->prepare('SELECT friend_requests_state FROM accounts WHERE account_id=?');
+            $q->execute([$to]);
+            $state = $q->fetchColumn();
+            if ($state === false || (int)$state !== 0) {
+                return false;
+            }
+            $q = $this->pdo->prepare('SELECT 1 FROM friend_requests
+                WHERE (account_id=? AND to_account_id=?) OR (account_id=? AND to_account_id=?) LIMIT 1');
+            $q->execute([$from, $to, $to, $from]);
+            if ($q->fetchColumn()) {
+                return false;
+            }
+            $q = $this->pdo->prepare('INSERT INTO friend_requests (account_id,to_account_id,comment) VALUES (?,?,?)');
+            return $q->execute([$from, $to, $comment]);
+        });
     }
+
     public function requests(int $accountId, bool $sent, int $page): array
     {
         $offset = max(0, $page) * 10;
@@ -99,39 +133,32 @@ final class RelationshipRepository
     }
     public function accept(int $accountId, int $requestId): bool
     {
-        $this->pdo->beginTransaction();
-        try {
-            $q = $this->pdo->prepare('SELECT account_id,to_account_id
-                 FROM friend_requests
-                 WHERE id=:id FOR UPDATE');
-            $q->execute(['id' => $requestId]);
-            $r = $q->fetch(PDO::FETCH_ASSOC);
-            if (!$r || (int) $r['to_account_id'] !== $accountId) {
-                $this->pdo->rollBack();
-                return false;
-            }
-            $other = (int) $r['account_id'];
-            if ($this->blocked($accountId, $other)) {
-                $this->pdo->rollBack();
-                return false;
-            }
-            $q = $this->pdo->prepare('INSERT IGNORE INTO friends
-                 (account_id,friend_account_id,is_new)
-                 VALUES
-                 (:a1,:b1,1),
-                 (:a2,:b2,1)');
-            $q->execute(['a1' => $accountId, 'b1' => $other, 'a2' => $other, 'b2' => $accountId]);
-            $q = $this->pdo->prepare('DELETE FROM friend_requests WHERE id=:id');
-            $q->execute(['id' => $requestId]);
-            $this->pdo->commit();
-            return true;
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
+        // Discover the pair without a transaction snapshot, then revalidate
+        // the request under the same ordered account locks as block/send.
+        $q = $this->pdo->prepare('SELECT account_id FROM friend_requests WHERE id=? AND to_account_id=?');
+        $q->execute([$requestId, $accountId]);
+        $other = $q->fetchColumn();
+        $q->closeCursor();
+        if ($other === false) {
+            return false;
         }
+        $other = (int)$other;
+        return $this->mutatePair($accountId, $other, function () use ($accountId, $other, $requestId): bool {
+            $q = $this->pdo->prepare('SELECT 1 FROM friend_requests
+                WHERE id=? AND account_id=? AND to_account_id=? AND is_read IN (0,1) FOR UPDATE');
+            $q->execute([$requestId, $other, $accountId]);
+            if (!$q->fetchColumn() || $this->blocked($accountId, $other)) {
+                return false;
+            }
+            $q = $this->pdo->prepare('INSERT INTO friends (account_id,friend_account_id,is_new)
+                VALUES (?,?,1),(?,?,1) ON DUPLICATE KEY UPDATE is_new=is_new');
+            $q->execute([$accountId, $other, $other, $accountId]);
+            // Clear crossed legacy requests too, leaving one friendship.
+            $this->clearPairRequests($accountId, $other);
+            return true;
+        });
     }
+
     public function deleteRequest(int $accountId, int $target, bool $sent): bool
     {
         if ($sent) {
@@ -159,36 +186,17 @@ final class RelationshipRepository
     }
     public function block(int $a, int $b): bool
     {
-        if ($a === $b) {
-            return false;
-        }
-        $this->pdo->beginTransaction();
-        try {
-            $q = $this->pdo->prepare('INSERT IGNORE INTO blocks
-                 (account_id,blocked_account_id)
-                 VALUES (:a,:b)');
-            $q->execute(['a' => $a, 'b' => $b]);
-            $q = $this->pdo->prepare('DELETE FROM friends
-                 WHERE
-                   (account_id=:a1 AND friend_account_id=:b1)
-                   OR
-                   (account_id=:b2 AND friend_account_id=:a2)');
-            $q->execute(['a1' => $a, 'b1' => $b, 'b2' => $b, 'a2' => $a]);
-            $q = $this->pdo->prepare('DELETE FROM friend_requests
-                 WHERE
-                   (account_id=:a1 AND to_account_id=:b1)
-                   OR
-                   (account_id=:b2 AND to_account_id=:a2)');
-            $q->execute(['a1' => $a, 'b1' => $b, 'b2' => $b, 'a2' => $a]);
-            $this->pdo->commit();
+        // Blocking an inactive or banned peer must still be possible.
+        return $this->mutatePair($a, $b, function () use ($a, $b): bool {
+            $q = $this->pdo->prepare('INSERT INTO blocks (account_id,blocked_account_id)
+                VALUES (?,?) ON DUPLICATE KEY UPDATE blocked_account_id=blocked_account_id');
+            $q->execute([$a, $b]);
+            $this->removeFriend($a, $b);
+            $this->clearPairRequests($a, $b);
             return true;
-        } catch (Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        }, false);
     }
+
     public function unblock(int $a, int $b): bool
     {
         $q = $this->pdo->prepare('DELETE FROM blocks
@@ -199,7 +207,7 @@ final class RelationshipRepository
     }
     public function userList(int $accountId, int $type): array
     {
-        if (!\mucho7_domain_read_only() && $type === 0) {
+        if ($type === 0) {
             $q = $this->pdo->prepare("SELECT a.username,p.user_id,p.cube,p.color1,\n                        p.color2,p.special,\n                        p.stars,p.demons,p.diamonds,p.moons,\n                        p.creator_points,p.secret_coins,p.user_coins,\n                        COALESCE((SELECT c.tag FROM mucho_clan_members cm INNER JOIN mucho_clans c ON c.clan_id=cm.clan_id WHERE cm.account_id=a.account_id LIMIT 1), '') AS clan_tag,\n                        f.friend_account_id AS account_id,\n                        f.is_new\n                 FROM friends f\n                 JOIN accounts a\n                   ON a.account_id=f.friend_account_id\n                 LEFT JOIN profiles p\n                   ON p.account_id=f.friend_account_id\n                 WHERE f.account_id=:id\n                 ORDER BY a.username ASC");
         } elseif ($type === 1) {
             $q = $this->pdo->prepare("SELECT a.username,p.user_id,p.cube,p.color1,\n                        p.color2,p.special,\n                        p.stars,p.demons,p.diamonds,p.moons,\n                        p.creator_points,p.secret_coins,p.user_coins,\n                        COALESCE((SELECT c.tag FROM mucho_clan_members cm INNER JOIN mucho_clans c ON c.clan_id=cm.clan_id WHERE cm.account_id=a.account_id LIMIT 1), '') AS clan_tag,\n                        b.blocked_account_id AS account_id,\n                        0 AS is_new\n                 FROM blocks b\n                 JOIN accounts a\n                   ON a.account_id=b.blocked_account_id\n                 LEFT JOIN profiles p\n                   ON p.account_id=b.blocked_account_id\n                 WHERE b.account_id=:id\n                 ORDER BY a.username ASC");

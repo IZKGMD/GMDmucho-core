@@ -17,7 +17,7 @@ $php8OnlyDiagnosticHashes=array(
     'src/LevelList/LevelListRepository.php'=>'4dee38efcc2598f37fc7cdf4d1ee30a680c1ad8ce9d6d5887f57ec7560267370',
     'src/LevelList/LevelListService.php'=>'aa81001b03ebbc6df3db1825b58faca828d64c7cb7068799ff65d622729d3327',
     'src/Social/RelationshipController.php'=>'39d4ad9311e012d6ebc7588bd1ae71e2e07b2e2291bd12f2fc5a67517e8892a1',
-    'src/Social/RelationshipRepository.php'=>'b5e1fbeaa789c425727a194d34959334f7aaa138e8c022d31201e7729b1ce8ff',
+    'src/Social/RelationshipRepository.php'=>'a71d060d881d0b3c146799921b51e7fd174bb1d73d36c99bf34d8935d7b79ffc',
     'src/Social/RelationshipService.php'=>'3cc77f9b12097556adc5cde1e12d667f5c244d8f207efa3c6d97edaad58bba79',
     'tests/application/gd2209-gameplay-schema-integration.php'=>'82e961818e9e0583ca24d5abc6ba819649c8d0ac2ee46368f1b6aa285ba1d877',
     // PHP 8 webhook SSRF hardening; PHP 7 compiled runtime remains unchanged.
