@@ -316,20 +316,74 @@ final class UserRepository
     public function leaderboardRelative(int $accountId, int $limit = 50, int $gameVersion = 0): array
     {
         $limit = max(0, min(1000, $limit));
-        $versionFilter = (function () use (&$gameVersion) {
-            $__mcMatch2 = true;
-            if ($__mcMatch2 === $gameVersion >= 20) {
-                return 'AND ranked.game_version >= 20';
-            }
-            if ($__mcMatch2 === $gameVersion > 0) {
-                return 'AND ranked.game_version > 0 AND ranked.game_version < 20';
-            }
-            return '';
-        })();
-        $sql = "WITH RankedProfiles AS (\n            SELECT ranked.account_id,\n                   ROW_NUMBER() OVER (ORDER BY ranked.stars DESC, ranked.account_id ASC) AS `rank`\n            FROM profiles ranked\n            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id\n            WHERE eligible.is_active = 1 AND eligible.is_banned = 0\n            AND ranked.stars BETWEEN 0 AND 10000000\n            {$versionFilter}\n        ),\n        TargetRank AS (\n            SELECT `rank` FROM RankedProfiles WHERE account_id = :account_id\n        ),\n        Nearby AS (\n            SELECT r.account_id, r.`rank`\n            FROM RankedProfiles r CROSS JOIN TargetRank t\n            WHERE r.`rank` BETWEEN GREATEST(CAST(t.`rank` AS SIGNED) - 25, 1) AND t.`rank` + 25\n            ORDER BY r.`rank`\n            LIMIT " . (int) $limit . "\n        )\n        SELECT p.*, a.username, n.`rank`,\n               COALESCE((SELECT c.tag FROM mucho_clan_members cm\n                   INNER JOIN mucho_clans c ON c.clan_id = cm.clan_id\n                   WHERE cm.account_id = n.account_id LIMIT 1), '') AS clan_tag,\n               COALESCE(ar.code, 'user') AS role_code\n        FROM Nearby n\n        INNER JOIN profiles p ON p.account_id = n.account_id\n        INNER JOIN accounts a ON a.account_id = n.account_id\n        LEFT JOIN roles ar ON ar.id = a.role_id\n        ORDER BY n.`rank`";
+        if ($limit === 0) {
+            return [];
+        }
+        $versionFilter = $gameVersion >= 20 ? 'AND ranked.game_version >= 20'
+            : ($gameVersion > 0 ? 'AND ranked.game_version > 0 AND ranked.game_version < 20' : '');
+        // Count the exact global position, but rank only the bounded neighbourhood.
+        // Keep all reads in one statement so concurrent score updates cannot
+        // change the target's position between the count and the selection.
+        $eligible = "eligible.is_active = 1 AND eligible.is_banned = 0
+            AND ranked.stars BETWEEN 0 AND 10000000 {$versionFilter}";
+        $ahead = '(ranked.stars > t.stars OR (ranked.stars = t.stars AND ranked.account_id < t.account_id))';
+        $behind = '(ranked.stars < t.stars OR (ranked.stars = t.stars AND ranked.account_id >= t.account_id))';
+        $sql = "WITH TargetProfile AS (
+            SELECT ranked.account_id, ranked.stars
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            WHERE ranked.account_id = :account_id AND {$eligible}
+        ),
+        Ahead AS (
+            SELECT ranked.account_id, ranked.stars
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            CROSS JOIN TargetProfile t
+            WHERE {$eligible} AND {$ahead}
+            ORDER BY ranked.stars ASC, ranked.account_id DESC LIMIT 25
+        ),
+        Behind AS (
+            SELECT ranked.account_id, ranked.stars
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            CROSS JOIN TargetProfile t
+            WHERE {$eligible} AND {$behind}
+            ORDER BY ranked.stars DESC, ranked.account_id ASC LIMIT 26
+        ),
+        RankBase AS (
+            SELECT COUNT(*) - (SELECT COUNT(*) FROM Ahead) AS rank_offset
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            CROSS JOIN TargetProfile t
+            WHERE {$eligible} AND {$ahead}
+        ),
+        Neighbours AS (
+            SELECT account_id, stars FROM Ahead
+            UNION ALL
+            SELECT account_id, stars FROM Behind
+        ),
+        Nearby AS (
+            SELECT n.account_id,
+                b.rank_offset + ROW_NUMBER() OVER (ORDER BY n.stars DESC, n.account_id ASC) AS `rank`
+            FROM Neighbours n CROSS JOIN RankBase b
+            ORDER BY n.stars DESC, n.account_id ASC
+            LIMIT {$limit}
+        )
+        SELECT p.*, a.username, n.`rank`,
+               COALESCE((SELECT c.tag FROM mucho_clan_members cm
+                   INNER JOIN mucho_clans c ON c.clan_id = cm.clan_id
+                   WHERE cm.account_id = n.account_id LIMIT 1), '') AS clan_tag,
+               COALESCE(ar.code, 'user') AS role_code
+        FROM Nearby n
+        INNER JOIN profiles p ON p.account_id = n.account_id
+        INNER JOIN accounts a ON a.account_id = n.account_id
+        LEFT JOIN roles ar ON ar.id = a.role_id
+        ORDER BY n.`rank`";
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute(['account_id' => $accountId]);
+        $stmt->bindValue(':account_id', $accountId, PDO::PARAM_INT);
+        $stmt->execute();
         $res = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
         return empty($res) ? $this->leaderboardTop($limit, $gameVersion) : $res;
     }
     private $pdo;

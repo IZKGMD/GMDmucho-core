@@ -387,29 +387,58 @@ final readonly class UserRepository
     public function leaderboardRelative(int $accountId, int $limit = 50, int $gameVersion = 0): array
     {
         $limit = max(0, min(1000, $limit));
-        $versionFilter = match (true) {
-            $gameVersion >= 20 => 'AND ranked.game_version >= 20',
-            $gameVersion > 0 => 'AND ranked.game_version > 0 AND ranked.game_version < 20',
-            default => '',
-        };
-        $sql = "WITH RankedProfiles AS (
-            SELECT ranked.account_id,
-                   ROW_NUMBER() OVER (ORDER BY ranked.stars DESC, ranked.account_id ASC) AS `rank`
+        if ($limit === 0) {
+            return [];
+        }
+        $versionFilter = $gameVersion >= 20 ? 'AND ranked.game_version >= 20'
+            : ($gameVersion > 0 ? 'AND ranked.game_version > 0 AND ranked.game_version < 20' : '');
+        // Count the exact global position, but rank only the bounded neighbourhood.
+        // Keep all reads in one statement so concurrent score updates cannot
+        // change the target's position between the count and the selection.
+        $eligible = "eligible.is_active = 1 AND eligible.is_banned = 0
+            AND ranked.stars BETWEEN 0 AND 10000000 {$versionFilter}";
+        $ahead = '(ranked.stars > t.stars OR (ranked.stars = t.stars AND ranked.account_id < t.account_id))';
+        $behind = '(ranked.stars < t.stars OR (ranked.stars = t.stars AND ranked.account_id >= t.account_id))';
+        $sql = "WITH TargetProfile AS (
+            SELECT ranked.account_id, ranked.stars
             FROM profiles ranked
             INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
-            WHERE eligible.is_active = 1 AND eligible.is_banned = 0
-            AND ranked.stars BETWEEN 0 AND 10000000
-            {$versionFilter}
+            WHERE ranked.account_id = :account_id AND {$eligible}
         ),
-        TargetRank AS (
-            SELECT `rank` FROM RankedProfiles WHERE account_id = :account_id
+        Ahead AS (
+            SELECT ranked.account_id, ranked.stars
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            CROSS JOIN TargetProfile t
+            WHERE {$eligible} AND {$ahead}
+            ORDER BY ranked.stars ASC, ranked.account_id DESC LIMIT 25
+        ),
+        Behind AS (
+            SELECT ranked.account_id, ranked.stars
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            CROSS JOIN TargetProfile t
+            WHERE {$eligible} AND {$behind}
+            ORDER BY ranked.stars DESC, ranked.account_id ASC LIMIT 26
+        ),
+        RankBase AS (
+            SELECT COUNT(*) - (SELECT COUNT(*) FROM Ahead) AS rank_offset
+            FROM profiles ranked
+            INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
+            CROSS JOIN TargetProfile t
+            WHERE {$eligible} AND {$ahead}
+        ),
+        Neighbours AS (
+            SELECT account_id, stars FROM Ahead
+            UNION ALL
+            SELECT account_id, stars FROM Behind
         ),
         Nearby AS (
-            SELECT r.account_id, r.`rank`
-            FROM RankedProfiles r CROSS JOIN TargetRank t
-            WHERE r.`rank` BETWEEN GREATEST(CAST(t.`rank` AS SIGNED) - 25, 1) AND t.`rank` + 25
-            ORDER BY r.`rank`
-            LIMIT " . (int)$limit . "
+            SELECT n.account_id,
+                b.rank_offset + ROW_NUMBER() OVER (ORDER BY n.stars DESC, n.account_id ASC) AS `rank`
+            FROM Neighbours n CROSS JOIN RankBase b
+            ORDER BY n.stars DESC, n.account_id ASC
+            LIMIT {$limit}
         )
         SELECT p.*, a.username, n.`rank`,
                COALESCE((SELECT c.tag FROM mucho_clan_members cm
@@ -421,12 +450,12 @@ final readonly class UserRepository
         INNER JOIN accounts a ON a.account_id = n.account_id
         LEFT JOIN roles ar ON ar.id = a.role_id
         ORDER BY n.`rank`";
-
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute(['account_id' => $accountId]);
+        $stmt->bindValue(':account_id', $accountId, PDO::PARAM_INT);
+        $stmt->execute();
         $res = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        return empty($res)
-            ? $this->leaderboardTop($limit, $gameVersion)
-            : $res;
+        $stmt->closeCursor();
+        return empty($res) ? $this->leaderboardTop($limit, $gameVersion) : $res;
     }
+
 }

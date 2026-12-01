@@ -311,7 +311,7 @@
   "src/User/GameRole.php": "7474b7eca1a7c0e3bc6be2a53b2f7032b49cf536549354482b645b1c61f522fc",
   "src/User/ProfileScoreObservation.php": "21ff824d0d06da3277e0ad9fb55fe708b5e8474e4cd0f8c1a3bb143cf71fe81b",
   "src/User/UserController.php": "5f05e4c0f3ba97abfa71272fdcaac5aa26d0af32106b1ea0eb18f73658f8dec0",
-  "src/User/UserRepository.php": "b1c4e21bbeb8e61a8f3b4191b29d038b89163c7884a425ec05aa729f8cf71f30",
+  "src/User/UserRepository.php": "63e2a8881d059316cb083b91ac251600b16ec0eb48337be853cd005ee951b027",
   "src/User/UserService.php": "7a2f43f1963257d4c86efeafb493157ef534a0a76777e796fe46434e98176a69",
   "src/V71/AuthService.php": "32274017ace6efad74ba62c50c02875a7a5aead626931b5207d091036d07c917",
   "src/V71/DatabaseBridge.php": "1f16771cc5571f45e13d6b90be60f79d6c5b122e8c384e997a4f0ae756903e3b",

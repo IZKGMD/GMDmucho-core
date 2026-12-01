@@ -835,6 +835,7 @@ jobs:
           php tests/application/core-storage-integration.php
           php tests/security/muchoprotect-storage-mysql.php
           php tests/security/muchoprotect-concurrency.php --mysql
+          php tests/application/profile-leaderboard-integrity.php --mysql
 
       - name: Verify bounded search index rebuild
         env:
