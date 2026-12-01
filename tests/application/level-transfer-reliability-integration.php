@@ -281,6 +281,27 @@ SQL);
         'description edit returns success despite cache outage');
     $check((string)$db->query('SELECT description FROM levels WHERE level_id=' . $id)->fetchColumn() !== '',
         'description edit is persisted');
+    // The owner check and the no-rated-delete rule must be part of the
+    // mutation itself, not just a preflight read in the service.
+    $transferRepository = new LevelTransferRepository($db);
+    $db->exec('UPDATE levels SET stars=5 WHERE level_id=' . $id);
+    $check(!$transferRepository->deleteLevel($id, 1),
+        'repository cannot delete rated level even without service preflight');
+    $check(!$service->delete($id, 1, 'pass-1'), 'rated level cannot be deleted by its owner');
+    $check(!$service->delete($id, 2, 'pass-2'), 'another account cannot delete rated level');
+    $check(!$service->updateDescription($id, 2, 'pass-2', 'Rm9yZWlnbg==', 22),
+        'another account cannot change description');
+    $check($service->updateDescription($id, 1, 'pass-1', 'VXBkYXRlZA==', 22),
+        'owner may edit rated level description');
+    $check($service->updateDescription($id, 1, 'pass-1', 'VXBkYXRlZA==', 22),
+        'unchanged description update stays idempotent');
+    $check($db->query('SELECT level_data FROM levels WHERE level_id=' . $id)->fetchColumn()
+        === $updatedData['levelString'], 'description edits preserve exact level payload');
+    $check((int)$db->query('SELECT is_deleted FROM levels WHERE level_id=' . $id)->fetchColumn() === 0,
+        'rejected deletes preserve rated level');
+    $db->exec('UPDATE levels SET stars=0 WHERE level_id=' . $id);
+    $check(!$service->delete($id, 2, 'pass-2'), 'another account cannot delete unrated level');
+
     $check($service->delete($id, 1, 'pass-1'),
         'owner delete returns success despite cache outage');
     $check((int)$db->query('SELECT is_deleted FROM levels WHERE level_id=' . $id)->fetchColumn() === 1,
@@ -291,6 +312,9 @@ SQL);
     $check($search->getLevels($listInput) === '-2',
         'search fallback excludes deleted levels without stale cache data');
 
+    $check(!$service->delete($id, 1, 'pass-1'), 'repeated delete cannot mutate a deleted level');
+    $check(!$service->updateDescription($id, 1, 'pass-1', 'RGVsZXRlZA==', 22),
+        'deleted level description cannot be edited');
     echo "MUCHOCORE_PHP8_LEVEL_TRANSFER_RELIABILITY_OK\n";
 } finally {
     $db = null;

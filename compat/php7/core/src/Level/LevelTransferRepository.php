@@ -120,7 +120,8 @@ final class LevelTransferRepository
                  updated_at = CURRENT_TIMESTAMP
              WHERE level_id = :level_id
                AND account_id = :account_id
-               AND is_deleted = 0');
+               AND is_deleted = 0
+               AND stars = 0');
         $stmt->execute(['level_id' => $levelId, 'account_id' => $accountId]);
         return $stmt->rowCount() === 1;
     }

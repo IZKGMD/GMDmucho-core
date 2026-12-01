@@ -46,8 +46,8 @@ $php8OnlyDiagnosticHashes=array(
     // PHP 8 request bootstrap and authentication optimizations.
     'src/Account/AccountAuthenticator.php'=>'2fa7621ea99ecb50021f943c70c1962746dc8bb229a28c39701b5e72f286c7be',
     'src/Core/Application.php'=>'44e8139178cc22edb7936c77b707d6256c69c9d6baac967656188527c3600998',
-    'src/Level/LevelTransferRepository.php'=>'5d3fce996b77d2e0216d46d8e04804866ac98cfc7646835df812682c4c2349fb',
-    'src/Level/LevelTransferService.php'=>'aa683406c7e5ab11c17bd56dbdd2300ffeffda86491d1c9d04b0c8f0ddef781a',
+    'src/Level/LevelTransferRepository.php'=>'717e2704281d4eaa46246e9f682883c6dbe1ce30741f5983fc1a2a4ce6c9a193',
+    'src/Level/LevelTransferService.php'=>'44aab363e34ecd6324d3af7c691d33bc67a43b832867eed7883ddd73ff5fac75',
     'src/Routing/Router.php'=>'d67bce97a1168d7682f2a9010b05f2a4ef4c0e54f170a2204817f6e011e85751',
     'src/Level/LevelDownloadTracker.php'=>'81a0a1314d86793d76961e4a4cf4b90b0f9ffe7b9a79f0951a63fb13ddd0e290',
     // Native Windows 2.209.1 acceptance fixes in PHP 8.

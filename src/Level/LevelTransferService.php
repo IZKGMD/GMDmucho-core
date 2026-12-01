@@ -806,17 +806,7 @@ final readonly class LevelTransferService
             );
         }
 
-        $existing = $this->repository->findLevel(
-            $levelId
-        );
-
-        if (
-            !$existing ||
-            (int)($existing['account_id'] ?? 0) !== $accountId
-        ) {
-            return false;
-        }
-
+        // Ownership and visibility are enforced by the repository write.
         $updated = $this->repository->updateDescription(
             $levelId,
             $accountId,
@@ -844,20 +834,8 @@ final readonly class LevelTransferService
             $gjp
         );
 
-        $existing = $this->repository->findLevel($levelId);
-
-        if (
-            !$existing ||
-            (int)($existing['account_id'] ?? 0) !== $accountId
-        ) {
-            return false;
-        }
-
-        // GD legacy clients cannot delete rated/starred levels.
-        if ((int)($existing['stars'] ?? 0) > 0) {
-            return false;
-        }
-
+        // A single guarded UPDATE enforces ownership and the unrated rule.
+        // No full level payload or stale preflight rating check is needed.
         $deleted = $this->repository->deleteLevel(
             $levelId,
             $accountId

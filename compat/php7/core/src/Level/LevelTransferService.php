@@ -271,10 +271,7 @@ final class LevelTransferService
         if (strlen($description) > 8192) {
             throw new RuntimeException('Level description too large.');
         }
-        $existing = $this->repository->findLevel($levelId);
-        if (!$existing || (int) ($existing['account_id'] ?? 0) !== $accountId) {
-            return false;
-        }
+        // Ownership and visibility are enforced by the repository write.
         $updated = $this->repository->updateDescription($levelId, $accountId, GdLegacyText::encodeDescriptionUpdateForStorage($description, $gameVersion));
         if ($updated) {
             $this->searchIndexer->upsert($levelId);
@@ -285,14 +282,8 @@ final class LevelTransferService
     public function delete(int $levelId, int $accountId, string $gjp): bool
     {
         $this->auth->authenticate($accountId, $gjp);
-        $existing = $this->repository->findLevel($levelId);
-        if (!$existing || (int) ($existing['account_id'] ?? 0) !== $accountId) {
-            return false;
-        }
-        // GD legacy clients cannot delete rated/starred levels.
-        if ((int) ($existing['stars'] ?? 0) > 0) {
-            return false;
-        }
+        // A single guarded UPDATE enforces ownership and the unrated rule.
+        // No full level payload or stale preflight rating check is needed.
         $deleted = $this->repository->deleteLevel($levelId, $accountId);
         if ($deleted) {
             $this->searchIndexer->delete($levelId);
