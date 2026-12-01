@@ -780,6 +780,12 @@ if ($penaltyCleanup->cleanup(3600, 8) !== 0
 $directPenaltyDir = $dir . '-backoff';
 $directPenalties = new \MuchoCore\Security\AbusePenaltyStore($directPenaltyDir);
 $first = $directPenalties->penalize('same-abuser');
+$duplicate = $directPenalties->penalize('same-abuser');
+if ($duplicate['strikes']!==1 || $duplicate['seconds']<=0 || $duplicate['seconds']>15) {
+    throw new RuntimeException('Active penalty unexpectedly escalated');
+}
+file_put_contents($directPenaltyDir.'/'.hash('sha256','same-abuser').'.json',
+    json_encode(['expires'=>time()-1,'last'=>time()-16,'strikes'=>1]));
 $second = $directPenalties->penalize('same-abuser');
 if (
     $first['seconds'] !== 15 ||

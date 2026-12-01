@@ -69,7 +69,7 @@ final readonly class DatabasePenaltyStore implements PenaltyStoreBackend
             if (!$insert->execute(['bucket'=>$bucket])) {
                 return $failure;
             }
-            $select = $this->db->prepare('SELECT last_at,strikes FROM mucho_security_penalties
+            $select = $this->db->prepare('SELECT expires_at,last_at,strikes FROM mucho_security_penalties
                 WHERE bucket_key=:bucket FOR UPDATE');
             if (!$select->execute(['bucket'=>$bucket])) {
                 return $failure;
@@ -84,7 +84,17 @@ final readonly class DatabasePenaltyStore implements PenaltyStoreBackend
             $now = time();
             $last = (int)($row['last_at'] ?? 0);
             $oldStrikes = max(0, min(8, (int)($row['strikes'] ?? 0)));
-            $strikes = ($last > 0 && ($now - $last) <= $strikeWindowSeconds)
+            // The locked row is authoritative, including when another request
+            // activated the penalty after the initial status check.
+            $expires = (int)($row['expires_at'] ?? 0);
+            if ($expires > $now) {
+                if (!$this->db->commit()) {
+                    return $failure;
+                }
+                $owned = false;
+                return ['seconds'=>$expires - $now,'strikes'=>$oldStrikes];
+            }
+            $strikes = ($last > 0 && $now >= $last && ($now - $last) <= $strikeWindowSeconds)
                 ? min(8, $oldStrikes + 1) : 1;
             $seconds = min($maxSeconds, $baseSeconds * (2 ** min(7, $strikes - 1)));
             if ($seconds > PHP_INT_MAX - $now) {

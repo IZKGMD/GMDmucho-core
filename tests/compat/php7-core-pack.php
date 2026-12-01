@@ -15,6 +15,8 @@ try{
     packCheck(mucho7_core_install_pack($stage)===$count,'Installation is not idempotent.');
     $build=json_decode(file_get_contents($stage.'/config/php7-core-build.json'),true);
     $directory=$stage.'/compat/php7/builds/'.$build['sha256'];
+    packCheck(is_file($directory.'/core/public/admin/pages/profile-score-review.php'),'Profile review missing from installed build.');
+    packCheck(mucho7_core_pack_path('core/public/admin/pages/profile-score-review.php')&&!mucho7_core_pack_path('core/public/admin/unreviewed.php'),'Profile review must use an allowed page path.');
     packCheck(!is_dir($directory.'/core/tests'),'Tests shipped in production.');
     packCheck(is_file($directory.'/core/src/Core/Application.php'),'Original application missing.');
     packCheck(!mucho7_core_pack_path('../config/php7-local.php')&&!mucho7_core_pack_path('core/src/../../shell.php')&&!mucho7_core_pack_path('core/tests/test.php'),'Unsafe file accepted.');

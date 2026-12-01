@@ -326,7 +326,7 @@ function renderSecurityMonitoringPage(PDO $db)
 
 
 <?php
-require_once __DIR__.'/profile-score-review.php';
+require_once __DIR__.'/pages/profile-score-review.php';
 muchoRenderProfileScoreReview($db,$_GET);
 ?>
 

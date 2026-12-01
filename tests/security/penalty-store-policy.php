@@ -38,12 +38,17 @@ namespace {
     $store = new \MuchoCore\Security\AbusePenaltyStore($dir);
     try {
         penaltyCheck($store->penalize('a') === ['seconds'=>15,'strikes'=>1],'first penalty');
-        penaltyCheck($store->penalize('a') === ['seconds'=>30,'strikes'=>2],'second penalty');
         $path = $dir . '/' . hash('sha256','a') . '.json';
+        $original = file_get_contents($path);
+        $duplicate = $store->penalize('a');
+        penaltyCheck($duplicate['seconds']>0 && $duplicate['seconds']<=15 && $duplicate['strikes']===1 && file_get_contents($path)===$original,'active penalty is not extended');
+        file_put_contents($path,json_encode(['expires'=>time()-1,'last'=>time()-16,'strikes'=>1]));
+        penaltyCheck($store->penalize('a') === ['seconds'=>30,'strikes'=>2],'new violation after expiry escalates');
         file_put_contents($path,json_encode(['expires'=>time()-7200,'last'=>time()-7300,'strikes'=>1]));
         $GLOBALS['penaltyRace'] = [$path,LOCK_EX];
-        penaltyCheck($store->penalize('a') === ['seconds'=>60,'strikes'=>3] && !isset($GLOBALS['penaltyRace']), 'writer retries detached inode');
-        penaltyCheck(json_decode(file_get_contents($path),true)['strikes'] === 3,'replacement file receives penalty');
+        $replacement = $store->penalize('a');
+        penaltyCheck($replacement['seconds']>0 && $replacement['seconds']<=60 && $replacement['strikes']===2 && !isset($GLOBALS['penaltyRace']), 'writer retries detached inode and preserves active penalty');
+        penaltyCheck(json_decode(file_get_contents($path),true)['strikes'] === 2,'replacement file not escalated');
         $GLOBALS['penaltyRace'] = [$path,LOCK_SH];
         $state = $store->status('a');
         penaltyCheck($state['active'] && $state['strikes'] === 2,'reader retries detached inode');
@@ -127,7 +132,11 @@ namespace {
     $db = new PenaltyTestPdo();
     $store = new \MuchoCore\Security\DatabasePenaltyStore($db);
     penaltyCheck($store->penalize('a') === ['seconds'=>15,'strikes'=>1] && $db->commits === 1,'committed first penalty');
-    $db->row = ['last_at'=>time(),'strikes'=>2];
+    $db->row = ['expires_at'=>time()+40,'last_at'=>time(),'strikes'=>2];
+    $db->saved = [];
+    $duplicate = $store->penalize('a');
+    penaltyCheck($duplicate['seconds']>0 && $duplicate['seconds']<=40 && $duplicate['strikes']===2 && $db->saved===[] && !$db->active,'active DB penalty does not extend or write');
+    $db->row = ['expires_at'=>time()-1,'last_at'=>time()-31,'strikes'=>2];
     penaltyCheck($store->penalize('a') === ['seconds'=>60,'strikes'=>3] && $db->saved['expires']-$db->saved['last_at'] === 60,'committed escalation');
     $db->row = ['last_at'=>time()-7200,'strikes'=>8];
     penaltyCheck($store->penalize('a') === ['seconds'=>15,'strikes'=>1],'strike window expiry');

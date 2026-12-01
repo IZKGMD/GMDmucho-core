@@ -75,7 +75,13 @@ final readonly class AbusePenaltyStore implements PenaltyStoreBackend
                 $now = time();
                 $last = is_array($state) ? (int)($state['last'] ?? 0) : 0;
                 $oldStrikes = is_array($state) ? max(0, min(8, (int)($state['strikes'] ?? 0))) : 0;
-                $strikes = ($last > 0 && ($now - $last) <= $strikeWindowSeconds)
+                // Concurrent requests may have passed the initial status check.
+                // Reuse an active penalty under the same exclusive lock.
+                $expires = is_array($state) ? (int)($state['expires'] ?? 0) : 0;
+                if ($expires > $now) {
+                    return ['seconds'=>$expires - $now,'strikes'=>$oldStrikes];
+                }
+                $strikes = ($last > 0 && $now >= $last && ($now - $last) <= $strikeWindowSeconds)
                     ? min(8, $oldStrikes + 1) : 1;
                 $seconds = min($maxSeconds, $baseSeconds * (2 ** min(7, $strikes - 1)));
                 if ($seconds > PHP_INT_MAX - $now) {

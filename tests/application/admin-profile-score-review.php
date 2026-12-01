@@ -2,7 +2,7 @@
 declare(strict_types=1);
 $root=dirname(__DIR__,2).(in_array('--compiled',$argv,true)?'/compat/php7/core':'');
 require $root.'/src/User/ProfileScoreObservation.php';
-require $root.'/public/admin/profile-score-review.php';
+require $root.'/public/admin/pages/profile-score-review.php';
 function canPermission($key){return $key==='security.view' && $GLOBALS['allowed'];}
 function canAdminPage($key){return $key==='players' && $GLOBALS['players'];}
 function adminIsPlain(){return false;}

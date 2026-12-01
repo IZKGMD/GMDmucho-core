@@ -76,9 +76,16 @@ try {
     $key = 'penalty-transaction-fixture';
     checkProtectStorage($penalties->penalize($key) === ['seconds'=>15,'strikes'=>1],
         'Initial penalty persists');
-    checkProtectStorage($penalties->penalize($key) === ['seconds'=>30,'strikes'=>2],
-        'Consecutive penalty increments strikes');
     $hash = hash('sha256',$key);
+    $read = $db->prepare('SELECT expires_at,last_at,strikes FROM mucho_security_penalties WHERE bucket_key=?');
+    $read->execute([$hash]); $before = $read->fetch(PDO::FETCH_ASSOC); $read->closeCursor();
+    $duplicate = $penalties->penalize($key);
+    $read->execute([$hash]); $after = $read->fetch(PDO::FETCH_ASSOC); $read->closeCursor();
+    checkProtectStorage($duplicate['seconds']>0 && $duplicate['seconds']<=15 && $duplicate['strikes']===1 && $before===$after,
+        'Concurrent activation reuses active penalty without extending it');
+    $db->prepare('UPDATE mucho_security_penalties SET expires_at=UNIX_TIMESTAMP()-1,last_at=UNIX_TIMESTAMP()-16 WHERE bucket_key=?')->execute([$hash]);
+    checkProtectStorage($penalties->penalize($key) === ['seconds'=>30,'strikes'=>2],
+        'New violation after expiry increments strikes');
     $db->prepare('UPDATE mucho_security_penalties SET expires_at=0,last_at=UNIX_TIMESTAMP()-7200,
         updated_at=FROM_UNIXTIME(UNIX_TIMESTAMP()-7200) WHERE bucket_key=?')->execute([$hash]);
     $db->beginTransaction();
