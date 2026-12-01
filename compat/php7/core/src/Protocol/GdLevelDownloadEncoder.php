@@ -7,7 +7,7 @@ use DateTimeImmutable;
 use MuchoCore\Protocol\GdLegacyText;
 final class GdLevelDownloadEncoder
 {
-    public function encode(array $level, int $gameVersion, bool $extras = false, int $binaryVersion = 0): string
+    public function encode(array $level, int $gameVersion, bool $extras = false, int $binaryVersion = 0, int $timelyId = 0): string
     {
         $levelString = (string) $level['level_data'];
         $protocolStars = max(0, (int) ($level['stars'] ?? 0));
@@ -41,10 +41,29 @@ final class GdLevelDownloadEncoder
             $fields[] = 26;
             $fields[] = $level['level_info'] ?? '';
         }
-        $response = implode(':', $fields);
+        // A timely response has the same payload and field layout, with its
+        // event ID appended before the hashes. Never parse a serialized level
+        // to recover metadata: payload strings can contain protocol delimiters.
+        if ($timelyId > 0) {
+            $fields[] = 41;
+            $fields[] = $timelyId;
+        }
+
         $firstHash = GdHash::level($levelString);
-        $metadata = $level['user_id'] . ',' . $level['stars'] . ',' . $level['demon'] . ',' . $level['level_id'] . ',' . $level['coins'] . ',' . $level['featured'] . ',' . $password . ',0';
-        return $response . '#' . $firstHash . '#' . GdHash::metadata($metadata);
+        $metadata = implode(',', [
+            $level['user_id'],
+            $level['stars'],
+            $level['demon'],
+            $level['level_id'],
+            $timelyId > 0 ? $level['coins_verified'] : $level['coins'],
+            $level['featured'],
+            $timelyId > 0 ? (preg_match('/^-?\d+$/D', $password) === 1 ? (int)$password : 0) : $password,
+            max(0, $timelyId),
+        ]);
+
+        $response = implode(':', $fields);
+        $response .= '#' . $firstHash . '#' . GdHash::metadata($metadata);
+        return $response;
     }
     private function wireDifficulty(int $difficulty): int
     {

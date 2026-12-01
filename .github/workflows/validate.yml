@@ -120,6 +120,8 @@ jobs:
           php tests/protocol/legacy-text.php
           php tests/protocol/protocol-19-surface.php
           php tests/protocol/protocol-19-wire.php
+          php tests/protocol/timely-download-wire.php
+          php tests/protocol/timely-download-wire.php --php7
           php tests/protocol/social-wire.php
           php tests/protocol/gd2209-notification-wire.php
           php tests/protocol/gd2209-message-trace.php

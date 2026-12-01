@@ -265,7 +265,7 @@
   "src/Protocol/GdCommentEncoder.php": "a512ab8a5465548b302c3471264767d1720507bf70af9964a976172a31d6ab09",
   "src/Protocol/GdHash.php": "4915e43581221f161fd0b3d53e3527e9cd92feda991092ffc069c710a212094e",
   "src/Protocol/GdLegacyText.php": "aec6be52bbda792ce0d3f95e15a6ac90da1bab991b48c9a22ae5aa3a6ef3a4a8",
-  "src/Protocol/GdLevelDownloadEncoder.php": "d2ae239624fb8b6270b49e41bf34aebd2d74df8e75d5446198963f4542ac121e",
+  "src/Protocol/GdLevelDownloadEncoder.php": "a4f33baee365fa997710c98f5e5d68936daaeb2807aaf8f0e89c3e8525eab3ab",
   "src/Protocol/GdLevelListEncoder.php": "c4e22623424009a0dff9ec09e78dc54d2da7a5c1b3a9c6b1c6f39c8e4065d788",
   "src/Protocol/GdMessageEncoder.php": "76e52074389354c77035e0622ad943d3a9660c201cf7cde19d66f7f833d78303",
   "src/Protocol/GdRelationshipEncoder.php": "6388016e425df3b6b37f2128151bba27281cdab544557ce6e58d9573020bc99f",

@@ -157,10 +157,16 @@ final class LevelTransferService
         }
         // A download is counted only after the entire client response has
         // been encoded. A codec failure must never inflate download metrics.
-        $response = $this->downloadEncoder->encode($level, $gameVersion, $extras, $binaryVersion);
+        $response = $this->downloadEncoder->encode(
+            $level, $gameVersion, $extras, $binaryVersion, $timelyId
+        );
         if ($timelyId > 0 && $response !== '-1') {
-            $response = $this->decorateTimelyResponse($response, $timelyId, $gameVersion, $level);
+            $creator = $this->creatorString((int)($level['account_id'] ?? 0));
+            if ($creator !== '') {
+                $response .= '#' . $creator;
+            }
         }
+
         if ($incrementDownloads && $response !== '-1') {
             try {
                 // Download telemetry is best-effort. Its storage must not turn
@@ -203,81 +209,6 @@ final class LevelTransferService
             $timelyId += 200001;
         }
         return ['level_id' => (int) $row['level_id'], 'timely_id' => $timelyId];
-    }
-    private function decorateTimelyResponse(string $response, int $timelyId, int $gameVersion, array $level): string
-    {
-        $parts = explode('#', $response);
-        if (count($parts) < 3) {
-            return $response;
-        }
-        $main = $parts[0];
-        if (strpos($main, ':41:') === false) {
-            $main .= ':41:' . $timelyId;
-        }
-        $parts[0] = $main;
-        /*
-         * Rebuild download hash #2 because
-         * timely ID is one of its inputs.
-         */
-        $userId = $this->protocolInt($main, 6, (int) ($level['user_id'] ?? $level['account_id'] ?? 0));
-        $stars = $this->protocolInt($main, 18, (int) ($level['stars'] ?? 0));
-        $demon = $this->protocolInt($main, 17, (int) ($level['demon'] ?? 0));
-        $levelId = $this->protocolInt($main, 1, (int) ($level['level_id'] ?? 0));
-        $verifiedCoins = $this->protocolInt($main, 38, (int) ($level['coins_verified'] ?? 0));
-        $featured = $this->protocolInt($main, 19, (int) ($level['featured'] ?? 0));
-        $encodedPassword = $this->protocolString($main, 27, '0');
-        $password = $this->decodePassword($encodedPassword, $gameVersion);
-        $passwordInt = preg_match('/^-?\d+$/', $password) ? (int) $password : 0;
-        $hashInput = $userId . $stars . $demon . $levelId . $verifiedCoins . $featured . $passwordInt . $timelyId;
-        $parts[2] = sha1($hashInput . 'xI25fpAapCQg');
-        /*
-         * Daily downloads traditionally append
-         * creator information after hash #2.
-         */
-        if (count($parts) === 3) {
-            $creator = $this->creatorString((int) ($level['account_id'] ?? 0));
-            if ($creator !== '') {
-                $parts[] = $creator;
-            }
-        }
-        return implode('#', $parts);
-    }
-    private function protocolInt(string $data, int $key, int $fallback): int
-    {
-        $value = $this->protocolString($data, $key, '');
-        if ($value === '' || preg_match('/^-?\d+$/', $value) !== 1) {
-            return $fallback;
-        }
-        return (int) $value;
-    }
-    private function protocolString(string $data, int $key, string $fallback): string
-    {
-        if (preg_match('/(?:^|:)' . preg_quote((string) $key, '/') . ':([^:#]*)/', $data, $m) === 1) {
-            return (string) $m[1];
-        }
-        return $fallback;
-    }
-    private function decodePassword(string $value, int $gameVersion): string
-    {
-        if ($value === '0' || $value === '1' || $gameVersion <= 19) {
-            return $value;
-        }
-        $encoded = strtr($value, '-_', '+/');
-        $mod = strlen($encoded) % 4;
-        if ($mod !== 0) {
-            $encoded .= str_repeat('=', 4 - $mod);
-        }
-        $raw = base64_decode($encoded, true);
-        if ($raw === false) {
-            return '0';
-        }
-        $key = '26364';
-        $out = '';
-        $keyLength = strlen($key);
-        for ($i = 0, $len = strlen($raw); $i < $len; $i++) {
-            $out .= chr(ord($raw[$i]) ^ ord($key[$i % $keyLength]));
-        }
-        return $out;
     }
     private function creatorString(int $accountId): string
     {
