@@ -170,13 +170,35 @@ try {
     }
     $gauntletWire = (new GdLevelListEncoder())->encode($gauntlet['levels'], 5, 0, 10, 22, 51);
     $gauntletRecords = explode('|', explode('#', $gauntletWire, 2)[0]);
+    $readFields = static function (string $record): array {
+        $parts = explode(':', $record);
+        if (count($parts) % 2 !== 0) {
+            throw new RuntimeException('Malformed level record.');
+        }
+        $fields = [];
+        for ($i = 0; $i < count($parts); $i += 2) {
+            if (isset($fields[$parts[$i]])) {
+                throw new RuntimeException('Duplicate level record key.');
+            }
+            $fields[$parts[$i]] = $parts[$i + 1];
+        }
+        return $fields;
+    };
+    if (count($gauntletRecords) !== 5) {
+        throw new RuntimeException('Gauntlet response must include all five records.');
+    }
     foreach ($gauntletRecords as $record) {
-        if (preg_match('/(?:^|:)44:1(?:$|:)/', $record) !== 1) {
-            throw new RuntimeException('Every Gauntlet level needs its own progress marker.');
+        $fields = $readFields($record);
+        if (($fields[44] ?? null) !== '1' || !isset($fields[62], $fields[63])) {
+            throw new RuntimeException('Every Gauntlet level needs its own progress marker and 2.209 timestamps.');
         }
     }
-    if (str_contains($wire, ':44:1') ||
-        $repo->search(0, '', 22, 0, 10, 0, ['gauntlet' => '999'])['total'] !== 0) {
+    foreach (explode('|', explode('#', $wire, 2)[0]) as $record) {
+        if (isset($readFields($record)[44])) {
+            throw new RuntimeException('Ordinary search must not contain a Gauntlet marker.');
+        }
+    }
+    if ($repo->search(0, '', 22, 0, 10, 0, ['gauntlet' => '999'])['total'] !== 0) {
         throw new RuntimeException('Regular and unknown Gauntlet searches must stay separate.');
     }
     // Insane and Demon share a stored difficulty. Only the ordinary level is returned.
