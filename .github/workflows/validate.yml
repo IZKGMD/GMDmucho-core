@@ -113,6 +113,8 @@ jobs:
           php tests/application/profile-completion-context.php --compiled
           php tests/application/admin-profile-score-review.php
           php tests/application/admin-profile-score-review.php --compiled
+          php tests/application/profile-observation-config.php
+          php tests/application/profile-observation-config.php --compiled
           php tests/client/gd-2209-patcher-quality.php
           php tests/client/parallel-apk-upload.php
           php tests/application/client-patcher-cleanup.php

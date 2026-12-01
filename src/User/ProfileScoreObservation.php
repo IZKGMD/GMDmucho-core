@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MuchoCore\User;
 
+use MuchoCore\Core\Environment;
 use PDO;
 use RuntimeException;
 
@@ -22,7 +23,7 @@ final class ProfileScoreObservation
 
     public static function enabled(): bool
     {
-        $raw = $_ENV['MUCHO_PROFILE_SCORE_OBSERVATION'] ?? getenv('MUCHO_PROFILE_SCORE_OBSERVATION');
+        $raw = Environment::get('MUCHO_PROFILE_SCORE_OBSERVATION', '0');
         return in_array(strtolower(trim((string)$raw)), ['1', 'true', 'yes', 'on'], true);
     }
 

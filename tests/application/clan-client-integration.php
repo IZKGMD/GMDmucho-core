@@ -106,7 +106,16 @@ try {
     $scoreService->updateScore(40,$token(40),array_merge(['gameVersion'=>'22'],array_fill_keys(array_keys($allCounters),'0')));
     clanCheck(array_sum($readCounters())===0,'full score reset remains supported');
     foreach (require dirname(__DIR__,2).'/database/migrations/20261201_001_profile_score_observations.php' as $sql) $pdo->exec($sql);
-    $_ENV['MUCHO_PROFILE_SCORE_OBSERVATION']='1';
+    // Each flag change simulates a new request's configuration snapshot.
+    $observationCache = new ReflectionProperty(\MuchoCore\Core\Environment::class,'cache');
+    $observationCache->setAccessible(true);
+    $setObservation = static function(string $value) use ($observationCache) {
+        $_ENV['MUCHO_PROFILE_SCORE_OBSERVATION']=$value;
+        $cache=$observationCache->getValue();
+        unset($cache['MUCHO_PROFILE_SCORE_OBSERVATION']);
+        $observationCache->setValue(null,$cache);
+    };
+    $setObservation('1');
     $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'10','demons'=>'2']);
     $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'10']);
     $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'20','demons'=>'0']);
@@ -120,7 +129,10 @@ try {
     $history=$pdo->query('SELECT COUNT(*) AS entries,MIN(sequence_no) AS oldest,MAX(sequence_no) AS latest FROM mucho_profile_score_observations WHERE account_id=40')->fetch(PDO::FETCH_ASSOC);
     clanCheck((int)$history['entries']===16 && (int)$history['oldest']===8 && (int)$history['latest']===23,'profile observation bounded ring retention');
     clanCheck($pdo->query('SELECT kind FROM mucho_profile_score_observations WHERE account_id=40 ORDER BY sequence_no DESC LIMIT 1')->fetchColumn()==='decrease','save rollback is recorded without punishment');
-    $_ENV['MUCHO_PROFILE_SCORE_OBSERVATION']='0';
+    $setObservation('0');
+    $scoreService->updateScore(40,$token(40),['gameVersion'=>'22','stars'=>'1']);
+    clanCheck((int)$pdo->query('SELECT MAX(sequence_no) FROM mucho_profile_score_observations WHERE account_id=40')->fetchColumn()===23,
+        'disabled observation leaves history unchanged while score sync succeeds');
 
     $sync=static function(int $id,int $stars,int $demons) use ($scoreService,$token): void {
         clanCheck($scoreService->updateScore($id,$token($id),['gameVersion'=>'22','stars'=>(string)$stars,'demons'=>(string)$demons])===(string)$id,

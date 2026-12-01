@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
-$root=dirname(__DIR__,2).(in_array('--compiled',$argv,true)?'/compat/php7/core':'');
-require $root.'/src/User/ProfileScoreObservation.php';
+$project=dirname(__DIR__,2);
+$compiled=in_array('--compiled',$argv,true);
+if ($compiled) require $project.'/compat/php7/domain.php';
+else require $project.'/vendor/autoload.php';
+$root=$project.($compiled?'/compat/php7/core':'');
 require $root.'/public/admin/pages/profile-score-review.php';
 function canPermission($key){return $key==='security.view' && $GLOBALS['allowed'];}
 function canAdminPage($key){return $key==='players' && $GLOBALS['players'];}
