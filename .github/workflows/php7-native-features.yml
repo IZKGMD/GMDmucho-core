@@ -100,6 +100,7 @@ jobs:
           php -d memory_limit=128M tests/security/muchoprotect-storage-mysql.php --compiled
           php -d memory_limit=128M tests/security/muchoprotect-concurrency.php --compiled
           php -d memory_limit=128M tests/security/muchoprotect-concurrency.php --compiled --mysql
+          php -d memory_limit=128M tests/application/download-counter-transaction.php --compiled
           php -d memory_limit=128M tests/application/profile-leaderboard-integrity.php --compiled --mysql
           php -d memory_limit=128M tests/application/comment-history-schema-snapshot.php --compiled --mysql
           php -d memory_limit=128M tests/application/user-search-integrity.php --compiled --mysql

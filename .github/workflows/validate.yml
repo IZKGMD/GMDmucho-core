@@ -839,6 +839,8 @@ jobs:
           TEST_DB_ROOT_PASSWORD: ci-migration-root
         run: |
           php tests/application/core-storage-integration.php
+          php tests/application/download-counter-transaction.php
+          php tests/application/download-counter-transaction.php --compiled
           php tests/security/muchoprotect-storage-mysql.php
           php tests/security/muchoprotect-concurrency.php --mysql
           php tests/application/profile-leaderboard-integrity.php --mysql

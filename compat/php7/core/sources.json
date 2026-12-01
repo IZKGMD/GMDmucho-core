@@ -211,7 +211,7 @@
   "src/Job/JobQueue.php": "f81a8c63977c6aed45cdd21376da5c35298aab9dbf8ca2fadb4945ab378d012a",
   "src/Level/LevelAccess.php": "f4df732da51a148a83476a332165b83a77718025f5537dc9c235ad43f85b7df9",
   "src/Level/LevelController.php": "0bd2e979e25f35f9fb18b0b86933d357d128fa1bdd080b34aac3e7ebb815ad4b",
-  "src/Level/LevelDownloadTracker.php": "ae2f162c05ced9e557a125e645cb418b7b5758c1876180fbe278ce6c0d6f4e72",
+  "src/Level/LevelDownloadTracker.php": "8ab1f00587a4a4096026ca1c393f9d905354a61e1f87cc0eff63f4c1bc61299c",
   "src/Level/LevelRepository.php": "8e628ef22c7e3b9d7bae615cda796faab2c58acb2d81448505e1d0b92dd4f154",
   "src/Level/LevelRevisionService.php": "31f4de95016964d7e0dbaf7f414062fddceee9fe8090ebccb7858426aca59ad6",
   "src/Level/LevelService.php": "73b4d4e9d2dcde81aeed0b67c461358ef4c549b132a83b6d0be978409d923753",
