@@ -43,6 +43,15 @@ final class MessageController
     public function deleteMessage(Request $r): Response
     {
         try {
+            if (array_key_exists('messages', $r->post)) {
+                $direction = array_key_exists('isSender', $r->post) ? $r->postInt('isSender', -2) : -1;
+                if (array_key_exists('isSender', $r->post) && !in_array($direction, [0, 1], true)) {
+                    return Response::text('-1');
+                }
+                return Response::text($this->service->deleteMessages(
+                    $r->postInt('accountID'), $this->gjp($r), $r->postString('messages'), $direction
+                ) ? '1' : '-1');
+            }
             return Response::text($this->service->deleteMessage($r->postInt('accountID'), $this->gjp($r), $r->postInt('messageID'), $r->postInt('isSender') === 1) ? '1' : '-1');
         } catch (Throwable $__mcCaught) {
             return Response::text('-1');

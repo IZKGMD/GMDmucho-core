@@ -150,21 +150,42 @@ final readonly class MessageRepository
         int $accountId,
         bool $sent
     ): bool {
-        $field = $sent
-            ? 'is_sender_deleted'
-            : 'is_receiver_deleted';
+        return $this->deleteMany([$messageId], $accountId, $sent ? 1 : 0);
+    }
 
-        $owner = $sent
-            ? 'account_id'
-            : 'to_account_id';
-
-        $q = $this->pdo->prepare(
-            "UPDATE messages
-             SET $field=1
-             WHERE id=:id AND $owner=:aid"
-        );
-        $q->execute(['id'=>$messageId,'aid'=>$accountId]);
-
+    /** Hide at most one page of messages, only in the caller's own mailbox. */
+    public function deleteMany(array $ids, int $accountId, int $direction): bool
+    {
+        if ($accountId <= 0 || $ids === [] || count($ids) > self::PAGE_SIZE
+            || !in_array($direction, [-1, 0, 1], true)) {
+            return false;
+        }
+        foreach ($ids as $id) {
+            if (!is_int($id) || $id <= 0) {
+                return false;
+            }
+        }
+        $ids = array_values(array_unique($ids));
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        if ($direction === -1) {
+            // Legacy bulk requests omit the mailbox direction. Change only
+            // the actor's copy, even when the batch mixes inbox and outbox.
+            $sql = "UPDATE messages
+                SET is_sender_deleted=CASE WHEN account_id=? THEN 1 ELSE is_sender_deleted END,
+                    is_receiver_deleted=CASE WHEN to_account_id=? THEN 1 ELSE is_receiver_deleted END
+                WHERE id IN ($marks)
+                  AND ((account_id=? AND is_sender_deleted=0)
+                    OR (to_account_id=? AND is_receiver_deleted=0))";
+            $params = array_merge([$accountId, $accountId], $ids, [$accountId, $accountId]);
+        } else {
+            $field = $direction === 1 ? 'is_sender_deleted' : 'is_receiver_deleted';
+            $owner = $direction === 1 ? 'account_id' : 'to_account_id';
+            $sql = "UPDATE messages SET $field=1
+                WHERE id IN ($marks) AND $owner=? AND $field=0";
+            $params = array_merge($ids, [$accountId]);
+        }
+        $q = $this->pdo->prepare($sql);
+        $q->execute($params);
         return $q->rowCount() > 0;
     }
 }

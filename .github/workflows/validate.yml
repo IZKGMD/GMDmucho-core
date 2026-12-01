@@ -123,6 +123,8 @@ jobs:
           php tests/protocol/timely-download-wire.php
           php tests/protocol/timely-download-wire.php --php7
           php tests/protocol/social-wire.php
+          php tests/application/message-mailbox-contract.php
+          php tests/application/message-mailbox-contract.php --php7
           php tests/protocol/gd2209-notification-wire.php
           php tests/protocol/gd2209-message-trace.php
           php tests/protocol/level-protocol-guards.php

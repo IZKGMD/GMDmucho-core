@@ -118,6 +118,23 @@ final readonly class MessageService
         return $saved;
     }
 
+    public function deleteMessages(int $id, string $gjp, string $wireIds, int $direction): bool
+    {
+        $this->auth->authenticate($id, $gjp);
+        if (strlen($wireIds) > 200 || preg_match('/\A[1-9][0-9]*(?:,[1-9][0-9]*){0,9}\z/D', $wireIds) !== 1) {
+            return false;
+        }
+        $ids = [];
+        foreach (explode(',', $wireIds) as $value) {
+            $parsed = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($parsed === false) {
+                return false;
+            }
+            $ids[] = $parsed;
+        }
+        return $this->repository->deleteMany($ids, $id, $direction);
+    }
+
     public function deleteMessage(
         int $id,
         string $gjp,

@@ -38,8 +38,8 @@ $php8OnlyDiagnosticHashes=array(
     'src/Plugin/PluginManager.php'=>'89fd73c95f5476e4e3f56ee0c22c91941e7937e05cfbc5a2a6ae91e8d4eca0cf',
     'src/Client/AndroidGd2209Binary.php'=>'8c0dcb95a744fba6dbb7a59222c3ae12cc25f6ff7ad35ee83ed85c9b9ea601f7',
     'src/Client/AndroidClientPatcher.php'=>'d7a7d4b922a4274a992c31d126dc21b399d0182c6a3f16da3461763b37a0be34',
-    'src/Social/MessageController.php'=>'20146708112462034cbe140a60a553a5e344a6bdbf3d20b1430c5059c82a660b',
-    'src/Social/MessageService.php'=>'3d42dfed2b6cd97f3c8db974aabb8f1aee0ec59da6f95bdc4f388bd9fced4e86',
+    'src/Social/MessageController.php'=>'6fff0c7f71a89ffabbde05d682ed05d7e4d647087764e21e2c17eccb0a055db6',
+    'src/Social/MessageService.php'=>'e1fc8eab74f70576fd63493de923d93cf20bac15ba0ccc015fdf129ea7276ea6',
     // Newgrounds and YouTube source attribution are PHP 8-only dashboard features.
     // Keep the older shared dashboard pinned until its actual port is tested.
     'public/dashboard/index.php'=>'2e44a94346cbe20ca497b01529a1dd6f00dd0a03eeba533a338d54b8c3c5566e',
