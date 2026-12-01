@@ -236,6 +236,8 @@ jobs:
           php tests/security/database-rate-limiter-policy.php --compiled
           php tests/security/penalty-store-policy.php
           php tests/security/penalty-store-policy.php --compiled
+          php tests/security/muchoprotect-concurrency.php
+          php tests/security/muchoprotect-concurrency.php --compiled
           php tests/security/rate-limiter-inode-race.php
           php tests/security/rate-limiter-inode-race.php --compiled
           php tests/security/admin-monitor-session.php
@@ -830,6 +832,7 @@ jobs:
         run: |
           php tests/application/core-storage-integration.php
           php tests/security/muchoprotect-storage-mysql.php
+          php tests/security/muchoprotect-concurrency.php --mysql
 
       - name: Verify bounded search index rebuild
         env:
