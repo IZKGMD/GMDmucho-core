@@ -40,8 +40,9 @@ $php8OnlyDiagnosticHashes=array(
     'src/Client/AndroidClientPatcher.php'=>'d7a7d4b922a4274a992c31d126dc21b399d0182c6a3f16da3461763b37a0be34',
     'src/Social/MessageController.php'=>'20146708112462034cbe140a60a553a5e344a6bdbf3d20b1430c5059c82a660b',
     'src/Social/MessageService.php'=>'3d42dfed2b6cd97f3c8db974aabb8f1aee0ec59da6f95bdc4f388bd9fced4e86',
-    // Newgrounds source attribution is available in the PHP 8 dashboard.
-    'public/dashboard/index.php'=>'138aa12c4272a33227a54068dc77c4e2ed4bceaec05d389f8d638fd1016e73b2',
+    // Newgrounds and YouTube source attribution are PHP 8-only dashboard features.
+    // Keep the older shared dashboard pinned until its actual port is tested.
+    'public/dashboard/index.php'=>'8cbd76b40dbf47f92310243b51d4b9de73e9d46469ffd5e8e66cf409ad78561f',
     // PHP 8 request bootstrap and authentication optimizations.
     'src/Account/AccountAuthenticator.php'=>'df4c34f8cc1624fe475e1e7dff79f8bf14a113a8cf646155490e24788d23b9a0',
     'src/Core/Application.php'=>'44e8139178cc22edb7936c77b707d6256c69c9d6baac967656188527c3600998',
@@ -64,6 +65,14 @@ $php8OnlyDiagnosticHashes=array(
     'src/Level/LevelRepository.php'=>'fde92e0730b2d00064c1054a6de4c8ed25858eeb468a78635e5d4ea9f3238359',
     'src/Protocol/GdLevelListEncoder.php'=>'92dcc92c8f1bd0f93a9c280b8bdc0760931ef6e6f48dc75cb2e4a4b54603efe1',
 );
+// A newly added migration must be compiled and tracked before any runtime
+// uses the original migration inventory. No PHP 8-only exception for schema.
+foreach (glob($root.'/database/migrations/*.php') as $migration) {
+    $relative = 'database/migrations/'.basename($migration);
+    domainCheck(isset($sources[$relative]), 'Original migration not tracked: '.$relative);
+    domainCheck(is_file($root.'/compat/php7/core/'.$relative), 'Compiled migration missing: '.$relative);
+    domainCheck(hash_equals($sources[$relative], hash_file('sha256', $migration)), 'Original migration changed: '.$relative);
+}
 $count=0;
 foreach($sources as $path=>$hash){
     $actual=hash_file('sha256',$root.'/'.$path);

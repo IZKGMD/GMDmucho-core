@@ -82,6 +82,7 @@
   "database/migrations/20261124_002_demonlist.php": "98364b8f2531d3713602fdb990916579dedd68c0bd521d2d8515f1a8771fd5e8",
   "database/migrations/20261124_003_demonlist_review.php": "a25f040d72328a18f677312ec06be7448db5a64a4bfaa7cc5f7920ffcbdbb8c6",
   "database/migrations/20261128_001_music_newgrounds_source.php": "0aeeb6729d9c946e51a23cd499de8367a98fe67a594e6932d3fb97dd8ca7c7c3",
+  "database/migrations/20261130_001_music_youtube_source.php": "4f7883995b953f3d7e4ebbd77d2b34a2aa8e6a7e6d57c0859a75eb7b9b840eb5",
   "public/admin/actions/clans.php": "a73eaede2bdc75f7f257f050bd62c3123e9f2498f628d6b62573121cfb226f5b",
   "public/admin/actions/contentpacks.php": "172ffad60f5344a3c574e679b1195914628543056d62ec6f2d25fa6811146cb4",
   "public/admin/actions/demonlist.php": "b168489acb1b6244594defdb94a46327560a4f21802fc9586ff99b8c054311d3",
