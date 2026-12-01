@@ -26,7 +26,7 @@ final readonly class LikeRepository
             default => throw new RuntimeException('Invalid like type'),
         };
 
-        if ($itemId <= 0) {
+        if ($itemId <= 0 || $accountId < 0) {
             return false;
         }
 
@@ -36,9 +36,10 @@ final readonly class LikeRepository
             // Lock the target before checking or changing votes. This makes
             // concurrent votes for the same item serialize even when a voter
             // has no existing row yet, and blocks votes on deleted targets.
+            $visibility = $type === 1 ? " AND is_deleted=0" : "";
             $target = $this->db->prepare(
                 "SELECT account_id FROM `{$table}`
-                 WHERE `{$pk}`=:id FOR UPDATE"
+                 WHERE `{$pk}`=:id{$visibility} FOR UPDATE"
             );
             $target->execute(['id' => $itemId]);
             $owner = $target->fetchColumn();
@@ -90,6 +91,11 @@ final readonly class LikeRepository
             $existing = $q->fetch(PDO::FETCH_ASSOC);
 
             if ($existing) {
+                // Do not infer the meaning of historically corrupted votes.
+                if (!in_array((string)$existing['is_like'], ['0', '1'], true)) {
+                    $this->db->rollBack();
+                    return false;
+                }
                 $oldLike = (int)$existing['is_like'] === 1;
                 if ($oldLike === $isLike) {
                     $this->db->rollBack();
@@ -135,7 +141,9 @@ final readonly class LikeRepository
                 throw new RuntimeException('Like target not found');
             }
 
-            $this->db->commit();
+            if (!$this->db->commit()) {
+                throw new RuntimeException('Unable to commit vote');
+            }
             return true;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {

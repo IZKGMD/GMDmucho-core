@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+// The repository-only parity mode exercises the exact compiled PHP 7 class
+// with the same database fixture, while leaving HTTP service checks canonical.
+if (in_array('--php7-repository', $argv, true)) {
+    require dirname(__DIR__, 2) . '/compat/php7/core/src/Interaction/LikeRepository.php';
+}
 require dirname(__DIR__, 2) . '/vendor/autoload.php';
 
 use MuchoCore\Account\AccountAuthenticator;
@@ -58,6 +63,7 @@ try {
         'CREATE TABLE levels (
             level_id INT UNSIGNED PRIMARY KEY,
             account_id INT UNSIGNED NOT NULL,
+            is_deleted TINYINT NOT NULL DEFAULT 0,
             likes INT NOT NULL DEFAULT 0
         ) ENGINE=InnoDB',
         'CREATE TABLE comments (
@@ -211,6 +217,63 @@ try {
     $check($bad['votes']['self_votes'] === 1, 'historical self-vote is detected');
     $check($bad['votes']['invalid_values'] === 1, 'invalid vote value is detected');
     $check($score('comments', 'id', 1) === 3, 'auditor never edits historical scores');
+
+    // Real MariaDB: verify row locking and rollback, not only net-score math.
+    $db->exec('INSERT INTO levels(level_id,account_id,is_deleted) VALUES (21,1,1),(22,1,0)');
+    $check(!$repo->addLike(21,1,2,true) && !$repo->addLike(21,1,0,true,'192.0.2.1'),
+        'soft-deleted level refuses authenticated and anonymous votes');
+    $check($score('levels','level_id',21) === 0
+        && (int)$db->query('SELECT COUNT(*) FROM likes WHERE type=1 AND item_id=21')->fetchColumn() === 0,
+        'deleted level has no new vote or counter change');
+    $check(!$repo->addLike(22,1,-1,true,'192.0.2.1'), 'negative actor is invalid');
+
+    $other = $connect($database);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT level_id FROM levels WHERE level_id=22 FOR UPDATE')->fetchColumn();
+        $locked = false;
+        try {
+            $repo->addLike(22,1,2,true);
+        } catch (PDOException $error) {
+            $locked = (int)($error->errorInfo[1] ?? 0) === 1205;
+            if (!$locked) {
+                throw $error;
+            }
+        }
+        $check($locked && !$db->inTransaction(), 'vote waits for target lock and rolls back on timeout');
+        $check((int)$db->query('SELECT COUNT(*) FROM likes WHERE type=1 AND item_id=22')->fetchColumn() === 0,
+            'lock timeout leaves no vote');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+
+    $db->exec("CREATE TRIGGER reject_vote_counter BEFORE UPDATE ON levels
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated vote counter failure'");
+    try {
+        $failed = false;
+        try {
+            $repo->addLike(22,1,2,true);
+        } catch (PDOException $error) {
+            $failed = true;
+        }
+        $check($failed && !$db->inTransaction() && $score('levels','level_id',22) === 0
+            && (int)$db->query('SELECT COUNT(*) FROM likes WHERE type=1 AND item_id=22')->fetchColumn() === 0,
+            'counter failure rolls back inserted vote');
+    } finally {
+        $db->exec('DROP TRIGGER reject_vote_counter');
+    }
+
+    $check($repo->addLike(22,1,2,true) && $score('levels','level_id',22) === 1
+        && $repo->addLike(22,1,2,true) && $score('levels','level_id',22) === 1
+        && $repo->addLike(22,1,2,false) && $score('levels','level_id',22) === -1,
+        'live level accepts idempotent votes and exact direction changes');
+    $db->exec('UPDATE likes SET is_like=7 WHERE type=1 AND item_id=22 AND account_id=2');
+    $check(!$repo->addLike(22,1,2,true) && $score('levels','level_id',22) === -1
+        && (int)$db->query('SELECT is_like FROM likes WHERE type=1 AND item_id=22 AND account_id=2')->fetchColumn() === 7,
+        'corrupted historical vote is left for integrity audit');
+    $check(!$db->inTransaction(), 'vote transactions are closed');
 
     echo "MUCHOCORE_LIKE_INTEGRITY_OK\n";
 } finally {

@@ -852,7 +852,9 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3306
           TEST_DB_ROOT_PASSWORD: ci-migration-root
-        run: php tests/application/like-integrity-integration.php
+        run: |
+          php tests/application/like-integrity-integration.php
+          php tests/application/like-integrity-integration.php --php7-repository
 
       - name: Verify PHP 8 comment history identities and friends lists
         env:

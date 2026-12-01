@@ -216,7 +216,7 @@ try {
         $failed = false;
         try {
             $repo->block(1,2);
-        } catch (PDOException) {
+        } catch (PDOException $error) {
             $failed = true;
         }
         $check($failed && $repo->isFriend(1,2) && $repo->isFriend(2,1)
