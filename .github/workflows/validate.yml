@@ -213,6 +213,8 @@ jobs:
           php tests/application/clan-contract.php
           php tests/security/turnstile.php
           php tests/security/client-ip-trusted-proxy.php
+          php tests/security/client-ip-parity.php
+          php tests/security/client-ip-parity.php --compiled
           php tests/security/security-storage-contract.php
           php tests/security/rate-limiter-failure-policy.php
           php tests/security/long-window-cleanup.php

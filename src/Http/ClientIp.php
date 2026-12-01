@@ -35,6 +35,9 @@ final class ClientIp
         '2c0f:f248::/32',
     ];
 
+    private const MAX_FORWARDED_BYTES = 8192;
+    private const MAX_FORWARDED_HOPS = 64;
+
     /**
      * Resolve the original client IP behind Caddy/Cloudflare.
      *
@@ -43,13 +46,14 @@ final class ClientIp
      */
     public static function resolve(array $server): string
     {
-        $remote = trim((string)($server['REMOTE_ADDR'] ?? ''));
+        $remote = self::canonicalIp($server['REMOTE_ADDR'] ?? null);
 
-        if ($remote === '' || filter_var($remote, FILTER_VALIDATE_IP) === false) {
+        if ($remote === '') {
             return '0.0.0.0';
         }
 
-        $trustedProxyCidrs = self::trustedProxyCidrs();
+        $configured = trim((string)(Environment::get('MUCHO_TRUSTED_PROXY_CIDRS', '') ?? ''));
+        $trustedProxyCidrs = self::trustedProxyCidrs($configured);
         $explicitTrustedProxy = $trustedProxyCidrs !== []
             && self::ipInAnyCidr($remote, $trustedProxyCidrs);
         $cloudflareTrustedProxy = self::ipInAnyCidr(
@@ -61,8 +65,9 @@ final class ClientIp
             self::LOCAL_PROXY_CIDRS
         );
 
+        // A nonempty but invalid allow-list must never enable implicit trust.
         $privateProxyFallback =
-            $trustedProxyCidrs === [] &&
+            $configured === '' &&
             $privateProxy;
 
         if (
@@ -74,14 +79,9 @@ final class ClientIp
         }
 
         if ($cloudflareTrustedProxy) {
-            $cloudflareClient = trim(
-                (string)($server['HTTP_CF_CONNECTING_IP'] ?? '')
-            );
+            $cloudflareClient = self::canonicalIp($server['HTTP_CF_CONNECTING_IP'] ?? null);
 
-            if (
-                $cloudflareClient !== '' &&
-                filter_var($cloudflareClient, FILTER_VALIDATE_IP) !== false
-            ) {
+            if ($cloudflareClient !== '') {
                 return $cloudflareClient;
             }
 
@@ -100,14 +100,21 @@ final class ClientIp
          * private addresses listed in XFF. Additional trusted hops require an
          * explicit MUCHO_TRUSTED_PROXY_CIDRS allow-list.
          */
-        $forwarded = trim((string)($server['HTTP_X_FORWARDED_FOR'] ?? ''));
+        $forwarded = $server['HTTP_X_FORWARDED_FOR'] ?? '';
+        if (!is_string($forwarded) || strlen($forwarded) > self::MAX_FORWARDED_BYTES) {
+            return $remote;
+        }
+        $forwarded = trim($forwarded);
         if ($forwarded !== '') {
-            $chain = explode(',', $forwarded);
+            $chain = explode(',', $forwarded, self::MAX_FORWARDED_HOPS + 1);
+            if (count($chain) > self::MAX_FORWARDED_HOPS) {
+                return $remote;
+            }
             for ($i = count($chain) - 1; $i >= 0; $i--) {
-                $candidate = trim($chain[$i]);
+                $candidate = self::canonicalIp($chain[$i]);
 
                 // A malformed nearest hop makes the chain untrustworthy.
-                if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+                if ($candidate === '') {
                     return $remote;
                 }
 
@@ -122,19 +129,36 @@ final class ClientIp
         return $remote;
     }
 
-    /** @return list<string> */
-    private static function trustedProxyCidrs(): array
+    /** A single canonical textual representation for a valid address. */
+    private static function canonicalIp($value): string
     {
-        $raw = Environment::get('MUCHO_TRUSTED_PROXY_CIDRS', '') ?? '';
+        if (!is_string($value)) {
+            return '';
+        }
+        $value = trim($value);
+        if (filter_var($value, FILTER_VALIDATE_IP) === false) {
+            return '';
+        }
+        $packed = inet_pton($value);
+        if ($packed === false) {
+            return '';
+        }
+        $canonical = inet_ntop($packed);
+        return is_string($canonical) ? strtolower($canonical) : '';
+    }
+
+    /** @return list<string> */
+    private static function trustedProxyCidrs(string $raw): array
+    {
         $tokens = preg_split('/[\\s,]+/', trim((string)$raw)) ?: [];
         $result = [];
         foreach ($tokens as $token) {
             $token = trim($token);
             if ($token === '') continue;
-            if (!str_contains($token, '/')) {
+            if (strpos($token, '/') === false) {
                 $token .= (filter_var($token, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) ? '/128' : '/32';
             }
-            [$network, $prefix] = array_pad(explode('/', $token, 2), 2, '');
+            list($network, $prefix) = array_pad(explode('/', $token, 2), 2, '');
             if (filter_var($network, FILTER_VALIDATE_IP) === false || !ctype_digit($prefix)) continue;
             $max = filter_var($network, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false ? 128 : 32;
             $prefixInt = (int)$prefix;
@@ -150,7 +174,7 @@ final class ClientIp
         $packedIp = inet_pton($ip);
         if ($packedIp === false) return false;
         foreach ($cidrs as $cidr) {
-            [$network, $prefix] = explode('/', $cidr, 2);
+            list($network, $prefix) = explode('/', $cidr, 2);
             $packedNetwork = inet_pton($network);
             if ($packedNetwork === false || strlen($packedNetwork) !== strlen($packedIp)) continue;
             $prefixInt = (int)$prefix;
