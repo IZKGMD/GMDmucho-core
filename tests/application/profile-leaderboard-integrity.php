@@ -38,4 +38,22 @@ checkProfileRank($repo->leaderboardRelative(4,50,22), [1,2], 'invalid target fal
 checkProfileRank($repo->leaderboardCreators(100,22), [4,2,1], 'creator ranking is independent of star validation');
 checkProfileRank($repo->leaderboardTop(1,22), [1], 'ranking limit and stable tie');
 checkProfileRank($repo->leaderboardTop(0,22), [], 'zero limit stays empty');
+$db->exec("INSERT INTO roles VALUES(1,'moderator')");
+$db->exec('UPDATE accounts SET role_id=1 WHERE account_id=2');
+$db->exec("INSERT INTO mucho_clans VALUES(5,'TEST')");
+$db->exec('INSERT INTO mucho_clan_members VALUES(5,2)');
+$db->exec("ALTER TABLE profiles ADD COLUMN star_info TEXT DEFAULT ''");
+$q=$db->prepare('UPDATE profiles SET star_info=? WHERE account_id=2');
+$q->execute([str_repeat('x',32768)]);
+$rows=$repo->leaderboardFriends(1,2,22);
+checkProfileRank($rows,[1,2],'friends limit before detail fetch and deterministic tie');
+if (array_map('intval',array_column($rows,'rank'))!==[1,2] ||
+    $rows[1]['role_code']!=='moderator' || $rows[1]['clan_tag']!=='TEST' ||
+    strlen($rows[1]['star_info'])!==32768) {
+    throw new RuntimeException('friend details or ranks changed');
+}
+echo "PASS friend details and ranks unchanged\n";
+checkProfileRank($repo->leaderboardFriends(1,0,22),[],'zero friend limit');
+checkProfileRank($repo->leaderboardFriends(0,100,22),[],'invalid friend target');
+checkProfileRank($repo->leaderboardFriends(3,1,0),[3],'reverse relation and limit');
 echo "MUCHOCORE_PROFILE_LEADERBOARD_INTEGRITY_OK\n";

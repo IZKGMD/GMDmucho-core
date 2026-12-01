@@ -328,7 +328,7 @@ final readonly class UserRepository
     public function leaderboardFriends(int $accountId, int $limit = 100, int $gameVersion = 0): array
     {
         $limit = max(0, min(1000, $limit));
-        if ($accountId <= 0) {
+        if ($accountId <= 0 || $limit === 0) {
             return [];
         }
 
@@ -344,33 +344,28 @@ final readonly class UserRepository
                 UNION
                 SELECT :self_id
             ),
-            RankedFriends AS (
-                SELECT
-                    p.*,
-                    a.username,
-                    COALESCE((SELECT c.tag FROM mucho_clan_members cm INNER JOIN mucho_clans c ON c.clan_id=cm.clan_id WHERE cm.account_id=p.account_id LIMIT 1), \'\') AS clan_tag,
-                    COALESCE(ar.code, \'user\') AS role_code,
-                    ROW_NUMBER() OVER (
-                        ORDER BY p.stars DESC, p.account_id ASC
-                    ) AS `rank`
+            SelectedFriends AS (
+                SELECT p.account_id, p.stars
                 FROM FriendIds f
-                INNER JOIN profiles p
-                    ON p.account_id = f.account_id
-                INNER JOIN accounts a
-                    ON a.account_id = f.account_id
-                LEFT JOIN roles ar
-                    ON ar.id = a.role_id
+                INNER JOIN profiles p ON p.account_id = f.account_id
+                INNER JOIN accounts a ON a.account_id = f.account_id
                 WHERE a.is_active=1
                   AND a.is_banned=0
                   AND p.stars BETWEEN 0 AND 10000000
                   AND (:version_any <= 0
                     OR (:version_modern >= 20 AND p.game_version >= 20)
                     OR (:version_legacy BETWEEN 1 AND 19 AND p.game_version BETWEEN 1 AND 19))
+                ORDER BY p.stars DESC, p.account_id ASC
+                LIMIT ' . $limit . '
             )
-            SELECT *
-            FROM RankedFriends
-            ORDER BY `rank`
-            LIMIT ' . (int)$limit;
+            SELECT p.*, a.username,
+                COALESCE((SELECT c.tag FROM mucho_clan_members cm INNER JOIN mucho_clans c ON c.clan_id=cm.clan_id WHERE cm.account_id=p.account_id LIMIT 1), \'\') AS clan_tag,
+                COALESCE(ar.code, \'user\') AS role_code
+            FROM SelectedFriends selected
+            INNER JOIN profiles p ON p.account_id = selected.account_id
+            INNER JOIN accounts a ON a.account_id = selected.account_id
+            LEFT JOIN roles ar ON ar.id = a.role_id
+            ORDER BY selected.stars DESC, selected.account_id ASC';
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->bindValue(':account_a', $accountId, PDO::PARAM_INT);
@@ -381,7 +376,13 @@ final readonly class UserRepository
         $stmt->bindValue(':version_legacy', $gameVersion, PDO::PARAM_INT);
         $stmt->execute();
 
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        // The selected prefix is already in deterministic rank order.
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $index => &$row) {
+            $row['rank'] = $index + 1;
+        }
+        unset($row);
+        return $rows;
     }
     public function leaderboardRelative(int $accountId, int $limit = 50, int $gameVersion = 0): array
     {
