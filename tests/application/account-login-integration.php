@@ -231,6 +231,60 @@ SQL);
     $check((int)(new AccountAuthenticator($db))->authenticateLegacy19Upload(8, $device, '192.0.2.10')['account_id'] === 8,
         'existing legacy upload credential remains accepted');
 
+    // Renewal must respect account revocation and the account-first lock order.
+    $auth = new AccountAuthenticator($db);
+    $renew = static fn(): array => $auth->authenticateLegacy19Upload(8, $device, '192.0.2.10');
+    $rejected = static function () use ($renew): bool {
+        try {
+            $renew();
+        } catch (RuntimeException $error) {
+            return $error->getMessage() === 'Unauthorized.';
+        }
+        return false;
+    };
+    $db->exec("UPDATE mucho_legacy_19_sessions SET last_used_at='2026-01-01 00:00:00' WHERE account_id=8");
+    $db->exec('UPDATE accounts SET is_banned=1 WHERE account_id=8');
+    $check($rejected() && $db->query('SELECT last_used_at FROM mucho_legacy_19_sessions WHERE account_id=8')->fetchColumn() === '2026-01-01 00:00:00',
+        'banned account cannot renew its legacy grant');
+    $db->exec('UPDATE accounts SET is_banned=0 WHERE account_id=8');
+    $other = $connect($name);
+    $db->exec('SET SESSION innodb_lock_wait_timeout=1');
+    $other->beginTransaction();
+    try {
+        $other->query('SELECT account_id FROM accounts WHERE account_id=8 FOR UPDATE')->fetchColumn();
+        $timedOut = false;
+        try {
+            $renew();
+        } catch (PDOException $error) {
+            if ((int)($error->errorInfo[1] ?? 0) !== 1205) {
+                throw $error;
+            }
+            $timedOut = true;
+        }
+        $check($timedOut && !$db->inTransaction(), 'renewal waits for account lock and rolls back on timeout');
+    } finally {
+        $other->rollBack();
+        $other = null;
+    }
+    $db->exec("CREATE TRIGGER fail_legacy_renewal BEFORE UPDATE ON mucho_legacy_19_sessions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated renewal failure'");
+    try {
+        $failed = false;
+        try {
+            $renew();
+        } catch (PDOException $error) {
+            $failed = $error->getCode() === '45000';
+        }
+        $check($failed && !$db->inTransaction() && $db->query('SELECT last_used_at FROM mucho_legacy_19_sessions WHERE account_id=8')->fetchColumn() === '2026-01-01 00:00:00',
+            'failed renewal preserves the previous grant');
+    } finally {
+        $db->exec('DROP TRIGGER fail_legacy_renewal');
+    }
+    $check((int)$renew()['account_id'] === 8 && (int)$renew()['account_id'] === 8,
+        'repeated valid renewals succeed including unchanged timestamp');
+    $db->exec('UPDATE mucho_legacy_19_sessions SET expires_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 SECOND) WHERE account_id=8');
+    $check($rejected() && !$db->inTransaction(), 'expired grant cannot be renewed');
+    $db->exec('UPDATE mucho_legacy_19_sessions SET expires_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR) WHERE account_id=8');
+
     $db->exec("CREATE TRIGGER fail_legacy_grant BEFORE INSERT ON mucho_legacy_19_sessions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated legacy grant insert failure'");
     try {
         $check(preg_match('/^8,[1-9][0-9]*$/D', $login('LegacySessionUser', 'legacy-session-password', '', 'replacement-device')->body) === 1,

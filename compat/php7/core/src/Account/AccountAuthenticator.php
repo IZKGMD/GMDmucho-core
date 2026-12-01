@@ -130,50 +130,78 @@ final class AccountAuthenticator
     {
         $udid = trim($udid);
         $ip = trim($ip);
-        if ($accountId <= 0 || $udid === '' || strlen($udid) > 255 || $ip === '') {
+        if ($accountId <= 0 || $udid === '' || strlen($udid) > 255 || $ip === ''
+            || $this->pdo->inTransaction()) {
             throw new RuntimeException('Unauthorized.');
         }
         $stmt = $this->pdo->prepare('SELECT
-                a.account_id,
-                a.username,
-                a.password_hash,
-                a.gjp2_hash,
-                a.is_active,
-                a.is_banned,
-                p.user_id,
-                s.id AS session_id,
-                s.udid_hash
+                a.account_id, a.username, a.password_hash, a.gjp2_hash,
+                a.is_active, a.is_banned, p.user_id, s.id AS session_id, s.udid_hash
              FROM accounts a
-             LEFT JOIN profiles p
-               ON p.account_id = a.account_id
-             INNER JOIN mucho_legacy_19_sessions s
-               ON s.account_id = a.account_id
-              AND s.ip_address = :ip_address
-              AND s.expires_at > UTC_TIMESTAMP()
+             LEFT JOIN profiles p ON p.account_id = a.account_id
+             INNER JOIN mucho_legacy_19_sessions s ON s.account_id = a.account_id
+              AND s.ip_address = :ip_address AND s.expires_at > UTC_TIMESTAMP()
              WHERE a.account_id = :account_id
-             ORDER BY s.created_at DESC
-             LIMIT 16');
-        $stmt->execute(['account_id' => $accountId, 'ip_address' => $ip]);
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if (!password_verify($udid, (string) $row['udid_hash'])) {
+             ORDER BY s.created_at DESC, s.id DESC LIMIT 16');
+        if ($stmt === false || !$stmt->execute(['account_id'=>$accountId,'ip_address'=>$ip])) {
+            throw new RuntimeException('Unauthorized.');
+        }
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        foreach ($rows as $row) {
+            if (!$this->eligibleAccount($row, $accountId)
+                || !is_string($row['udid_hash'] ?? null)
+                || !password_verify($udid, $row['udid_hash'])) {
                 continue;
             }
-            $touch = $this->pdo->prepare('UPDATE mucho_legacy_19_sessions
-                 SET last_used_at = UTC_TIMESTAMP(),
-                     expires_at = DATE_ADD(
-                         UTC_TIMESTAMP(),
-                         INTERVAL 1 HOUR
-                     )
-                 WHERE id = :id');
-            $touch->execute(['id' => (int) $row['session_id']]);
-            unset($row['session_id'], $row['udid_hash']);
-            if ((int) $row['is_banned'] === 1 || (int) $row['is_active'] !== 1) {
+            // Verify the device outside the transaction, then lock the account
+            // before the grant, matching password rotation and grant issuance.
+            if (!$this->pdo->beginTransaction()) {
                 throw new RuntimeException('Unauthorized.');
             }
-            return $row;
+            try {
+                $lock = $this->pdo->prepare('SELECT account_id, username, password_hash, gjp2_hash,
+                    is_active, is_banned FROM accounts WHERE account_id=? FOR UPDATE');
+                if ($lock === false || !$lock->execute([$accountId])) {
+                    throw new RuntimeException('Unauthorized.');
+                }
+                $latest = $lock->fetch(PDO::FETCH_ASSOC);
+                $lock->closeCursor();
+                if (!is_array($latest) || !$this->eligibleAccount($latest, $accountId)
+                    || !hash_equals((string)$row['password_hash'], (string)$latest['password_hash'])
+                    || !hash_equals((string)($row['gjp2_hash'] ?? ''), (string)($latest['gjp2_hash'] ?? ''))) {
+                    throw new RuntimeException('Unauthorized.');
+                }
+                $grant = $this->pdo->prepare('SELECT udid_hash FROM mucho_legacy_19_sessions
+                    WHERE id=? AND account_id=? AND ip_address=? AND expires_at > UTC_TIMESTAMP() FOR UPDATE');
+                if ($grant === false || !$grant->execute([(int)$row['session_id'],$accountId,$ip])) {
+                    throw new RuntimeException('Unauthorized.');
+                }
+                $currentHash = $grant->fetchColumn();
+                $grant->closeCursor();
+                if (!is_string($currentHash) || !hash_equals($row['udid_hash'], $currentHash)) {
+                    throw new RuntimeException('Unauthorized.');
+                }
+                $touch = $this->pdo->prepare('UPDATE mucho_legacy_19_sessions
+                    SET last_used_at = UTC_TIMESTAMP(),
+                        expires_at = DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR)
+                    WHERE id = :id');
+                if ($touch === false || !$touch->execute(['id'=>(int)$row['session_id']])
+                    || !$this->pdo->commit()) {
+                    throw new RuntimeException('Unauthorized.');
+                }
+                $latest['user_id'] = $row['user_id'];
+                return $latest;
+            } catch (Throwable $error) {
+                if ($this->pdo->inTransaction()) {
+                    $this->pdo->rollBack();
+                }
+                throw $error;
+            }
         }
         throw new RuntimeException('Unauthorized.');
     }
+
     private function decodeXorCredential(string $credential)
     {
         $normalized = strtr($credential, '-_', '+/');
