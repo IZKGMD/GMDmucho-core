@@ -194,6 +194,8 @@ jobs:
           php tests/application/cloudsave-key-contract.php
           php tests/application/cloudsave-shared-key-path.php
           php tests/application/auth-session-isolation.php
+          php tests/application/account-auth-storage-policy.php
+          php tests/application/account-auth-storage-policy.php --compiled
           php tests/application/hotpath-bootstrap-contract.php
           php tests/application/fast-level-bootstrap-contract.php
           php tests/application/fast-discovery-bootstrap-contract.php

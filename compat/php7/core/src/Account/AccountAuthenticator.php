@@ -42,15 +42,18 @@ final class AccountAuthenticator
                ON p.account_id = a.account_id
              WHERE a.account_id = :account_id
              LIMIT 1');
-        $stmt->execute([':account_id' => $accountId]);
+        if ($stmt === false || !$stmt->execute([':account_id' => $accountId])) {
+            throw new RuntimeException('Unauthorized.');
+        }
         $account = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
         if (!$account) {
             // Consume comparable password-hash work even when the account ID
             // does not exist, reducing the usefulness of timing probes.
             password_verify($credential, self::DUMMY_PASSWORD_HASH);
             throw new RuntimeException('Unauthorized.');
         }
-        if ((int) $account['is_banned'] === 1 || (int) $account['is_active'] !== 1) {
+        if (!$this->eligibleAccount($account, $accountId)) {
             password_verify($credential, self::DUMMY_PASSWORD_HASH);
             throw new RuntimeException('Unauthorized.');
         }
@@ -97,13 +100,18 @@ final class AccountAuthenticator
                     (account_id, stars, created_at, updated_at)
                  VALUES
                     (:aid, 0, NOW(), NOW())');
-            $insert->execute([':aid' => $accountId]);
+            if ($insert === false || !$insert->execute([':aid' => $accountId])) {
+                throw new RuntimeException('Unable to resolve profile user ID.');
+            }
             $profile = $this->pdo->prepare('SELECT user_id
                  FROM profiles
                  WHERE account_id = :account_id
                  LIMIT 1');
-            $profile->execute(['account_id' => $accountId]);
-            $userId = (int) $profile->fetchColumn();
+            if ($profile === false || !$profile->execute(['account_id' => $accountId])) {
+                throw new RuntimeException('Unable to resolve profile user ID.');
+            }
+            $userId = (int)$profile->fetchColumn();
+            $profile->closeCursor();
             if ($userId <= 0) {
                 throw new RuntimeException('Unable to resolve profile user ID.');
             }
@@ -111,6 +119,13 @@ final class AccountAuthenticator
         }
         return $account;
     }
+    private function eligibleAccount(array $account, int $accountId): bool
+    {
+        return in_array($account['account_id'] ?? null, [$accountId, (string)$accountId], true)
+            && in_array($account['is_active'] ?? null, [1, '1'], true)
+            && in_array($account['is_banned'] ?? null, [0, '0'], true);
+    }
+
     public function authenticateLegacy19Upload(int $accountId, string $udid, string $ip): array
     {
         $udid = trim($udid);

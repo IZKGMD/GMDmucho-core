@@ -44,7 +44,7 @@ $php8OnlyDiagnosticHashes=array(
     // Keep the older shared dashboard pinned until its actual port is tested.
     'public/dashboard/index.php'=>'2e44a94346cbe20ca497b01529a1dd6f00dd0a03eeba533a338d54b8c3c5566e',
     // PHP 8 request bootstrap and authentication optimizations.
-    'src/Account/AccountAuthenticator.php'=>'2fa7621ea99ecb50021f943c70c1962746dc8bb229a28c39701b5e72f286c7be',
+    'src/Account/AccountAuthenticator.php'=>'3fe29dfe860c810ecb6a445debabfe5709b9be94f61d5a1d9a6aa9883fe6aa3e',
     'src/Core/Application.php'=>'44e8139178cc22edb7936c77b707d6256c69c9d6baac967656188527c3600998',
     'src/Level/LevelTransferRepository.php'=>'717e2704281d4eaa46246e9f682883c6dbe1ce30741f5983fc1a2a4ce6c9a193',
     'src/Level/LevelTransferService.php'=>'7ebd2ae68cfc4883ae8136f81da16a58de8581610ad6b0f94855d39479b1436c',

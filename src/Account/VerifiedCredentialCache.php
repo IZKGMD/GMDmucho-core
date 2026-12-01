@@ -12,25 +12,37 @@ final class VerifiedCredentialCache
 
     public static function verify(string $credential, string $storedHash): bool
     {
-        $secret = self::secret();
-        if ($secret === null || $storedHash === '') {
-            return password_verify($credential, $storedHash);
+        if ($storedHash === '') {
+            return false;
         }
-
-        // Password changes rotate the cache key automatically. Cache entries
-        // contain only a keyed digest and live in this PHP pool's memory.
-        $key = self::prefix() . hash_hmac('sha256', $storedHash, $secret);
-        $proof = hash_hmac('sha256', $key . "\0" . $credential, $secret, true);
-        $cached = apcu_fetch($key);
-        if (is_string($cached) && hash_equals($cached, $proof)) {
-            return true;
+        $key = null;
+        $proof = null;
+        try {
+            $secret = self::secret();
+            if ($secret !== null) {
+                // A credential change rotates the cache key automatically.
+                $key = self::prefix() . hash_hmac('sha256', $storedHash, $secret);
+                $proof = hash_hmac('sha256', $key . "\0" . $credential, $secret, true);
+                $cached = apcu_fetch($key);
+                if (is_string($cached) && hash_equals($cached, $proof)) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $error) {
+            // APCu is optional. Verify against the stored hash on failure.
+            $key = null;
         }
 
         if (!password_verify($credential, $storedHash)) {
             return false;
         }
-
-        apcu_store($key, $proof, self::TTL);
+        if ($key !== null) {
+            try {
+                apcu_store($key, $proof, self::TTL);
+            } catch (\Throwable $error) {
+                // A failed cache write cannot invalidate a verified login.
+            }
+        }
         return true;
     }
 
