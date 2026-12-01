@@ -202,6 +202,7 @@ final class MuchoProtect
         }
         $ip = $request->clientIp();
         $identityKeys = $this->identityKeys($request);
+        $natReads = $this->sharedNatReadEnabled($endpoint);
         // These authenticated routes do not need global quotas keyed by
         // unverified username, email or device fields. Account credentials
         // remain a request fingerprint, not a substitute for authorization.
@@ -219,6 +220,15 @@ final class MuchoProtect
         foreach ($identityKeys as $kind => $identityKey) {
             $penaltyKeys[$kind . ':' . $identityKey . ':endpoint:' . $endpoint] = $kind . '_penalty';
         }
+        // Anonymous traffic has its own unchanged client quota in NAT mode.
+        $natClientKey = null;
+        if ($natReads) {
+            $natClientKey = isset($identityKeys['account'])
+                ? 'account:' . $identityKeys['account'] . ':endpoint:' . $endpoint
+                : $ipPenaltyKey . ':anonymous';
+            $penaltyKeys[$natClientKey] = isset($identityKeys['account']) ? 'account_penalty' : 'anonymous_penalty';
+        }
+
         // One indexed read for all candidate penalties in DB mode. Walk
         // the keys in the original order so the first active reason wins.
         $statuses = $this->penalties instanceof DatabasePenaltyStore ? $this->penalties->statuses(array_keys($penaltyKeys)) : null;
@@ -243,15 +253,39 @@ final class MuchoProtect
         if ($policy === null) {
             return ['decision' => 'allow', 'reason' => 'no_policy'];
         }
+        // A credential fingerprint is NOT proof of authentication. Even in
+        // NAT mode every admitted request must pass the shared IP and subnet
+        // ceilings; only a fixed read-only allowlist can use the wider IP cap.
+        $ipLimit = $policy['limit'];
+        $ipBurst = $policy['burst'];
+        if ($natReads && $natClientKey !== null) {
+            $kind = isset($identityKeys['account']) ? 'account' : 'anonymous';
+            if (!$this->allow($natClientKey, $policy['limit'], $policy['window'])) {
+                $penalty = $this->penalties->penalize($natClientKey);
+                $reason = $kind . '_rate_limit';
+                $this->audit($request, $endpoint, $reason, $penalty['seconds'], $penalty['strikes']);
+                return ['decision'=>'block','reason'=>$reason];
+            }
+            if (!$this->allow($natClientKey . ':burst', $policy['burst'], $policy['burstWindow'])) {
+                $penalty = $this->penalties->penalize($natClientKey);
+                $reason = $kind . '_burst_limit';
+                $this->audit($request, $endpoint, $reason, $penalty['seconds'], $penalty['strikes']);
+                return ['decision'=>'block','reason'=>$reason];
+            }
+            // Avoid charging the existing account counter a second time.
+            unset($identityKeys['account']);
+            $ipLimit *= 2;
+            $ipBurst *= 2;
+        }
         // Charge an endpoint's shared subnet budget only after the individual
         // source passes its own endpoint limits. All requests still face the
         // global IP budget and every admitted request faces the subnet limit.
-        if (!$this->allow($ipPenaltyKey, $policy['limit'], $policy['window'])) {
+        if (!$this->allow($ipPenaltyKey, $ipLimit, $policy['window'])) {
             $penalty = $this->penalties->penalize($ipPenaltyKey);
             $this->audit($request, $endpoint, 'ip_rate_limit', $penalty['seconds'], $penalty['strikes']);
             return ['decision' => 'block', 'reason' => 'ip_rate_limit'];
         }
-        if (!$this->allow($ipPenaltyKey . ':burst', $policy['burst'], $policy['burstWindow'])) {
+        if (!$this->allow($ipPenaltyKey . ':burst', $ipBurst, $policy['burstWindow'])) {
             $penalty = $this->penalties->penalize($ipPenaltyKey);
             $this->audit($request, $endpoint, 'burst_limit', $penalty['seconds'], $penalty['strikes']);
             return ['decision' => 'block', 'reason' => 'burst_limit'];
@@ -294,6 +328,19 @@ final class MuchoProtect
         }
         return ['decision' => 'allow', 'reason' => 'ok'];
     }
+    private function sharedNatReadEnabled(string $endpoint): bool
+    {
+        if (!in_array($endpoint, [
+            '/getgjthreads', '/getgjthreadmessages', '/getgjthreadmembers',
+            '/getgjthreadinvites', '/getgjnotifications', '/getgjfollowing',
+            '/searchgjthreadmessages',
+        ], true)) {
+            return false;
+        }
+        $value = $this->env('MUCHO_PROTECT_SHARED_NAT_READS');
+        return $value !== null && in_array(strtolower($value), ['1','true','on','yes'], true);
+    }
+
     private function scaledLimit(int $limit): int
     {
         return max($limit + 1, $limit * self::NETWORK_FACTOR);

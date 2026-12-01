@@ -247,6 +247,8 @@ jobs:
           php tests/security/soft-antibot-session.php --compiled
           php tests/security/social-protect-policy.php
           php tests/security/social-protect-policy.php --compiled
+          php tests/security/social-protect-policy.php --shared-nat
+          php tests/security/social-protect-policy.php --compiled --shared-nat
           php tests/client/windows-client-patcher.php
           php tests/client/windows-real-client.php
           php tests/client/android-client-patcher.php

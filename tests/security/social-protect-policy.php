@@ -57,6 +57,7 @@ $paths = ['getGJThreads','getGJThreadMessages','getGJThreadMembers','getGJThread
     'followGJUser','unfollowGJUser','muteGJUser'];
 $audit = sys_get_temp_dir() . '/muchocore-social-protect-' . bin2hex(random_bytes(8));
 $_ENV['MUCHO_PROTECT'] = '1';
+$_ENV['MUCHO_PROTECT_SHARED_NAT_READS'] = in_array('--shared-nat',$argv,true) ? '1' : '0';
 $_ENV['MUCHO_PROTECT_FAIL_OPEN'] = '0';
 $_ENV['MUCHO_PROTECT_AUDIT_DIR'] = $audit;
 $rate = new SocialRateProbe();
@@ -65,6 +66,47 @@ $guard = new MuchoProtect($rate,$penalty);
 $post = ['accountID'=>'42','gameVersion'=>'22','binaryVersion'=>'51','gjp2'=>'fixture',
     'userName'=>'unverified','email'=>'unverified@example.invalid','udid'=>'unverified-device'];
 try {
+    if (in_array('--shared-nat',$argv,true)) {
+        $path='/getgjthreads';
+        $request=static function($data) use ($path) {
+            return new Request('POST',$path,[],$data,['REMOTE_ADDR'=>'192.0.2.42']);
+        };
+        $ip='ip:192.0.2.42:endpoint:'.$path;
+        $account='account:'.hash('sha256','account:42:fixture').':endpoint:'.$path;
+        $check($guard->inspect($request($post),$path)['decision']==='allow','NAT read admitted');
+        $limits=array_column($rate->calls,1,0);
+        $check($limits[$ip]===240 && $limits[$ip.':burst']===60,'NAT shared ceiling bounded');
+        $check($limits[$account]===120 && $limits[$account.':burst']===30,'individual client limits preserved');
+        $check(count(array_filter($rate->calls,static function($call)use($account){return $call[0]===$account;}))===1,'account not charged twice');
+        $rate->calls=[];$rate->deny=$account.':burst';$penalty->writes=[];
+        $check($guard->inspect($request($post),$path)===['decision'=>'block','reason'=>'account_burst_limit'] && $penalty->writes===[$account],'client penalty isolated');
+        $check(!in_array($ip,array_column($rate->calls,0),true),'rejected client does not charge shared endpoint');
+        $rate->calls=[];$rate->deny='';
+        $other=$post;$other['accountID']='43';$other['gjp2']='other-fixture';
+        $check($guard->inspect($request($other),$path)['decision']==='allow','second client on same IP admitted');
+        $check(in_array('account:'.hash('sha256','account:43:other-fixture').':endpoint:'.$path,array_column($rate->calls,0),true),'distinct client counter');
+        $rate->calls=[];
+        $anonymous=$post;unset($anonymous['gjp2']);
+        $check($guard->inspect($request($anonymous),$path)['decision']==='allow','anonymous request retains bounded quota');
+        $limits=array_column($rate->calls,1,0);
+        $check($limits[$ip.':anonymous']===120 && $limits[$ip.':anonymous:burst']===30 && $limits[$ip]===240,'anonymous and shared limits both enforced');
+        $rate->calls=[];$rate->deny=$ip;
+        $check($guard->inspect($request($other),$path)['reason']==='ip_rate_limit','shared ceiling remains mandatory');
+        $rate->calls=[];$rate->deny='ip:192.0.2.42:global';
+        $check($guard->inspect($request($other),$path)['reason']==='global_rate_limit','global ceiling remains mandatory');
+        $rate->calls=[];$rate->deny='';
+        $write='/sendgjthreadmessage';
+        $guard->inspect(new Request('POST',$write,[],$post,['REMOTE_ADDR'=>'192.0.2.42']),$write);
+        $limits=array_column($rate->calls,1,0);
+        $check($limits['ip:192.0.2.42:endpoint:'.$write]===60,'write policy unchanged');
+        $rate->calls=[];
+        $login='/logingjaccount';
+        $guard->inspect(new Request('POST',$login,[],['userName'=>'fixture'],['REMOTE_ADDR'=>'192.0.2.42']),$login);
+        $limits=array_column($rate->calls,1,0);
+        $check($limits['ip:192.0.2.42:endpoint:'.$login]===12,'login policy unchanged');
+        echo "shared-nat-policy: $checks OK\n";
+        return;
+    }
     foreach ($paths as $name) {
         $canonical = '/' . strtolower($name);
         $key = 'ip:192.0.2.42:endpoint:' . $canonical;
