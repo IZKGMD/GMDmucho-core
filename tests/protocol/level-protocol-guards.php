@@ -59,9 +59,9 @@ $checks = [
         'download preserves custom star values',
     ],
     [
-        __DIR__ . '/../../src/Level/LevelTransferService.php',
-        "stars'] ?? 0) > 0",
-        'rated level deletion guard',
+        __DIR__ . '/../../src/Level/LevelTransferRepository.php',
+        'AND stars = 0',
+        'atomic rated level deletion guard',
     ],
     [
         __DIR__ . '/../../src/Level/LevelRepository.php',
