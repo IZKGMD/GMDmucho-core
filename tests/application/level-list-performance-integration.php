@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__, 2) . '/vendor/autoload.php';
+$compiled = in_array('--compiled', $argv, true);
+require dirname(__DIR__, 2) . ($compiled ? '/compat/php7/domain.php' : '/vendor/autoload.php');
 
 use MuchoCore\Level\LevelRepository;
 use MuchoCore\Protocol\GdLevelListEncoder;
@@ -34,7 +35,8 @@ try {
     )');
     $db->exec('CREATE TABLE profiles (
         account_id BIGINT UNSIGNED PRIMARY KEY,
-        user_id BIGINT UNSIGNED NOT NULL
+        user_id BIGINT UNSIGNED NOT NULL,
+        UNIQUE KEY uq_fixture_user (user_id)
     )');
     $db->exec('CREATE TABLE songs (
         id BIGINT UNSIGNED PRIMARY KEY,
@@ -117,11 +119,47 @@ try {
         throw new RuntimeException('Client list wire regressed after projection optimization.');
     }
 
-    // Type=5 numeric search must retain profile join for count as well as list.
+    // Type=5 numeric search retains both legacy user and account ID semantics.
     $byUser = $repo->search(5, '222', 22, 0, 10, 0, []);
     if ($byUser['total'] !== 12 || count($byUser['levels']) !== 10) {
         throw new RuntimeException('User-ID search count changed when removing joins.');
     }
+
+    // The same numeric input may match one legacy user ID and another
+    // account ID. Both creators must remain in the exact count and page.
+    $db->exec("INSERT INTO accounts VALUES (222,'Collision'),(333,'NoProfile')");
+    $db->exec('INSERT INTO profiles VALUES (222,444)');
+    $db->exec("INSERT INTO levels(level_id,account_id,name,description,level_data,created_at)
+        VALUES (101,222,'Collision','', '', '2026-01-02 00:00:00'),
+               (102,333,'No profile','', '', '2026-01-02 00:00:00'),
+               (103,222,'Hidden','', '', '2026-01-02 00:00:00'),
+               (104,2,'Deleted','', '', '2026-01-02 00:00:00'),
+               (105,2,'Future','', '', '2026-01-02 00:00:00')");
+    $db->exec('UPDATE levels SET unlisted2=1 WHERE level_id=103');
+    $db->exec('UPDATE levels SET is_deleted=1 WHERE level_id=104');
+    $db->exec('UPDATE levels SET game_version=23 WHERE level_id=105');
+    $db->exec('CREATE INDEX idx_fixture_creator ON levels(account_id,is_deleted,is_unlisted,unlisted2)');
+    $collision = $repo->search(5,'222',22,0,10);
+    $last = $repo->search(5,'222',22,10,10);
+    $ids = array_map('intval',array_column(array_merge($collision['levels'],$last['levels']),'level_id'));
+    sort($ids);
+    if ($collision['total']!==13 || $last['total']!==13 || count($ids)!==13 ||
+        $ids!==array_merge(range(1,12),[101])) {
+        throw new RuntimeException('Creator ID collision or pagination regression.');
+    }
+    $missing = $repo->search(5,'333',22,0,1);
+    if ($missing['total']!==1 || (int)$missing['levels'][0]['level_id']!==102 ||
+        (int)$missing['levels'][0]['user_id']!==333) {
+        throw new RuntimeException('Creator without profile must remain searchable.');
+    }
+    $self = $repo->search(5,'2',22,0,10);
+    if ($self['total']!==12) {
+        throw new RuntimeException('Account-only creator search changed.');
+    }
+    $db->exec('DELETE FROM levels WHERE level_id>=101');
+    $db->exec('DELETE FROM profiles WHERE account_id=222');
+    $db->exec('DELETE FROM accounts WHERE account_id IN (222,333)');
+    echo "PASS creator search collision, visibility, missing profile and exact count\n";
 
     (require dirname(__DIR__, 2) . '/database/migrations/20260929_001_content_packs.php')($db);
     $db->exec("INSERT INTO mucho_gauntlets (id,name,level1,level2,level3,level4,level5)

@@ -231,7 +231,12 @@ final readonly class LevelRepository
                 if (!ctype_digit($search) || (int)$search <= 0) {
                     return ['levels' => [], 'total' => 0];
                 }
-                $where[] = '(p.user_id = :uid OR l.account_id = :aid)';
+                // Resolve the legacy user ID through the profile index, not a
+                // profile join for every matching level. Keep account-ID matches too.
+                $where[] = '(l.account_id = :aid OR l.account_id IN (
+                    SELECT creator_profile.account_id FROM profiles creator_profile
+                    WHERE creator_profile.user_id = :uid
+                ))';
                 $params['uid'] = (int)$search;
                 $params['aid'] = (int)$search;
                 break;
@@ -522,9 +527,6 @@ final readonly class LevelRepository
 
         // COUNT(*) should not pay for username and song metadata joins.
         $countFrom = "FROM levels l {$historyJoin}";
-        if ($type === 5 && ctype_digit($search)) {
-            $countFrom .= " LEFT JOIN profiles p ON p.account_id=l.account_id";
-        }
 
         $orderSql = $order;
 

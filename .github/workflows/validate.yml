@@ -803,7 +803,9 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3306
           TEST_DB_ROOT_PASSWORD: ci-migration-root
-        run: php tests/application/level-list-performance-integration.php
+        run: |
+          php tests/application/level-list-performance-integration.php
+          php tests/application/level-list-performance-integration.php --compiled
 
       - name: Verify experimental PHP7-native MariaDB bootstrap, accounts and GD wire
         env:
