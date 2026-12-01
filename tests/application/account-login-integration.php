@@ -69,6 +69,8 @@ try {
         metadata LONGTEXT NOT NULL
     ) ENGINE=InnoDB');
 
+    (require dirname(__DIR__, 2) . '/database/migrations/20260924_001_legacy_19_upload_sessions.php')($db);
+
     $insert = $db->prepare('INSERT INTO accounts
         (account_id,username,email,password_hash,gjp2_hash,is_active,is_banned)
         VALUES (:id,:username,:email,:password,:gjp2,:active,:banned)');
@@ -112,6 +114,8 @@ try {
     $add(5, 'BannedUser', 'banned-password', '', 1, 1);
     $add(6, 'InactiveUser', 'inactive-password', '', 0, 0);
     $add(7, 'BackfillFailureUser', 'backfill-failure-password');
+    $add(8, 'LegacySessionUser', 'legacy-session-password');
+    $add(9, 'BackfillRaceUser', 'original-password');
 
     $db->exec(<<<'SQL'
 CREATE TRIGGER fail_gjp2_backfill
@@ -125,16 +129,15 @@ BEGIN
 END
 SQL);
 
-    $controller = new AccountController(new AccountService(
-        $db,
-        new AccountRepository($db),
-        new JobQueue($db)
-    ));
+    $repository = new AccountRepository($db);
+    $service = new AccountService($db, $repository, new JobQueue($db));
+    $controller = new AccountController($service);
 
     $login = static function (
         string $username,
         string $plain = '',
-        string $gjp2 = ''
+        string $gjp2 = '',
+        string $udid = ''
     ) use ($controller) {
         return $controller->login(new Request(
             'POST',
@@ -146,6 +149,7 @@ SQL);
                 'gjp2' => $gjp2,
                 'gameVersion' => '22',
                 'binaryVersion' => '51',
+                'udid' => $udid,
             ],
             ['REMOTE_ADDR' => '192.0.2.10']
         ));
@@ -205,6 +209,54 @@ SQL);
         'SELECT gjp2_hash FROM accounts WHERE account_id=7'
     )->fetchColumn() === '',
         'failed GJP2 backfill leaves the existing empty credential unchanged');
+
+    // Simulate a password update between credential verification and backfill.
+    $stale = $repository->findByUsername('BackfillRaceUser');
+    $newPasswordHash = password_hash('replacement-password', PASSWORD_DEFAULT);
+    $db->prepare('UPDATE accounts SET password_hash=? WHERE account_id=9')->execute([$newPasswordHash]);
+    $candidate = password_hash('candidate-gjp2', PASSWORD_DEFAULT);
+    $repository->assignGjp2HashIfMissing(9, $candidate, $stale['password_hash']);
+    $check((string)$db->query('SELECT gjp2_hash FROM accounts WHERE account_id=9')->fetchColumn() === '',
+        'stale credential snapshot cannot backfill a rotated account');
+    $repository->assignGjp2HashIfMissing(9, $candidate, $newPasswordHash);
+    $check(hash_equals($candidate, (string)$db->query('SELECT gjp2_hash FROM accounts WHERE account_id=9')->fetchColumn()),
+        'current credential snapshot can backfill the missing GJP2');
+
+    $device = 'legacy-test-device';
+    $check(preg_match('/^8,[1-9][0-9]*$/D', $login('LegacySessionUser', 'legacy-session-password', '', $device)->body) === 1,
+        'legacy login with missing GJP2 succeeds');
+    $grant = $db->query('SELECT id,udid_hash FROM mucho_legacy_19_sessions WHERE account_id=8')->fetch();
+    $check(is_array($grant) && password_verify($device, $grant['udid_hash']),
+        'legacy grant is issued before optional GJP2 backfill');
+    $check((int)(new AccountAuthenticator($db))->authenticateLegacy19Upload(8, $device, '192.0.2.10')['account_id'] === 8,
+        'existing legacy upload credential remains accepted');
+
+    $db->exec("CREATE TRIGGER fail_legacy_grant BEFORE INSERT ON mucho_legacy_19_sessions FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated legacy grant insert failure'");
+    try {
+        $check(preg_match('/^8,[1-9][0-9]*$/D', $login('LegacySessionUser', 'legacy-session-password', '', 'replacement-device')->body) === 1,
+            'optional legacy grant failure does not break login');
+        $kept = $db->query('SELECT id,udid_hash FROM mucho_legacy_19_sessions WHERE account_id=8')->fetch();
+        $check($kept === $grant, 'failed grant replacement rolls back the deletion of the previous grant');
+    } finally {
+        $db->exec('DROP TRIGGER fail_legacy_grant');
+    }
+
+    $verified = $repository->findByUsername('LegacySessionUser');
+    $db->beginTransaction();
+    $db->prepare('UPDATE accounts SET password_hash=?,gjp2_hash=? WHERE account_id=8')->execute([
+        password_hash('rotated-password', PASSWORD_DEFAULT),
+        password_hash(sha1('rotated-password' . AccountService::GJP2_SALT), PASSWORD_DEFAULT),
+    ]);
+    $db->exec('DELETE FROM mucho_legacy_19_sessions WHERE account_id=8');
+    $db->commit();
+    $issue = new ReflectionMethod($service, 'rememberLegacy19UploadSession');
+    $issue->invoke($service, $verified, $device, '192.0.2.10');
+    $check((int)$db->query('SELECT COUNT(*) FROM mucho_legacy_19_sessions WHERE account_id=8')->fetchColumn() === 0,
+        'an already verified but stale login cannot recreate a revoked grant');
+    $check(!$db->inTransaction(), 'legacy grant operations leave no open transaction');
+    $check(preg_match('/^8,[1-9][0-9]*$/D', $login('LegacySessionUser', 'rotated-password', '', $device)->body) === 1
+        && (int)$db->query('SELECT COUNT(*) FROM mucho_legacy_19_sessions WHERE account_id=8')->fetchColumn() === 1,
+        'fresh login after rotation issues a new grant');
 
     // Post-authentication bookkeeping is best-effort. Removing these optional
     // stores must not turn a valid credential into a client-visible login error.

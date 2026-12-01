@@ -111,16 +111,6 @@ final class AccountService
             return '-1';
         }
         $accountId = (int) $account['account_id'];
-        if ($plainPasswordValid && $storedGjp2 === '') {
-            try {
-                $derivedGjp2 = sha1($password . self::GJP2_SALT);
-                $this->accounts->assignGjp2HashIfMissing($accountId,
-                    password_hash($derivedGjp2, PASSWORD_DEFAULT));
-            } catch (Throwable $e) {
-                error_log(sprintf('[MuchoCore Login] GJP2 backfill failed for account %d: %s: %s',
-                    $accountId, \get_class($e), $e->getMessage()));
-            }
-        }
         $userId = $this->accounts->ensureProfile($accountId);
         /*
          * Everything below this point is post-login bookkeeping.
@@ -149,9 +139,21 @@ final class AccountService
         $udid = trim($udid);
         if ($udid !== '' && strlen($udid) <= 255) {
             try {
-                $this->rememberLegacy19UploadSession($accountId, $udid, $ip);
+                $this->rememberLegacy19UploadSession($account, $udid, $ip);
             } catch (Throwable $e) {
                 error_log(sprintf('[MuchoCore Login] legacy upload session unavailable for account %d: %s: %s', $accountId, \get_class($e), $e->getMessage()));
+            }
+        }
+        // Issue the legacy grant against the verified credential snapshot
+        // before optional GJP2 backfill changes that snapshot.
+        if ($plainPasswordValid && $storedGjp2 === '') {
+            try {
+                $derivedGjp2 = sha1($password . self::GJP2_SALT);
+                $this->accounts->assignGjp2HashIfMissing($accountId,
+                    password_hash($derivedGjp2, PASSWORD_DEFAULT), $storedPass);
+            } catch (Throwable $e) {
+                error_log(sprintf('[MuchoCore Login] GJP2 backfill failed for account %d: %s: %s',
+                    $accountId, \get_class($e), $e->getMessage()));
             }
         }
         /*
@@ -167,24 +169,67 @@ final class AccountService
             password_verify($credential, self::DUMMY_PASSWORD_HASH);
         }
     }
-    private function rememberLegacy19UploadSession(int $accountId, string $udid, string $ip)
+    private function rememberLegacy19UploadSession(array $account, string $udid, string $ip)
     {
+        $accountId = (int)$account['account_id'];
         if ($accountId <= 0 || $udid === '' || $ip === '') {
             return;
         }
-        $cleanup = $this->pdo->prepare('DELETE FROM mucho_legacy_19_sessions
-             WHERE expires_at <= UTC_TIMESTAMP()
-                OR (
-                    account_id = :account_id
-                    AND ip_address = :ip_address
-                )');
-        $cleanup->execute(['account_id' => $accountId, 'ip_address' => $ip]);
-        $stmt = $this->pdo->prepare('INSERT INTO mucho_legacy_19_sessions
-                (account_id, udid_hash, ip_address, expires_at)
-             VALUES
-                (:account_id, :udid_hash, :ip_address,
-                 DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))');
-        $stmt->execute(['account_id' => $accountId, 'udid_hash' => password_hash($udid, PASSWORD_DEFAULT), 'ip_address' => $ip]);
+
+        // Hash outside the transaction; lock the account before changing its
+        // sessions, in the same order as password changes and recovery.
+        $udidHash = password_hash($udid, PASSWORD_DEFAULT);
+        $this->pdo->beginTransaction();
+        try {
+            $lock = $this->pdo->prepare(
+                'SELECT password_hash, gjp2_hash, is_active, is_banned
+                 FROM accounts WHERE account_id = ? FOR UPDATE'
+            );
+            $lock->execute([$accountId]);
+            $latest = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$latest || (int)$latest['is_active'] !== 1 || (int)$latest['is_banned'] !== 0
+                || !hash_equals((string)$account['password_hash'], (string)$latest['password_hash'])
+                || !hash_equals((string)($account['gjp2_hash'] ?? ''), (string)($latest['gjp2_hash'] ?? ''))) {
+                $this->pdo->rollBack();
+                return;
+            }
+
+            // Replacing a device grant is atomic; a failed INSERT preserves
+            // the prior valid grant. Do not lock unrelated account sessions.
+            $cleanup = $this->pdo->prepare(
+                'DELETE FROM mucho_legacy_19_sessions
+                 WHERE account_id = :account_id
+                   AND (ip_address = :ip_address OR expires_at <= UTC_TIMESTAMP())'
+            );
+            $cleanup->execute(['account_id' => $accountId, 'ip_address' => $ip]);
+
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO mucho_legacy_19_sessions
+                    (account_id, udid_hash, ip_address, expires_at)
+                 VALUES
+                    (:account_id, :udid_hash, :ip_address,
+                     DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))'
+            );
+            $stmt->execute([
+                'account_id' => $accountId,
+                'udid_hash' => $udidHash,
+                'ip_address' => $ip,
+            ]);
+            $this->pdo->commit();
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+
+        // Global expiry housekeeping is bounded and outside the account lock.
+        // Failure here cannot undo a successfully committed grant.
+        try {
+            $this->pdo->exec('DELETE FROM mucho_legacy_19_sessions WHERE expires_at <= UTC_TIMESTAMP() LIMIT 100');
+        } catch (Throwable $error) {
+            error_log('[MuchoCore Login] legacy session cleanup unavailable: ' . get_class($error));
+        }
     }
     private $pdo;
     private $accounts;

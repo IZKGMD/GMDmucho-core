@@ -30,13 +30,15 @@ final class AccountRepository
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }
-    public function assignGjp2HashIfMissing(int $accountId, string $gjp2Hash)
+    public function assignGjp2HashIfMissing(int $accountId, string $gjp2Hash, string $expectedPasswordHash)
     {
         $stmt = $this->pdo->prepare("UPDATE accounts
              SET gjp2_hash = :gjp2_hash
              WHERE account_id = :account_id
+               AND BINARY password_hash = :expected_password_hash
+               AND is_active = 1 AND is_banned = 0
                AND (gjp2_hash IS NULL OR gjp2_hash = '')");
-        $stmt->execute(['account_id' => $accountId, 'gjp2_hash' => $gjp2Hash]);
+        $stmt->execute(['account_id' => $accountId, 'gjp2_hash' => $gjp2Hash, 'expected_password_hash' => $expectedPasswordHash]);
     }
     public function usernameExists(string $username): bool
     {
