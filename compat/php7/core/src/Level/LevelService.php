@@ -41,14 +41,34 @@ final class LevelService
             // not splinter the cache or cause identical queries to hit SQL.
             // Keep the wire-version separate: 2.209 includes timestamp fields.
             $cacheInput = [];
-            foreach (['diff', 'len', 'original', 'coins', 'twoPlayer', 'star', 'noStar', 'featured', 'epic', 'mythic', 'legendary', 'song', 'customSong', 'uncompleted', 'onlyCompleted', 'gauntlet'] as $key) {
-                if (isset($input[$key]) && is_scalar($input[$key])) {
-                    $cacheInput[$key] = (string) $input[$key];
+            // Only collapse defaults that the repository treats identically.
+            foreach (['diff', 'len', 'original', 'coins', 'twoPlayer', 'star',
+                'noStar', 'featured', 'epic', 'mythic', 'legendary',
+                'song', 'customSong', 'uncompleted', 'onlyCompleted', 'gauntlet'] as $key) {
+                if (!isset($input[$key])) {
+                    continue;
+                }
+                $value = (string)$input[$key];
+                if (in_array($key, ['diff', 'len'], true)) {
+                    if ($value !== '-') {
+                        $cacheInput[$key] = $value;
+                    }
+                } elseif ($value !== '' && $value !== '0') {
+                    $cacheInput[$key] = $value;
                 }
             }
-            $cacheKey = 'mucho:levels:' . hash('sha256', \mucho7_json_encode(['type' => $type, 'page' => $page, 'game_version' => $gameVersion, 'binary_version' => $binaryVersion, 'demon_filter' => $demonFilter, 'search' => $search, 'input' => $cacheInput], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+            $cacheKey = 'mucho:levels:v2:' . hash('sha256', \mucho7_json_encode(['type' => $type, 'page' => $page, 'game_version' => $gameVersion, 'binary_version' => $binaryVersion, 'demon_filter' => $demonFilter, 'search' => $search, 'input' => $cacheInput], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
             $cacheStartedAt = RequestProfiler::clock();
-            $cached = $this->cache->get($cacheKey);
+            $cached = null;
+            try {
+                $cached = $this->cache->get($cacheKey);
+            } catch (\Throwable $error) {
+                error_log(sprintf(
+                    '[MuchoCore] request_id=%s level_cache_read_failed exception=%s',
+                    (string)($_SERVER['MUCHO_REQUEST_ID'] ?? '-'),
+                    get_class($error)
+                ));
+            }
             RequestProfiler::observe('cache_read', $cacheStartedAt);
             RequestProfiler::cacheHit($cached !== null);
             if ($cached !== null) {
@@ -68,13 +88,30 @@ final class LevelService
         if ($cacheable && $cacheKey !== '') {
             $ttl = max(1, min(300, (int) (getenv('MUCHO_LEVEL_CACHE_TTL') ?: 15)));
             $writeStartedAt = RequestProfiler::clock();
-            $this->cache->set($cacheKey, $encoded, $ttl);
+            try {
+                $this->cache->set($cacheKey, $encoded, $ttl);
+            } catch (\Throwable $error) {
+                error_log(sprintf(
+                    '[MuchoCore] request_id=%s level_cache_write_failed exception=%s',
+                    (string)($_SERVER['MUCHO_REQUEST_ID'] ?? '-'),
+                    get_class($error)
+                ));
+            }
             RequestProfiler::observe('cache_write', $writeStartedAt);
         }
         return $encoded;
     }
     private function cacheable(int $type, array $input): bool
     {
+        // Malformed filter values must never share a valid public cache key.
+        foreach (['diff', 'len', 'original', 'coins', 'twoPlayer', 'star',
+            'noStar', 'featured', 'epic', 'mythic', 'legendary', 'song',
+            'customSong', 'uncompleted', 'onlyCompleted', 'gauntlet',
+            'accountID', 'followed', 'completedLevels'] as $key) {
+            if (isset($input[$key]) && !is_scalar($input[$key])) {
+                return false;
+            }
+        }
         if (in_array($type, [5, 12, 13, 25, 26, 27], true)) {
             return false;
         }

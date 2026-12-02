@@ -71,17 +71,23 @@ final readonly class LevelService
             // not splinter the cache or cause identical queries to hit SQL.
             // Keep the wire-version separate: 2.209 includes timestamp fields.
             $cacheInput = [];
-            foreach ([
-                'diff', 'len', 'original', 'coins', 'twoPlayer', 'star',
+            // Only collapse defaults that the repository treats identically.
+            foreach (['diff', 'len', 'original', 'coins', 'twoPlayer', 'star',
                 'noStar', 'featured', 'epic', 'mythic', 'legendary',
-                'song', 'customSong', 'uncompleted', 'onlyCompleted',
-                'gauntlet',
-            ] as $key) {
-                if (isset($input[$key]) && is_scalar($input[$key])) {
-                    $cacheInput[$key] = (string)$input[$key];
+                'song', 'customSong', 'uncompleted', 'onlyCompleted', 'gauntlet'] as $key) {
+                if (!isset($input[$key])) {
+                    continue;
+                }
+                $value = (string)$input[$key];
+                if (in_array($key, ['diff', 'len'], true)) {
+                    if ($value !== '-') {
+                        $cacheInput[$key] = $value;
+                    }
+                } elseif ($value !== '' && $value !== '0') {
+                    $cacheInput[$key] = $value;
                 }
             }
-            $cacheKey = 'mucho:levels:' . hash(
+            $cacheKey = 'mucho:levels:v2:' . hash(
                 'sha256',
                 json_encode([
                     'type' => $type,
@@ -161,6 +167,15 @@ final readonly class LevelService
 
     private function cacheable(int $type, array $input): bool
     {
+        // Malformed filter values must never share a valid public cache key.
+        foreach (['diff', 'len', 'original', 'coins', 'twoPlayer', 'star',
+            'noStar', 'featured', 'epic', 'mythic', 'legendary', 'song',
+            'customSong', 'uncompleted', 'onlyCompleted', 'gauntlet',
+            'accountID', 'followed', 'completedLevels'] as $key) {
+            if (isset($input[$key]) && !is_scalar($input[$key])) {
+                return false;
+            }
+        }
         if (in_array($type, [5, 12, 13, 25, 26, 27], true)) {
             return false;
         }

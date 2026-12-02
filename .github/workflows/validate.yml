@@ -134,6 +134,8 @@ jobs:
           php tests/protocol/protocol-19-wire.php
           php tests/protocol/timely-download-wire.php
           php tests/protocol/timely-download-wire.php --php7
+          php tests/application/level-cache-contract.php
+          php tests/application/level-cache-contract.php --compiled
           php tests/protocol/social-wire.php
           php tests/application/message-mailbox-contract.php
           php tests/application/message-mailbox-contract.php --php7
