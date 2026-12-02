@@ -752,7 +752,9 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3306
           TEST_DB_ROOT_PASSWORD: ci-migration-root
-        run: php tests/application/registration-integrity-integration.php
+        run: |
+          php tests/application/registration-integrity-integration.php
+          php tests/application/registration-integrity-integration.php --compiled
 
       - name: Verify PHP 8 account login wire, GJP2 compatibility and failure isolation
         env:

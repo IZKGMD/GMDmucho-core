@@ -7,7 +7,11 @@ declare(strict_types=1);
  * The PDO test shim simulates stale uniqueness prechecks while the actual
  * duplicate is enforced by the database. No timing-dependent child processes.
  */
-require dirname(__DIR__, 2) . '/vendor/autoload.php';
+if (in_array('--compiled', $argv, true)) {
+    require dirname(__DIR__, 2) . '/compat/php7/domain.php';
+} else {
+    require dirname(__DIR__, 2) . '/vendor/autoload.php';
+}
 
 use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Account\AccountRepository;

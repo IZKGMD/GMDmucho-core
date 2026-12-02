@@ -125,7 +125,7 @@ $checks = [
     ],
     [
         __DIR__ . '/../../src/User/UserService.php',
-        'numericIdList((string)$raw, 1000)',
+        'numericIdList((string)$data[\'dinfo\'], 1000)',
         '2.1 demon info level id bound',
     ],
     [

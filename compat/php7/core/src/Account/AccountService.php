@@ -5,6 +5,7 @@ namespace MuchoCore\Account;
 
 use MuchoCore\Job\JobQueue;
 use PDO;
+use PDOException;
 use Throwable;
 final class AccountService
 {
@@ -57,13 +58,19 @@ final class AccountService
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();
             }
+            // Unique indexes are authoritative even after stale prechecks.
+            if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) {
+                if ($this->accounts->usernameExists($username)) return '-2';
+                if ($this->accounts->emailExists($email)) return '-3';
+                return '-1';
+            }
             throw $e;
         }
     }
     public function login(string $username, string $password, string $gjp2, string $ip, string $udid = ''): string
     {
         $username = trim($username);
-        if ($username === '' || strlen($username) > 20 || strlen($password) > 512 || strlen($gjp2) > 512) {
+        if ($username === '' || strlen($username) > 20 || ($password === '' && $gjp2 === '') || strlen($password) > 512 || strlen($gjp2) > 512) {
             return '-1';
         }
         $account = $this->accounts->findByUsername($username);
