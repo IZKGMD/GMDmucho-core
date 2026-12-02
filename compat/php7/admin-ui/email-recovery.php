@@ -7,11 +7,11 @@ $status = isset($_GET['email_status']) && is_string($_GET['email_status'])
     ? $_GET['email_status'] : '';
 $token = $kind === 'verify' ? (isset($_GET['email_verify']) ? $_GET['email_verify'] : '')
     : ($kind === 'reset' ? (isset($_GET['email_reset']) ? $_GET['email_reset'] : '') : '');
-$allowed = array('sent'=>'If that email is verified and email delivery is available, a recovery link will arrive shortly.',
+$allowed = array('sent'=>'If that email is verified and email delivery is available, a recovery link will be queued. On 5v.pl, the hosting mail queue may delay delivery. Check your inbox and spam folder.',
     'verified'=>'Recovery email confirmed. You can now recover your administrator password.',
     'changed'=>'Password changed. Sign in with your new password; 2FA is still required.',
     'invalid'=>'This link has expired, has been used, or is invalid.',
-    'verifyqueued'=>'Verification message submitted to the mail relay. Check your inbox and spam folder.');
+    'verifyqueued'=>'Verification message submitted to the mail relay. Delivery on 5v.pl may take a long time due to the hosting mail queue. Check your inbox and spam folder. The verification link is valid for 24 hours from the request.');
 $title = $kind === 'verify' ? 'Confirm recovery email'
     : ($kind === 'reset' ? 'Set a new administrator password'
     : ($kind === 'request' ? 'Forgot your password?' : 'Administrator recovery'));
@@ -39,7 +39,7 @@ a{color:#b6b4ff}.alert{border:1px solid #5e415c;padding:12px;border-radius:10px;
 <?php if($status!=='' && isset($allowed[$status])): ?>
 <p><?=h($allowed[$status])?></p>
 <?php elseif($kind==='verify' && mucho7_admin_mail_valid_token($token)): ?>
-<p>Confirm that this address may be used for future password recovery.</p>
+<p>Confirm that this address may be used for future password recovery. The verification link is valid for 24 hours from the request and can be used once.</p>
 <form method="post" action="<?=h($script)?>">
 <input type="hidden" name="csrf" value="<?=h(csrf())?>">
 <input type="hidden" name="action" value="admin-mail-verify-confirm">

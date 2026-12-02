@@ -108,6 +108,9 @@ mailAssert(count($emails)===1 && $emails[0][0]==='owner@example.test'
     'queued mail uses verified local sender and normalized recipient');
 preg_match('/email_verify=([a-f0-9]{64})/', $emails[0][2], $m);
 $verify = isset($m[1])?$m[1]:'';
+mailAssert(strpos($emails[0][2],'expires in 24 hours')!==false,'verification email states the 24-hour lifetime');
+mailAssert((int)$db->query("SELECT CAST(strftime('%s',verify_expires_at) AS INTEGER)-CAST(strftime('%s',verify_sent_at) AS INTEGER) FROM php7_admin_mail_recovery WHERE admin_id=1")->fetchColumn()===86400,
+    'verification token expires exactly 24 hours after issue');
 $hash = $db->query('SELECT verify_token_hash FROM php7_admin_mail_recovery WHERE admin_id=1')->fetchColumn();
 mailAssert(strlen($verify)===64 && $hash===hash('sha256',$verify),
     'only hashed verification token is stored');
@@ -115,7 +118,7 @@ mailAssert(mucho7_admin_mail_status($db,1)['verified_email']===null,
     'relay acceptance is not email verification');
 $db->exec("UPDATE php7_admin_mail_recovery SET verify_expires_at=datetime('now','-1 hour') WHERE admin_id=1");
 mailAssert(!mucho7_admin_mail_confirm($db,$verify),'expired verification token rejected');
-$db->exec("UPDATE php7_admin_mail_recovery SET verify_expires_at=datetime('now','+30 minutes') WHERE admin_id=1");
+$db->exec("UPDATE php7_admin_mail_recovery SET verify_expires_at=datetime('now','+1 minute') WHERE admin_id=1");
 mailAssert(mucho7_admin_mail_confirm($db,$verify),'one-time email confirmation');
 mailAssert(!mucho7_admin_mail_confirm($db,$verify),'verification replay rejected');
 mailAssert(mucho7_admin_mail_status($db,1)['verified_email']==='owner@example.test',
@@ -127,6 +130,8 @@ mailAssert(count($emails)===2,'verified owner receives reset message');
 preg_match('/email_reset=([a-f0-9]{64})/', $emails[1][2], $m);
 $reset = isset($m[1])?$m[1]:'';
 mailAssert(strlen($reset)===64,'reset link token generated');
+mailAssert(strpos($emails[1][2],'expires in 20 minutes')!==false && (int)$db->query("SELECT CAST(strftime('%s',reset_expires_at) AS INTEGER)-CAST(strftime('%s',reset_sent_at) AS INTEGER) FROM php7_admin_mail_recovery WHERE admin_id=1")->fetchColumn()===1200,
+    'password reset retains its short 20-minute lifetime');
 mailAssert(!mucho7_admin_mail_reset_password($db,$reset,'new-valid-password',
     'mismatched','192.0.2.12',$cfg),'password mismatch rejected');
 $db->exec("UPDATE php7_admin_mail_recovery SET reset_expires_at=datetime('now','-1 hour') WHERE admin_id=1");

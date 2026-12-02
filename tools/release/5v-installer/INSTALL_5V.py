@@ -328,7 +328,7 @@ def perform_install(cfg, *, prepare_clients: bool = True):
             elif mail_status == "verified":
                 print("The owner's email address is already confirmed.")
             else:
-                print("Email confirmation is pending. You can still recover your password through FTP.")
+                print("Email confirmation is pending. The 5v.pl mail queue may delay delivery. The verification link is valid for 24 hours from the request. You can still recover your password through FTP.")
                 print("To resend the email, open Administrators → Password recovery email in the admin panel.")
             write_checkpoint(ftp, identity, "complete")
             report["status"] = "admin_and_migration_ok"

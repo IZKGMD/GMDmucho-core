@@ -178,7 +178,7 @@ try {
                 isset($_SERVER['REMOTE_ADDR'])?$_SERVER['REMOTE_ADDR']:'',
                 $settings,$script);
             $_SESSION['notice']=$ok
-                ? 'Verification email submitted to the mail relay. Check your inbox and spam folder.'
+                ? 'Verification email submitted to the mail relay. Delivery may take a long time due to the 5v.pl mail queue. Check your inbox and spam folder. The verification link is valid for 24 hours from the request.'
                 : 'Mail relay did not accept the verification message. Use FTP owner recovery until delivery is confirmed.';
             header('Location: ?page=admins',true,303);exit;
         }

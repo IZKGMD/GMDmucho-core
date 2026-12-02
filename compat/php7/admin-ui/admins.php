@@ -17,6 +17,7 @@ if(!empty($mailStatus['verified_email']))$mailAddress=(string)$mailStatus['verif
 <section class="card" style="margin-bottom:18px">
 <h2>Password recovery email</h2>
 <p>On 5v.pl MuchoCore sends a confirmation email automatically through the hosting mail relay. No SMTP login or password is needed. Recovery is enabled only after you confirm the address from your inbox.</p>
+<p>Delivery may take a long time due to the 5v.pl mail queue. The verification link is valid for 24 hours from the request. Check your inbox and spam folder before resending: a new request invalidates the previous link.</p>
 <?php if(!empty($mailStatus['verified_email'])):?>
 <p><strong>Verified:</strong> <?=h($mailStatus['verified_email'])?></p>
 <?php elseif(!empty($mailStatus['pending_email'])):?>

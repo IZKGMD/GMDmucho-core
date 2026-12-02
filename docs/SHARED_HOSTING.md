@@ -519,7 +519,9 @@ the user does **not** enter SMTP credentials. This is best-effort and must not
 abort an otherwise successful installation.
 
 1. Check the address supplied during installation for a MuchoCore verification
-   link (and the spam folder). It expires after 30 minutes.
+   link (and the spam folder). It expires 24 hours after the request. Delivery
+   may take a long time due to the hosting mail queue. Avoid repeated resend
+   requests because each new verification invalidates the previous link.
 2. Confirm the link using the secure HTTPS browser form. Only then does the
    email become usable to reset a password.
 3. When needed, open `/mc/admin.php?email_recovery=1` or choose **Forgot

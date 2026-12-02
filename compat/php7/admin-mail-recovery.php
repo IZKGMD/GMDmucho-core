@@ -159,14 +159,14 @@ function mucho7_admin_mail_request_verify(PDO $db, $aid, $email, $ip, $settings,
     $link = mucho7_admin_mail_link($settings, $script, 'email_verify', $token);
     $q = $db->prepare('INSERT INTO php7_admin_mail_recovery
         (admin_id,pending_email,verify_token_hash,verify_expires_at,verify_sent_at)
-        VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE),UTC_TIMESTAMP())
+        VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 1440 MINUTE),UTC_TIMESTAMP())
         ON DUPLICATE KEY UPDATE pending_email=VALUES(pending_email),
         verify_token_hash=VALUES(verify_token_hash),verify_expires_at=VALUES(verify_expires_at),
         verify_sent_at=VALUES(verify_sent_at)');
     $q->execute(array((int)$aid, $email, $hash));
     $sent = mucho7_admin_mail_send($email, 'MuchoCore admin email verification',
         "Please confirm your administrator recovery email:\n\n".$link
-        ."\n\nThis link expires in 30 minutes and can be used only once.\n", $settings, $transport);
+        ."\n\nThis link expires in 24 hours and can be used only once.\n", $settings, $transport);
     if (!$sent) {
         $q = $db->prepare('UPDATE php7_admin_mail_recovery
             SET pending_email=NULL,verify_token_hash=NULL,verify_expires_at=NULL
