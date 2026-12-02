@@ -52,7 +52,7 @@ try{
         account_id INT,level_id INT,is_daily TINYINT,daily_id INT,
         percent INT,coins INT,attempts INT,clicks INT,play_time INT,
         progresses TEXT,created_at INT,updated_at INT,
-        UNIQUE KEY uq_score(account_id,level_id,is_daily)
+        UNIQUE KEY uq_mucho_level_score_account_level_daily(account_id,level_id,is_daily)
     ) ENGINE=InnoDB');
     $db->exec('CREATE TABLE mucho_score_integrity_events(
         score_type VARCHAR(32),score_id INT,
@@ -91,6 +91,13 @@ try{
         $insert->execute(array($id,77,$percent,1,'', $now-20,$now-$id));
     }
 
+    // Exercise the real upgrade twice on an existing legacy row.
+    $legacyId=(int)$db->query('SELECT score_id FROM mucho_level_scores WHERE account_id=1')->fetchColumn();
+    $migration = require $root . (getenv('MUCHO_SCORE_TEST_COMPILED')==='1' ? '/compat/php7/core/database/migrations/20261202_001_timely_score_identity.php' : '/database/migrations/20261202_001_timely_score_identity.php');
+    $migration($db);
+    $migration($db);
+    scoreReadCheck((int)$db->query('SELECT score_id FROM mucho_level_scores WHERE account_id=1')->fetchColumn()===$legacyId,
+        'timely migration preserves existing score identities');
     $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='0';
     $controller=new \MuchoCore\Score\LevelScoreController(
         $db,new \MuchoCore\Account\AccountAuthenticator($db)
@@ -152,6 +159,22 @@ try{
         'explicit zero persisted exactly once');
     scoreReadCheck((int)$db->query('SELECT COUNT(*) FROM mucho_level_scores')->fetchColumn()===$before+1,
         'exactly one new score created');
+    // Repeated rotations must not inherit another rotation's result.
+    foreach(array(array(11,95),array(100012,20),array(200013,40)) as $rotation){
+        $body=$controller->regular($req(1,array('type'=>'1','s10'=>(string)$rotation[0],'percent'=>(string)$rotation[1])))->body;
+        scoreReadCheck(strpos($body,':3:'.$rotation[1].':')!==false && substr_count($body,'1:Alice:')===1,
+            'independent score for rotation '.$rotation[0]);
+    }
+    scoreReadCheck((int)$db->query('SELECT COUNT(*) FROM mucho_level_scores WHERE account_id=1 AND is_daily=1')->fetchColumn()===3,
+        'one account can have three independent rotation records');
+    $body=$controller->regular($req(1,array('type'=>'1','s10'=>'100012')))->body;
+    scoreReadCheck(strpos($body,':3:20:')!==false && strpos($body,':3:95:')===false,
+        'read-only weekly table cannot return a prior daily result');
+    $body=$controller->regular($req(1,array('type'=>'1','s10'=>'999')))->body;
+    scoreReadCheck($body==='', 'unknown rotation has no inherited scores');
+    $body=$controller->regular($req(1,array('type'=>'1','s10'=>'0')))->body;
+    scoreReadCheck(strpos($body,':3:75:')!==false && strpos($body,':3:95:')===false,
+        'ordinary leaderboard remains isolated from rotations');
     // GD 2.209 platformer leaderboard uses the same client credentials.
     // Bad numeric identities and selectors MUST NOT be cast to valid values.
     $plat = new \MuchoCore\Score\PlatformerScoreController(

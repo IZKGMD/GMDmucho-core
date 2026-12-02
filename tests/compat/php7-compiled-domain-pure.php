@@ -59,7 +59,6 @@ $php8OnlyDiagnosticHashes=array(
     'src/Protocol/GdCommentEncoder.php'=>'0687a6e6be2335301b62c9b80b5762e226e48796776cb3f29c2d1d10965b032a',
     'src/Protocol/ProtocolText.php'=>'3f23cd6158b6dcc6116e871c6490948dc4a67aac66a5969e6ed0daa685a05a06',
     'src/Score/PlatformerScoreController.php'=>'1f739b4930cf2130f1e2d5f14fb0a91afef28ce43757af935bf515e2f1c15268',
-    'src/Score/LevelScoreController.php'=>'367f0e9770b752dabd20215f726e1d6948e8af8914c90763d6128d9769a4c3e8',
     'src/Social/ThreadService.php'=>'6c02aaedea8d04aaa02d78c2d3eff8be4bd39de3b12df8c0fe675cbc798d30ac',
     'tests/application/gd2209-thread-integration.php'=>'b838f85ee261ec00ae5df35898fad8a3c40a0b4bfddcfaf7338d017bd2b8fa32',
 );

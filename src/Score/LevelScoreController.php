@@ -115,7 +115,8 @@ final readonly class LevelScoreController
             $client = $request->clientVersion();
             return Response::text($this->leaderboard(
                 $accountId, $levelId, $isDaily, $type,
-                $client->effectiveGameVersion() >= 22 && $client->binaryVersion >= 51
+                $client->effectiveGameVersion() >= 22 && $client->binaryVersion >= 51,
+                $dailyId
             ));
         } catch (Throwable $e) {
             return Response::text('-1');
@@ -198,7 +199,6 @@ final readonly class LevelScoreController
             )
             ON DUPLICATE KEY UPDATE
                 score_id=LAST_INSERT_ID(score_id),
-                daily_id=IF(VALUES(percent)>=percent,VALUES(daily_id),daily_id),
                 coins=IF(VALUES(percent)>=percent,VALUES(coins),coins),
                 attempts=IF(VALUES(percent)>=percent,VALUES(attempts),attempts),
                 clicks=IF(VALUES(percent)>=percent,VALUES(clicks),clicks),
@@ -249,7 +249,8 @@ final readonly class LevelScoreController
         int $levelId,
         int $isDaily,
         int $type,
-        bool $relativeTime = false
+        bool $relativeTime = false,
+        int $dailyId = 0
     ): string {
         $params = [
             'level' => $levelId,
@@ -262,6 +263,12 @@ final readonly class LevelScoreController
             AND a.is_active=1
             AND a.is_banned=0
         ';
+
+        // A repeated level gets a separate leaderboard for each timely rotation.
+        if ($isDaily === 1) {
+            $where .= ' AND s.daily_id=:rotation';
+            $params['rotation'] = $dailyId;
+        }
 
         if (ScoreIntegrity::quarantineEnabled()) {
             $where .= "
@@ -321,7 +328,8 @@ final readonly class LevelScoreController
             WHERE " . $where . "
             ORDER BY
                 s.percent DESC,
-                s.updated_at ASC
+                s.updated_at ASC,
+                s.account_id ASC
             LIMIT 100
         ";
 

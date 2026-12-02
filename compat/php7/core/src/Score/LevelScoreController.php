@@ -108,7 +108,7 @@ final class LevelScoreController
             }
 
             return Response::text(
-                $this->leaderboard($accountId, $levelId, $isDaily, $type)
+                $this->leaderboard($accountId, $levelId, $isDaily, $type, $dailyId)
             );
         } catch (Throwable $e) {
             return Response::text('-1');
@@ -129,7 +129,7 @@ final class LevelScoreController
          * upsert so two first-time submissions cannot both observe "no row"
          * and race into a duplicate-key failure. Worse progress is a no-op.
          */
-        $q = $this->db->prepare("\n            INSERT INTO mucho_level_scores\n            (\n                account_id,\n                level_id,\n                is_daily,\n                daily_id,\n                percent,\n                coins,\n                attempts,\n                clicks,\n                play_time,\n                progresses,\n                created_at,\n                updated_at\n            )\n            VALUES\n            (\n                :account,\n                :level,\n                :is_daily,\n                :daily_id,\n                :percent,\n                :coins,\n                :attempts,\n                :clicks,\n                :play_time,\n                :progresses,\n                :created_at,\n                :updated_at\n            )\n            ON DUPLICATE KEY UPDATE\n                score_id=LAST_INSERT_ID(score_id),\n                daily_id=IF(VALUES(percent)>=percent,VALUES(daily_id),daily_id),\n                coins=IF(VALUES(percent)>=percent,VALUES(coins),coins),\n                attempts=IF(VALUES(percent)>=percent,VALUES(attempts),attempts),\n                clicks=IF(VALUES(percent)>=percent,VALUES(clicks),clicks),\n                play_time=IF(VALUES(percent)>=percent,VALUES(play_time),play_time),\n                progresses=IF(VALUES(percent)>=percent,VALUES(progresses),progresses),\n                updated_at=IF(VALUES(percent)>=percent,VALUES(updated_at),updated_at),\n                percent=GREATEST(percent,VALUES(percent))\n        ");
+        $q = $this->db->prepare("\n            INSERT INTO mucho_level_scores\n            (\n                account_id,\n                level_id,\n                is_daily,\n                daily_id,\n                percent,\n                coins,\n                attempts,\n                clicks,\n                play_time,\n                progresses,\n                created_at,\n                updated_at\n            )\n            VALUES\n            (\n                :account,\n                :level,\n                :is_daily,\n                :daily_id,\n                :percent,\n                :coins,\n                :attempts,\n                :clicks,\n                :play_time,\n                :progresses,\n                :created_at,\n                :updated_at\n            )\n            ON DUPLICATE KEY UPDATE\n                score_id=LAST_INSERT_ID(score_id),\n                coins=IF(VALUES(percent)>=percent,VALUES(coins),coins),\n                attempts=IF(VALUES(percent)>=percent,VALUES(attempts),attempts),\n                clicks=IF(VALUES(percent)>=percent,VALUES(clicks),clicks),\n                play_time=IF(VALUES(percent)>=percent,VALUES(play_time),play_time),\n                progresses=IF(VALUES(percent)>=percent,VALUES(progresses),progresses),\n                updated_at=IF(VALUES(percent)>=percent,VALUES(updated_at),updated_at),\n                percent=GREATEST(percent,VALUES(percent))\n        ");
         $q->execute(['account' => $accountId, 'level' => $levelId, 'is_daily' => $isDaily, 'daily_id' => $dailyId, 'percent' => $percent, 'coins' => $coins, 'attempts' => $attempts, 'clicks' => $clicks, 'play_time' => $playTime, 'progresses' => $progresses, 'created_at' => $now, 'updated_at' => $now]);
         if ($q->rowCount() === 0) {
             return null;
@@ -153,7 +153,8 @@ final class LevelScoreController
         int $accountId,
         int $levelId,
         int $isDaily,
-        int $type
+        int $type,
+        int $dailyId = 0
     ): string {
         $params = [
             'level' => $levelId,
@@ -166,6 +167,12 @@ final class LevelScoreController
             AND a.is_active=1
             AND a.is_banned=0
         ';
+
+        // A repeated level gets a separate leaderboard for each timely rotation.
+        if ($isDaily === 1) {
+            $where .= ' AND s.daily_id=:rotation';
+            $params['rotation'] = $dailyId;
+        }
 
         if (ScoreIntegrity::quarantineEnabled()) {
             $where .= "
@@ -225,7 +232,8 @@ final class LevelScoreController
             WHERE " . $where . "
             ORDER BY
                 s.percent DESC,
-                s.updated_at ASC
+                s.updated_at ASC,
+                s.account_id ASC
             LIMIT 100
         ";
 
