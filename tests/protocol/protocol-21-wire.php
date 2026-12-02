@@ -210,7 +210,7 @@ assertTrue(
 assertTrue(
     str_contains(
         $download,
-        '#'.GdHash::level($levelData).'#'.GdHash::metadata('42,7,0,123,3,0,123,0')
+        '#'.GdHash::level($levelData).'#'.GdHash::metadata('42,7,0,123,1,0,123,0')
     ),
     '2.1 level hashes match protocol inputs'
 );

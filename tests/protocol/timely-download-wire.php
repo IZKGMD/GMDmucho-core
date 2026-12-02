@@ -39,14 +39,32 @@ foreach ([[19, 0], [20, 27], [21, 35], [22, 47], [22, 51]] as [$version, $binary
     foreach ([false, true] as $extras) {
         $normal = $encoder->encode($level, $version, $extras, $binary);
         $parts = explode('#', $normal);
+        $normalCoinMeta = $version >= 21 ? 1 : 2;
         checkTimely(count($parts) === 3 && $parts[1] === sha1('Abc012xyzxI25fpAapCQg')
-            && $parts[2] === sha1('13,4,0,42,2,1,12345,0xI25fpAapCQg'),
-            "ordinary hashes unchanged: $version/$binary/" . (int)$extras);
+            && $parts[2] === sha1('13,4,0,42,' . $normalCoinMeta . ',1,12345,0xI25fpAapCQg'),
+            "ordinary hash follows protocol generation: $version/$binary/" . (int)$extras);
         foreach ([17, 100018, 200018] as $timelyId) {
             $actual = $encoder->encode($level, $version, $extras, $binary, $timelyId);
             $expected = $parts[0] . ':41:' . $timelyId . '#' . $parts[1]
                 . '#' . sha1('13,4,0,42,1,1,12345,' . $timelyId . 'xI25fpAapCQg');
             checkTimely($actual === $expected, "timely wire: $version/$binary/" . (int)$extras . "/$timelyId");
+        }
+    }
+}
+
+// Modern downloads distinguish user coin count from the verified flag.
+foreach ([21, 22] as $version) {
+    foreach ([0, 1, 3] as $verified) {
+        foreach ([0, 2, 3] as $coins) {
+            $fixture = array_merge($level, ['coins'=>$coins, 'coins_verified'=>$verified]);
+            $flag = (int)($verified > 0);
+            foreach ([0, 17] as $eventId) {
+                $wire = explode('#', $encoder->encode($fixture, $version, true, 51, $eventId));
+                checkTimely(strpos($wire[0], ':37:' . $coins . ':38:' . $flag . ':39:') !== false,
+                    "coin fields $version/$coins/$verified/$eventId");
+                checkTimely($wire[2] === sha1('13,4,0,42,' . $flag . ',1,12345,' . $eventId . 'xI25fpAapCQg'),
+                    "coin metadata $version/$coins/$verified/$eventId");
+            }
         }
     }
 }

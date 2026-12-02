@@ -57,6 +57,8 @@ final class GdLevelDownloadEncoder
 
         $wireDifficulty = $this->wireDifficulty((int)($level['difficulty'] ?? 0));
 
+        // GD 2.1+ hashes the verified-coins flag, not the coin count.
+        $verifiedCoins = $gameVersion >= 21 ? (int)((int)$level['coins_verified'] > 0) : $level['coins_verified'];
         $password = (string) $level['copy_password'];
 
         $encodedPassword = $gameVersion > 19
@@ -100,7 +102,7 @@ final class GdLevelDownloadEncoder
             35, $level['song_id'],
             36, $level['extra_string'],
             37, $level['coins'],
-            38, $level['coins_verified'],
+            38, $verifiedCoins,
             39, $level['requested_stars'],
             46, $level['wt'],
             47, $level['wt2'],
@@ -142,7 +144,7 @@ final class GdLevelDownloadEncoder
             $level['stars'],
             $level['demon'],
             $level['level_id'],
-            $timelyId > 0 ? $level['coins_verified'] : $level['coins'],
+            ($gameVersion >= 21 || $timelyId > 0) ? $verifiedCoins : $level['coins'],
             $level['featured'],
             $timelyId > 0 ? (preg_match('/^-?\d+$/D', $password) === 1 ? (int)$password : 0) : $password,
             max(0, $timelyId),

@@ -58,6 +58,7 @@ function mucho7_encode_download($level, $gameVersion, $binaryVersion, $extras = 
         $difficulty = $difficultyCodes[$difficulty];
 
     }
+    $verifiedCoins = $gameVersion >= 21 ? (int)((int)$level['coins_verified'] > 0) : (int)$level['coins_verified'];
     $plainPassword = (string)$level['copy_password'];
     $password = $gameVersion > 19
         ? mucho7_copy_password($plainPassword) : $plainPassword;
@@ -97,7 +98,7 @@ function mucho7_encode_download($level, $gameVersion, $binaryVersion, $extras = 
         35, (int)$level['song_id'],
         36, (string)$level['extra_string'],
         37, (int)$level['coins'],
-        38, (int)$level['coins_verified'],
+        38, $verifiedCoins,
         39, (int)$level['requested_stars'],
         46, (int)$level['wt'],
         47, (int)$level['wt2'],
@@ -119,7 +120,7 @@ function mucho7_encode_download($level, $gameVersion, $binaryVersion, $extras = 
     $metadata = implode(',', array(
         (string)$level['user_id'], (string)$level['stars'],
         (string)$level['demon'], (string)$level['level_id'],
-        (string)$level['coins'], (string)$level['featured'],
+        (string)($gameVersion >= 21 ? $verifiedCoins : $level['coins']), (string)$level['featured'],
         $plainPassword, '0'
     ));
     return implode(':', $fields)

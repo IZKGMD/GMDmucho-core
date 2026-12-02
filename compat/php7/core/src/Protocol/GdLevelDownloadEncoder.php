@@ -26,11 +26,13 @@ final class GdLevelDownloadEncoder
             $description = GdLegacyText::encodeDescriptionForResponse($description, $gameVersion);
         }
         $wireDifficulty = $this->wireDifficulty((int) ($level['difficulty'] ?? 0));
+        // GD 2.1+ hashes the verified-coins flag, not the coin count.
+        $verifiedCoins = $gameVersion >= 21 ? (int)((int)$level['coins_verified'] > 0) : $level['coins_verified'];
         $password = (string) $level['copy_password'];
         $encodedPassword = $gameVersion > 19 ? GdXor::copyPassword($password) : $password;
         $uploadDate = (new DateTimeImmutable((string) $level['created_at']))->format('d-m-Y G-i');
         $updateDate = (new DateTimeImmutable((string) $level['updated_at']))->format('d-m-Y G-i');
-        $fields = [1, $level['level_id'], 2, ProtocolText::field($level['name'], 64), 3, ProtocolText::field($description, 8192), 4, $levelString, 5, $level['level_version'], 6, $level['user_id'], 8, 10, 9, $wireDifficulty, 10, $level['downloads'], 11, 1, 12, $level['audio_track'], 13, $level['game_version'], 14, $level['likes'], 17, $level['demon'], 43, $level['demon_difficulty'], 25, $level['auto_level'], 18, $level['stars'], 19, $level['featured'], 42, $level['epic'], 45, $level['object_count'], 15, $level['length'], 30, $level['original_level_id'], 31, $level['two_player'], 28, $uploadDate, 29, $updateDate, 35, $level['song_id'], 36, $level['extra_string'], 37, $level['coins'], 38, $level['coins_verified'], 39, $level['requested_stars'], 46, $level['wt'], 47, $level['wt2'], 48, $level['settings_string'] ?? '', 40, $level['ldm'], 27, $encodedPassword, 52, $level['song_ids'] ?? '', 53, $level['sfx_ids'] ?? '', 57, $level['ts']];
+        $fields = [1, $level['level_id'], 2, ProtocolText::field($level['name'], 64), 3, ProtocolText::field($description, 8192), 4, $levelString, 5, $level['level_version'], 6, $level['user_id'], 8, 10, 9, $wireDifficulty, 10, $level['downloads'], 11, 1, 12, $level['audio_track'], 13, $level['game_version'], 14, $level['likes'], 17, $level['demon'], 43, $level['demon_difficulty'], 25, $level['auto_level'], 18, $level['stars'], 19, $level['featured'], 42, $level['epic'], 45, $level['object_count'], 15, $level['length'], 30, $level['original_level_id'], 31, $level['two_player'], 28, $uploadDate, 29, $updateDate, 35, $level['song_id'], 36, $level['extra_string'], 37, $level['coins'], 38, $verifiedCoins, 39, $level['requested_stars'], 46, $level['wt'], 47, $level['wt2'], 48, $level['settings_string'] ?? '', 40, $level['ldm'], 27, $encodedPassword, 52, $level['song_ids'] ?? '', 53, $level['sfx_ids'] ?? '', 57, $level['ts']];
         if ($gameVersion >= 22 && $binaryVersion >= 51) {
             $fields[] = 62;
             $fields[] = (new DateTimeImmutable((string) $level['created_at'], new \DateTimeZone('UTC')))->getTimestamp();
@@ -55,7 +57,7 @@ final class GdLevelDownloadEncoder
             $level['stars'],
             $level['demon'],
             $level['level_id'],
-            $timelyId > 0 ? $level['coins_verified'] : $level['coins'],
+            ($gameVersion >= 21 || $timelyId > 0) ? $verifiedCoins : $level['coins'],
             $level['featured'],
             $timelyId > 0 ? (preg_match('/^-?\d+$/D', $password) === 1 ? (int)$password : 0) : $password,
             max(0, $timelyId),

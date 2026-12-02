@@ -59,6 +59,8 @@ foreach ([47, 51] as $binary) {
         'binaryVersion' => (string)$binary
     ]);
     $expected = $modern->encode($row, 22, false, $binary);
+    checkDownload(substr($actual, -40) === sha1('13,4,0,42,1,1,12345,0xI25fpAapCQg'),
+        'verified coin flag must be used in the native metadata hash');
     checkDownload($actual === $expected,
         'downloadGJLevel GD wire parity failed for binaryVersion=' . $binary);
     if ($binary === 51) {
@@ -66,6 +68,13 @@ foreach ([47, 51] as $binary) {
             'GD 2.209 download epoch metadata missing');
     }
 }
+$pdo->exec('UPDATE levels SET coins_verified=0 WHERE level_id=42');
+$unverified = mucho7_download($pdo, ['levelID'=>'42','gameVersion'=>'22','binaryVersion'=>'51']);
+checkDownload($unverified === $modern->encode(array_merge($row,['coins_verified'=>0]),22,false,51)
+    && substr($unverified,-40) === sha1('13,4,0,42,0,1,12345,0xI25fpAapCQg'),
+    'unverified coins must not affect metadata hash');
+$pdo->exec('UPDATE levels SET coins_verified=1 WHERE level_id=42');
+
 // Native 2.209 can list an existing level whose stored levelString is over
 // 1 MiB. Such a level must also download successfully on shared hosting.
 $updateData = $pdo->prepare('UPDATE levels SET level_data=? WHERE level_id=42');
