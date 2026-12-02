@@ -10,6 +10,7 @@ namespace MuchoCore\Moderation;
 use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Cache\CacheInterface;
 use RuntimeException;
+use Throwable;
 final class ModerationService
 {
     const MODERATOR_ROLES = ['moderator', 'elder_moderator', 'owner'];
@@ -36,16 +37,20 @@ final class ModerationService
             throw new RuntimeException('Moderator role required');
         }
         if (in_array($role, self::DIRECT_RATE_ROLES, true)) {
-            $author = $this->repository->applyFullRate($levelId, $stars, $featureTier, $coinsVerified);
-            if ($author === null) {
-                throw new RuntimeException('Level not found');
-            }
-            $this->cache->deletePrefix('mucho:levels:');
-            $this->repository->logAction($accountId, $levelId, 'RATE_APPLIED', ['stars' => $stars, 'feature_tier' => $featureTier, 'coins_verified' => $coinsVerified, 'author_account_id' => $author]);
+            $this->repository->atomic(function () use ($accountId, $levelId, $stars, $featureTier, $coinsVerified) {
+                $author = $this->repository->applyFullRate($levelId, $stars, $featureTier, $coinsVerified);
+                if ($author === null) {
+                    throw new RuntimeException('Level not found');
+                }
+                $this->repository->logAction($accountId, $levelId, 'RATE_APPLIED', ['stars' => $stars, 'feature_tier' => $featureTier, 'coins_verified' => $coinsVerified, 'author_account_id' => $author]);
+            });
+            $this->invalidateCache();
             return;
         }
-        $this->repository->recordSuggestion($levelId, $accountId, $stars, $featureTier, $coinsVerified);
-        $this->repository->logAction($accountId, $levelId, 'SUGGESTION_SENT', ['stars' => $stars, 'feature_tier' => $featureTier, 'coins_verified' => $coinsVerified]);
+        $this->repository->atomic(function () use ($levelId, $accountId, $stars, $featureTier, $coinsVerified) {
+            $this->repository->recordSuggestion($levelId, $accountId, $stars, $featureTier, $coinsVerified);
+            $this->repository->logAction($accountId, $levelId, 'SUGGESTION_SENT', ['stars' => $stars, 'feature_tier' => $featureTier, 'coins_verified' => $coinsVerified]);
+        });
     }
     public function rateStars(int $accountId, string $gjp, int $levelId, int $stars)
     {
@@ -55,12 +60,14 @@ final class ModerationService
         if (!in_array($role, self::DIRECT_RATE_ROLES, true)) {
             throw new RuntimeException('Direct rate permission required');
         }
-        $author = $this->repository->applyStarRate($levelId, $stars);
-        if ($author === null) {
-            throw new RuntimeException('Level not found');
-        }
-        $this->cache->deletePrefix('mucho:levels:');
-        $this->repository->logAction($accountId, $levelId, 'STAR_RATE_APPLIED', ['stars' => $stars, 'author_account_id' => $author]);
+        $this->repository->atomic(function () use ($accountId, $levelId, $stars) {
+            $author = $this->repository->applyStarRate($levelId, $stars);
+            if ($author === null) {
+                throw new RuntimeException('Level not found');
+            }
+            $this->repository->logAction($accountId, $levelId, 'STAR_RATE_APPLIED', ['stars' => $stars, 'author_account_id' => $author]);
+        });
+        $this->invalidateCache();
     }
     public function rateDemon(int $accountId, string $gjp, int $levelId, int $rating)
     {
@@ -72,11 +79,13 @@ final class ModerationService
         if (!in_array($role, self::MODERATOR_ROLES, true)) {
             throw new RuntimeException('Demon rate permission required');
         }
-        if (!$this->repository->applyDemonDifficulty($levelId, $rating)) {
-            throw new RuntimeException('Level not found');
-        }
-        $this->cache->deletePrefix('mucho:levels:');
-        $this->repository->logAction($accountId, $levelId, 'DEMON_DIFFICULTY_APPLIED', ['rating' => $rating]);
+        $this->repository->atomic(function () use ($accountId, $levelId, $rating) {
+            if (!$this->repository->applyDemonDifficulty($levelId, $rating)) {
+                throw new RuntimeException('Level not found');
+            }
+            $this->repository->logAction($accountId, $levelId, 'DEMON_DIFFICULTY_APPLIED', ['rating' => $rating]);
+        });
+        $this->invalidateCache();
     }
     public function reportLevel(int $levelId, string $reporterHash): int
     {
@@ -85,6 +94,15 @@ final class ModerationService
         }
         return $this->repository->reportLevel($levelId, $reporterHash);
     }
+    private function invalidateCache()
+    {
+        try {
+            $this->cache->deletePrefix('mucho:levels:');
+        } catch (Throwable $error) {
+            error_log('[MuchoCore] moderation_cache_invalidation_failed ' . get_class($error));
+        }
+    }
+
     private function validateStars(int $stars)
     {
         if ($stars < 1 || $stars > 10) {

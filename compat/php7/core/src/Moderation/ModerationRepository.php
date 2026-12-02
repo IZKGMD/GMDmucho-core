@@ -8,12 +8,40 @@ declare (strict_types=1);
 namespace MuchoCore\Moderation;
 
 use PDO;
+use RuntimeException;
+use Throwable;
 final class ModerationRepository
 {
     public function __construct(PDO $pdo)
     {
         $this->pdo = $pdo;
     }
+    /** Keep rating, creator points and audit entries in one owned transaction. */
+    public function atomic(callable $operation)
+    {
+        if ($this->pdo->inTransaction() || !$this->pdo->beginTransaction()) {
+            throw new RuntimeException('Rating requires its own transaction.');
+        }
+        try {
+            $operation();
+            if (!$this->pdo->commit()) {
+                throw new RuntimeException('Rating commit failed.');
+            }
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function execute($statement, array $params)
+    {
+        if ($statement === false || !$statement->execute($params)) {
+            throw new RuntimeException('Moderation database statement failed.');
+        }
+    }
+
     public function getAccountRole(int $accountId): string
     {
         $q = $this->pdo->prepare('SELECT COALESCE(r.code, \'user\') AS role
@@ -24,7 +52,7 @@ final class ModerationRepository
                AND is_active=1
                AND is_banned=0
              LIMIT 1');
-        $q->execute(['id' => $accountId]);
+        $this->execute($q, ['id' => $accountId]);
         return strtolower((string) ($q->fetchColumn() ?: 'user'));
     }
     public function levelExists(int $levelId): bool
@@ -34,7 +62,7 @@ final class ModerationRepository
              WHERE level_id=:id
                AND is_deleted=0
              LIMIT 1');
-        $q->execute(['id' => $levelId]);
+        $this->execute($q, ['id' => $levelId]);
         return (bool) $q->fetchColumn();
     }
     public function recordSuggestion(int $levelId, int $accountId, int $stars, int $featureTier, int $coinsVerified)
@@ -55,7 +83,7 @@ final class ModerationRepository
                 :feature,
                 :coins
              )');
-        $q->execute(['level' => $levelId, 'account' => $accountId, 'stars' => $stars, 'feature' => $featureTier, 'coins' => $coinsVerified]);
+        $this->execute($q, ['level' => $levelId, 'account' => $accountId, 'stars' => $stars, 'feature' => $featureTier, 'coins' => $coinsVerified]);
     }
     public function applyFullRate(int $levelId, int $stars, int $featureTier, int $coinsVerified)
     {
@@ -90,10 +118,12 @@ final class ModerationRepository
                 demon=:demon,
                 featured=:featured,
                 epic=:epic,
-                coins_verified=:coins
+                coins_verified=:coins,
+                requested_stars=0,
+                updated_at=NOW()
              WHERE level_id=:id
                AND is_deleted=0');
-        $q->execute(['keep_demon' => $demon, 'stars' => $stars, 'difficulty' => $difficulty, 'auto' => $auto, 'demon' => $demon, 'featured' => $featured, 'epic' => $epic, 'coins' => $coinsVerified, 'id' => $levelId]);
+        $this->execute($q, ['keep_demon' => $demon, 'stars' => $stars, 'difficulty' => $difficulty, 'auto' => $auto, 'demon' => $demon, 'featured' => $featured, 'epic' => $epic, 'coins' => $coinsVerified, 'id' => $levelId]);
         $this->recalculateCreatorPoints($author);
         return $author;
     }
@@ -113,10 +143,12 @@ final class ModerationRepository
                 stars=:stars,
                 difficulty=:difficulty,
                 auto_level=:auto,
-                demon=:demon
+                demon=:demon,
+                requested_stars=0,
+                updated_at=NOW()
              WHERE level_id=:id
                AND is_deleted=0');
-        $q->execute(['keep_demon' => $demon, 'stars' => $stars, 'difficulty' => $difficulty, 'auto' => $auto, 'demon' => $demon, 'id' => $levelId]);
+        $this->execute($q, ['keep_demon' => $demon, 'stars' => $stars, 'difficulty' => $difficulty, 'auto' => $auto, 'demon' => $demon, 'id' => $levelId]);
         $this->recalculateCreatorPoints($author);
         return $author;
     }
@@ -179,6 +211,10 @@ final class ModerationRepository
             }
             return 10;
         })();
+        $author = $this->author($levelId);
+        if ($author === null) {
+            return false;
+        }
         $q = $this->pdo->prepare('UPDATE levels
              SET
                 stars=:stars,
@@ -186,10 +222,13 @@ final class ModerationRepository
                 difficulty=50,
                 auto_level=0,
                 demon_difficulty=:difficulty,
-                custom_difficulty=:custom_difficulty
+                custom_difficulty=:custom_difficulty,
+                requested_stars=0,
+                updated_at=NOW()
              WHERE level_id=:id
                AND is_deleted=0');
-        $q->execute(['stars' => $stars, 'difficulty' => $difficulty, 'custom_difficulty' => $customDifficulty, 'id' => $levelId]);
+        $this->execute($q, ['stars' => $stars, 'difficulty' => $difficulty, 'custom_difficulty' => $customDifficulty, 'id' => $levelId]);
+        $this->recalculateCreatorPoints($author);
         return $q->rowCount() === 1 || $this->levelExists($levelId);
     }
     public function reportLevel(int $levelId, string $reporterHash): int
@@ -200,7 +239,7 @@ final class ModerationRepository
         $q = $this->pdo->prepare('INSERT IGNORE INTO mucho_level_reports
              (level_id,reporter_hash)
              VALUES (:level,:reporter)');
-        $q->execute(['level' => $levelId, 'reporter' => $reporterHash]);
+        $this->execute($q, ['level' => $levelId, 'reporter' => $reporterHash]);
         if ($q->rowCount() !== 1) {
             return 0;
         }
@@ -208,6 +247,12 @@ final class ModerationRepository
     }
     public function recalculateCreatorPoints(int $authorAccountId)
     {
+        if ($this->pdo->inTransaction()) {
+            // Serialize recalculation for concurrent ratings of the same creator.
+            $lock = $this->pdo->prepare('SELECT account_id FROM profiles WHERE account_id=:account FOR UPDATE');
+            $this->execute($lock, ['account'=>$authorAccountId]);
+            $lock->closeCursor();
+        }
         $q = $this->pdo->prepare('SELECT
                 COALESCE(
                     SUM(
@@ -228,12 +273,12 @@ final class ModerationRepository
              FROM levels
              WHERE account_id=:account
                AND is_deleted=0');
-        $q->execute(['account' => $authorAccountId]);
+        $this->execute($q, ['account' => $authorAccountId]);
         $cp = (int) $q->fetchColumn();
         $q = $this->pdo->prepare('UPDATE profiles
              SET creator_points=:cp
              WHERE account_id=:account');
-        $q->execute(['cp' => $cp, 'account' => $authorAccountId]);
+        $this->execute($q, ['cp' => $cp, 'account' => $authorAccountId]);
     }
     public function logAction(int $moderatorAccountId, int $levelId, string $action, array $details)
     {
@@ -251,7 +296,7 @@ final class ModerationRepository
                 :action,
                 :details
              )');
-        $q->execute(['moderator' => $moderatorAccountId, 'level' => $levelId, 'action' => $action, 'details' => \mucho7_json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
+        $this->execute($q, ['moderator' => $moderatorAccountId, 'level' => $levelId, 'action' => $action, 'details' => \mucho7_json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)]);
     }
     private function author(int $levelId)
     {
@@ -259,8 +304,8 @@ final class ModerationRepository
              FROM levels
              WHERE level_id=:id
                AND is_deleted=0
-             LIMIT 1');
-        $q->execute(['id' => $levelId]);
+             LIMIT 1' . ($this->pdo->inTransaction() ? ' FOR UPDATE' : ''));
+        $this->execute($q, ['id' => $levelId]);
         $id = $q->fetchColumn();
         return $id === false ? null : (int) $id;
     }

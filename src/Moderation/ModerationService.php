@@ -12,6 +12,7 @@ namespace MuchoCore\Moderation;
 use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Cache\CacheInterface;
 use RuntimeException;
+use Throwable;
 
 final readonly class ModerationService
 {
@@ -88,55 +89,58 @@ final readonly class ModerationService
                 true
             )
         ) {
-            $author=$this->repository
-                ->applyFullRate(
+            $this->repository->atomic(function () use ($accountId, $levelId, $stars, $featureTier, $coinsVerified) {
+                $author=$this->repository
+                    ->applyFullRate(
+                        $levelId,
+                        $stars,
+                        $featureTier,
+                        $coinsVerified
+                    );
+
+                if ($author === null) {
+                    throw new RuntimeException(
+                        'Level not found'
+                    );
+                }
+
+                $this->repository->logAction(
+                    $accountId,
                     $levelId,
-                    $stars,
-                    $featureTier,
-                    $coinsVerified
+                    'RATE_APPLIED',
+                    [
+                        'stars'=>$stars,
+                        'feature_tier'=>$featureTier,
+                        'coins_verified'=>$coinsVerified,
+                        'author_account_id'=>$author
+                    ]
                 );
 
-            if ($author === null) {
-                throw new RuntimeException(
-                    'Level not found'
-                );
-            }
+            });
+            $this->invalidateCache();
+            return;
+        }
 
-            $this->cache->deletePrefix('mucho:levels:');
+        $this->repository->atomic(function () use ($levelId, $accountId, $stars, $featureTier, $coinsVerified) {
+            $this->repository->recordSuggestion(
+                $levelId,
+                $accountId,
+                $stars,
+                $featureTier,
+                $coinsVerified
+            );
 
             $this->repository->logAction(
                 $accountId,
                 $levelId,
-                'RATE_APPLIED',
+                'SUGGESTION_SENT',
                 [
                     'stars'=>$stars,
                     'feature_tier'=>$featureTier,
-                    'coins_verified'=>$coinsVerified,
-                    'author_account_id'=>$author
+                    'coins_verified'=>$coinsVerified
                 ]
             );
-
-            return;
-        }
-
-        $this->repository->recordSuggestion(
-            $levelId,
-            $accountId,
-            $stars,
-            $featureTier,
-            $coinsVerified
-        );
-
-        $this->repository->logAction(
-            $accountId,
-            $levelId,
-            'SUGGESTION_SENT',
-            [
-                'stars'=>$stars,
-                'feature_tier'=>$featureTier,
-                'coins_verified'=>$coinsVerified
-            ]
-        );
+        });
     }
 
     public function rateStars(
@@ -167,29 +171,30 @@ final readonly class ModerationService
             );
         }
 
-        $author=$this->repository
-            ->applyStarRate(
+        $this->repository->atomic(function () use ($accountId, $levelId, $stars) {
+            $author=$this->repository
+                ->applyStarRate(
+                    $levelId,
+                    $stars
+                );
+
+            if ($author === null) {
+                throw new RuntimeException(
+                    'Level not found'
+                );
+            }
+
+            $this->repository->logAction(
+                $accountId,
                 $levelId,
-                $stars
+                'STAR_RATE_APPLIED',
+                [
+                    'stars'=>$stars,
+                    'author_account_id'=>$author
+                ]
             );
-
-        if ($author === null) {
-            throw new RuntimeException(
-                'Level not found'
-            );
-        }
-
-        $this->cache->deletePrefix('mucho:levels:');
-
-        $this->repository->logAction(
-            $accountId,
-            $levelId,
-            'STAR_RATE_APPLIED',
-            [
-                'stars'=>$stars,
-                'author_account_id'=>$author
-            ]
-        );
+        });
+        $this->invalidateCache();
     }
 
     public function rateDemon(
@@ -224,28 +229,29 @@ final readonly class ModerationService
             );
         }
 
-        if (
-            !$this->repository
-                ->applyDemonDifficulty(
-                    $levelId,
-                    $rating
-                )
-        ) {
-            throw new RuntimeException(
-                'Level not found'
+        $this->repository->atomic(function () use ($accountId, $levelId, $rating) {
+            if (
+                !$this->repository
+                    ->applyDemonDifficulty(
+                        $levelId,
+                        $rating
+                    )
+            ) {
+                throw new RuntimeException(
+                    'Level not found'
+                );
+            }
+
+            $this->repository->logAction(
+                $accountId,
+                $levelId,
+                'DEMON_DIFFICULTY_APPLIED',
+                [
+                    'rating'=>$rating
+                ]
             );
-        }
-
-        $this->cache->deletePrefix('mucho:levels:');
-
-        $this->repository->logAction(
-            $accountId,
-            $levelId,
-            'DEMON_DIFFICULTY_APPLIED',
-            [
-                'rating'=>$rating
-            ]
-        );
+        });
+        $this->invalidateCache();
     }
 
     public function reportLevel(
@@ -261,6 +267,15 @@ final readonly class ModerationService
                 $levelId,
                 $reporterHash
             );
+    }
+
+    private function invalidateCache(): void
+    {
+        try {
+            $this->cache->deletePrefix('mucho:levels:');
+        } catch (Throwable $error) {
+            error_log('[MuchoCore] moderation_cache_invalidation_failed ' . get_class($error));
+        }
     }
 
     private function validateStars(

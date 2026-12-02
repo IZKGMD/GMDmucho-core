@@ -10,12 +10,40 @@ declare(strict_types=1);
 namespace MuchoCore\Moderation;
 
 use PDO;
+use RuntimeException;
+use Throwable;
 
 final readonly class ModerationRepository
 {
     public function __construct(
         private PDO $pdo
     ) {}
+
+    /** Keep rating, creator points and audit entries in one owned transaction. */
+    public function atomic(callable $operation): void
+    {
+        if ($this->pdo->inTransaction() || !$this->pdo->beginTransaction()) {
+            throw new RuntimeException('Rating requires its own transaction.');
+        }
+        try {
+            $operation();
+            if (!$this->pdo->commit()) {
+                throw new RuntimeException('Rating commit failed.');
+            }
+        } catch (Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
+
+    private function execute($statement, array $params): void
+    {
+        if ($statement === false || !$statement->execute($params)) {
+            throw new RuntimeException('Moderation database statement failed.');
+        }
+    }
 
     public function getAccountRole(int $accountId): string
     {
@@ -30,7 +58,7 @@ final readonly class ModerationRepository
              LIMIT 1'
         );
 
-        $q->execute(['id'=>$accountId]);
+        $this->execute($q, ['id'=>$accountId]);
 
         return strtolower(
             (string)($q->fetchColumn() ?: 'user')
@@ -47,7 +75,7 @@ final readonly class ModerationRepository
              LIMIT 1'
         );
 
-        $q->execute(['id'=>$levelId]);
+        $this->execute($q, ['id'=>$levelId]);
 
         return (bool)$q->fetchColumn();
     }
@@ -78,7 +106,7 @@ final readonly class ModerationRepository
              )'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'level'=>$levelId,
             'account'=>$accountId,
             'stars'=>$stars,
@@ -131,7 +159,7 @@ final readonly class ModerationRepository
                AND is_deleted=0'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'keep_demon'=>$demon,
             'stars'=>$stars,
             'difficulty'=>$difficulty,
@@ -178,7 +206,7 @@ final readonly class ModerationRepository
                AND is_deleted=0'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'keep_demon'=>$demon,
             'stars'=>$stars,
             'difficulty'=>$difficulty,
@@ -244,7 +272,7 @@ final readonly class ModerationRepository
                AND is_deleted=0'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'stars'=>$stars,
             'difficulty'=>$difficulty,
             'custom_difficulty'=>$customDifficulty,
@@ -271,7 +299,7 @@ final readonly class ModerationRepository
              VALUES (:level,:reporter)'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'level'=>$levelId,
             'reporter'=>$reporterHash
         ]);
@@ -286,6 +314,12 @@ final readonly class ModerationRepository
     public function recalculateCreatorPoints(
         int $authorAccountId
     ): void {
+        if ($this->pdo->inTransaction()) {
+            // Serialize recalculation for concurrent ratings of the same creator.
+            $lock = $this->pdo->prepare('SELECT account_id FROM profiles WHERE account_id=:account FOR UPDATE');
+            $this->execute($lock, ['account'=>$authorAccountId]);
+            $lock->closeCursor();
+        }
         $q=$this->pdo->prepare(
             'SELECT
                 COALESCE(
@@ -309,7 +343,7 @@ final readonly class ModerationRepository
                AND is_deleted=0'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'account'=>$authorAccountId
         ]);
 
@@ -321,7 +355,7 @@ final readonly class ModerationRepository
              WHERE account_id=:account'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'cp'=>$cp,
             'account'=>$authorAccountId
         ]);
@@ -350,7 +384,7 @@ final readonly class ModerationRepository
              )'
         );
 
-        $q->execute([
+        $this->execute($q, [
             'moderator'=>$moderatorAccountId,
             'level'=>$levelId,
             'action'=>$action,
@@ -370,10 +404,10 @@ final readonly class ModerationRepository
              FROM levels
              WHERE level_id=:id
                AND is_deleted=0
-             LIMIT 1'
+             LIMIT 1' . ($this->pdo->inTransaction() ? ' FOR UPDATE' : '')
         );
 
-        $q->execute(['id'=>$levelId]);
+        $this->execute($q, ['id'=>$levelId]);
 
         $id=$q->fetchColumn();
 

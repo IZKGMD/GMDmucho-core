@@ -946,7 +946,10 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3306
           TEST_DB_ROOT_PASSWORD: ci-migration-root
-        run: php tests/application/level-report-integrity-integration.php
+        run: |
+          php tests/application/level-report-integrity-integration.php
+          php tests/application/moderation-atomic-integration.php
+          php tests/application/moderation-atomic-integration.php --compiled
 
       - name: Verify PHP 8 level upload/download reliability and ownership
         env:
