@@ -213,6 +213,25 @@ try {
     }
     cloudNativeCheck($repo->load(1) === 'From GD;21;30;a;a',
         'restored original key recovers save');
+    // Match the PHP 8 version suffix contract without modifying opaque payload bytes.
+    $modern = array('accountID'=>'1','password'=>'password-one','gameVersion'=>'22',
+        'binaryVersion'=>'51','saveData'=>"raw\0modern ");
+    cloudNativeCheck($service->backup($modern)==='1' &&
+        $service->sync($modern)==="raw\0modern ;22;51;a;a", 'modern backup retains version metadata');
+    $modern['saveData']='already;22;51;a;a';
+    cloudNativeCheck($service->backup($modern)==='1' &&
+        $service->sync($modern)==='already;22;51;a;a', 'modern suffix is not duplicated');
+    $modern['saveData']='embedded;21;30;a;a-middle';
+    cloudNativeCheck($service->backup($modern)==='1' &&
+        $service->sync($modern)==='embedded;21;30;a;a-middle;22;51;a;a', 'only terminal suffix qualifies');
+    $before=$revision(1);
+    $modern['gameVersion']='22x';
+    $rejected=false;
+    try { $service->backup($modern); } catch (RuntimeException $e) { $rejected=true; }
+    cloudNativeCheck($rejected && $revision(1)===$before, 'invalid version cannot replace save');
+    $legacy=array('accountID'=>'1','password'=>'password-one','saveData'=>'legacy ');
+    cloudNativeCheck($service->backup($legacy)==='1' &&
+        $service->sync($legacy)==='legacy ;21;30;a;a', 'versionless backup retains legacy default');
     echo "MUCHOCORE_PHP7_CLOUDSAVE_HISTORY_MYSQL_OK\n";
 } finally {
     if ($server instanceof PDO) {
