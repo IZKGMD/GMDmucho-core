@@ -2,7 +2,11 @@
 
 declare(strict_types=1);
 
-require dirname(__DIR__, 2) . '/vendor/autoload.php';
+if (in_array('--compiled', $argv, true)) {
+    require dirname(__DIR__, 2) . '/compat/php7/domain.php';
+} else {
+    require dirname(__DIR__, 2) . '/vendor/autoload.php';
+}
 
 use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Account\AccountController;
@@ -291,6 +295,15 @@ SQL);
             'optional legacy grant failure does not break login');
         $kept = $db->query('SELECT id,udid_hash FROM mucho_legacy_19_sessions WHERE account_id=8')->fetch();
         $check($kept === $grant, 'failed grant replacement rolls back the deletion of the previous grant');
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        try {
+            $check(preg_match('/^8,[1-9][0-9]*$/D', $login('LegacySessionUser', 'legacy-session-password', '', 'silent-failure-device')->body) === 1,
+                'silent optional grant failure does not break login');
+            $check($db->query('SELECT id,udid_hash FROM mucho_legacy_19_sessions WHERE account_id=8')->fetch() === $grant
+                && !$db->inTransaction(), 'silent insert failure preserves the previous grant and rolls back');
+        } finally {
+            $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        }
     } finally {
         $db->exec('DROP TRIGGER fail_legacy_grant');
     }
@@ -304,6 +317,18 @@ SQL);
     $db->exec('DELETE FROM mucho_legacy_19_sessions WHERE account_id=8');
     $db->commit();
     $issue = new ReflectionMethod($service, 'rememberLegacy19UploadSession');
+    $db->beginTransaction();
+    try {
+        $callerRejected = false;
+        try {
+            $issue->invoke($service, $verified, $device, '192.0.2.10');
+        } catch (RuntimeException $error) {
+            $callerRejected = true;
+        }
+        $check($callerRejected && $db->inTransaction(), 'grant issuance never rolls back caller transaction');
+    } finally {
+        $db->rollBack();
+    }
     $issue->invoke($service, $verified, $device, '192.0.2.10');
     $check((int)$db->query('SELECT COUNT(*) FROM mucho_legacy_19_sessions WHERE account_id=8')->fetchColumn() === 0,
         'an already verified but stale login cannot recreate a revoked grant');

@@ -191,15 +191,23 @@ final class AccountService
 
         // Hash outside the transaction; lock the account before changing its
         // sessions, in the same order as password changes and recovery.
+        if ($this->pdo->inTransaction()) {
+            throw new \RuntimeException('Legacy session requires its own transaction.');
+        }
         $udidHash = password_hash($udid, PASSWORD_DEFAULT);
-        $this->pdo->beginTransaction();
+        if (!is_string($udidHash) || !$this->pdo->beginTransaction()) {
+            throw new \RuntimeException('Unable to begin legacy session transaction.');
+        }
         try {
             $lock = $this->pdo->prepare(
                 'SELECT password_hash, gjp2_hash, is_active, is_banned
                  FROM accounts WHERE account_id = ? FOR UPDATE'
             );
-            $lock->execute([$accountId]);
+            if ($lock === false || !$lock->execute([$accountId])) {
+                throw new \RuntimeException('Unable to lock legacy session account.');
+            }
             $latest = $lock->fetch(PDO::FETCH_ASSOC);
+            $lock->closeCursor();
             if (!$latest || (int)$latest['is_active'] !== 1 || (int)$latest['is_banned'] !== 0
                 || !hash_equals((string)$account['password_hash'], (string)$latest['password_hash'])
                 || !hash_equals((string)($account['gjp2_hash'] ?? ''), (string)($latest['gjp2_hash'] ?? ''))) {
@@ -214,7 +222,9 @@ final class AccountService
                  WHERE account_id = :account_id
                    AND (ip_address = :ip_address OR expires_at <= UTC_TIMESTAMP())'
             );
-            $cleanup->execute(['account_id' => $accountId, 'ip_address' => $ip]);
+            if ($cleanup === false || !$cleanup->execute(['account_id' => $accountId, 'ip_address' => $ip])) {
+                throw new \RuntimeException('Unable to replace legacy session.');
+            }
 
             $stmt = $this->pdo->prepare(
                 'INSERT INTO mucho_legacy_19_sessions
@@ -223,12 +233,13 @@ final class AccountService
                     (:account_id, :udid_hash, :ip_address,
                      DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))'
             );
-            $stmt->execute([
+            if ($stmt === false || !$stmt->execute([
                 'account_id' => $accountId,
                 'udid_hash' => $udidHash,
                 'ip_address' => $ip,
-            ]);
-            $this->pdo->commit();
+            ]) || !$this->pdo->commit()) {
+                throw new \RuntimeException('Unable to persist legacy session.');
+            }
         } catch (Throwable $error) {
             if ($this->pdo->inTransaction()) {
                 $this->pdo->rollBack();

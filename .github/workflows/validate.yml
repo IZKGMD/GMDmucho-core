@@ -761,7 +761,9 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3306
           TEST_DB_ROOT_PASSWORD: ci-migration-root
-        run: php tests/application/account-login-integration.php
+        run: |
+          php tests/application/account-login-integration.php
+          php tests/application/account-login-integration.php --compiled
 
       - name: Verify backup and restore on isolated MariaDB
         env:
