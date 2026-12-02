@@ -83,11 +83,14 @@ final class LevelRepository
                     if ($value >= 10 && $value <= 50 && $value % 10 === 0) {
                         $value = intdiv($value, 10);
                     }
-                    // Client filter 1..5 means Easy..Insane. Internal 2..6.
+                    // Admin ratings use compact 2..6; in-game ratings and
+                    // imported levels can use wire values 10..50.
                     if ($value >= 1 && $value <= 5) {
-                        ++$value;
+                        $normalized[] = $value * 10;
+                        $normalized[] = $value + 1;
+                    } else {
+                        $normalized[] = $value;
                     }
-                    $normalized[] = $value;
                 }
                 $marks = [];
                 foreach (array_values(array_unique($normalized)) as $i => $value) {

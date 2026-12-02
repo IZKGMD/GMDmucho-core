@@ -301,6 +301,23 @@ try {
         $checkIds($repo->search($type,'',22,3,2),[],3,
             $kind . ' offset past archive retains exact total');
     }
+    // Admin and in-game rating paths historically store different difficulty
+    // representations. Both must remain searchable without rewriting old rows.
+    $db->exec('UPDATE levels SET difficulty=0');
+    $ratingFixture = $db->prepare('UPDATE levels SET difficulty=? WHERE level_id=?');
+    foreach (range(1,5) as $category) {
+        $ratingFixture->execute([$category+1,1]);
+        $ratingFixture->execute([$category*10,3]);
+        $ratingFixture->execute([$category*10,2]); // demon
+        $ratingFixture->execute([$category+1,5]); // auto
+        foreach ([(string)$category,(string)($category*10)] as $selector) {
+            $checkIds($repo->search(0,'',22,0,10,0,['diff'=>$selector]),[3,1],2,
+                'both rating representations match difficulty ' . $selector);
+        }
+    }
+    $ratingFixture->execute([10,4]);
+    $checkIds($repo->search(0,'',22,0,10,0,['diff'=>'1,5']),[4,3,1],3,
+        'combined difficulty search counts mixed storage without duplicates');
     echo "MUCHOCORE_LEVEL_LIST_PERF_OK\n";
 } finally {
     $root->exec('DROP DATABASE IF EXISTS ' . $name);

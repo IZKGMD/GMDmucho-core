@@ -279,8 +279,15 @@ function mucho7_search(PDO $pdo, $data, $viewer = 0)
             if ($difficulty >= 10 && $difficulty % 10 === 0) {
                 $difficulty = (int)($difficulty / 10);
             }
-            $where[] = 'l.difficulty=:difficulty';
-            $params[':difficulty'] = $difficulty;
+            if ($difficulty >= 1 && $difficulty <= 5) {
+                $where[] = 'l.difficulty IN (:difficulty_compact,:difficulty_wire)';
+                $params[':difficulty_compact'] = $difficulty + 1;
+                $params[':difficulty_wire'] = $difficulty * 10;
+            } else {
+                $where[] = 'l.difficulty=:difficulty';
+                $params[':difficulty'] = $difficulty;
+            }
+            $where[] = 'l.demon=0 AND l.auto_level=0';
         } else {
             return '-1';
         }
