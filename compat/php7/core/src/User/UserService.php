@@ -82,12 +82,47 @@ final class UserService
         $placeholders = array_map(static function (string $column): string {
             return ':' . $column;
         }, $columns);
+        // Defaults are valid for a new row, not for replacing fields the
+        // client did not send. Keep cosmetics and detail blobs on partial sync.
+        $optional = [
+            'icon_id'=>['icon','accIcon'], 'icon_type'=>['iconType'],
+            'cube'=>['accIcon'], 'ship'=>['accShip'], 'ball'=>['accBall'],
+            'ufo'=>['accBird'], 'wave'=>['accDart'], 'robot'=>['accRobot'],
+            'spider'=>['accSpider'], 'swing'=>['accSwing'], 'jetpack'=>['accJetpack'],
+            'explosion'=>['accExplosion'], 'color1'=>['color1'], 'color2'=>['color2'],
+            'color3'=>['color3'], 'special'=>['special','accSpecial'],
+            'glow'=>['accGlow','glow'],
+        ];
+        $updateColumns = array_values(array_filter($columns, static function (string $column) use ($optional, $data, $effectiveGameVersion, $fields): bool {
+            if (isset($optional[$column])) {
+                foreach ($optional[$column] as $key) {
+                    // Use the same first-present alias as boundedInt().
+                    if (array_key_exists($key, $data)) {
+                        return $data[$key] !== null && $data[$key] !== '';
+                    }
+                }
+                return false;
+            }
+            if ($column === 'demon_info') {
+                return array_key_exists('dinfo', $data);
+            }
+            if ($column === 'star_info') {
+                return array_key_exists('sinfo', $data);
+            }
+            if ($column === 'platformer_info') {
+                // The legacy normalizer derives platformer details from sinfo.
+                return array_key_exists('pinfo', $data) ||
+                    ($effectiveGameVersion >= 20 && $effectiveGameVersion <= 21 &&
+                     array_key_exists('sinfo', $data) && $fields[$column] !== '');
+            }
+            return true;
+        }));
         $updates = array_map(static function (string $column): string {
             return sprintf('`%1$s` = VALUES(`%1$s`)', $column);
-        }, $columns);
+        }, $updateColumns);
         $sql = sprintf('INSERT INTO profiles (`account_id`, %s)
              VALUES (:account_id, %s)
-             ON DUPLICATE KEY UPDATE `user_id` = LAST_INSERT_ID(`user_id`), %s', implode(', ', $quotedColumns), implode(', ', $placeholders), implode(', ', $updates));
+             ON DUPLICATE KEY UPDATE `user_id` = LAST_INSERT_ID(`user_id`)%s', implode(', ', $quotedColumns), implode(', ', $placeholders), $updates === [] ? '' : ', ' . implode(', ', $updates));
         // Lock the clan before the profile, matching join/leave and quest writes.
         // Persist score and quest progress atomically; retries cannot double count.
         $observe = ProfileScoreObservation::enabled();
