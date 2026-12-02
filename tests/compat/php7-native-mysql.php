@@ -104,10 +104,26 @@ try {
         substr($found, -7) !== '#1:0:10') {
         throw new RuntimeException('Native PHP7 user search returned invalid wire.');
     }
+    // The standalone public fallback must agree with the full core's
+    // eligibility rules without requiring optional modern profile columns.
+    $test->exec('UPDATE profiles SET stars=100 WHERE account_id=1');
     $top = mucho7_dispatch($test, '/database/getGJScores20.php', 'POST',
         ['type'=>'top'], $opts);
     if (strpos($top, '1:NativeP7:2:1:13:0') !== 0) {
         throw new RuntimeException('Native PHP7 top leaderboard is unavailable.');
+    }
+    $test->exec('UPDATE profiles SET stars=10000001 WHERE account_id=1');
+    if (mucho7_public_leaderboard($test,array('type'=>'top')) !== '-1') {
+        throw new RuntimeException('Out-of-range stars must not enter the public top.');
+    }
+    $test->exec('UPDATE profiles SET stars=0,creator_points=3 WHERE account_id=1');
+    if (mucho7_public_leaderboard($test,array('type'=>'top')) !== '-1' ||
+        strpos(mucho7_public_leaderboard($test,array('type'=>'creators')),'1:NativeP7:') !== 0) {
+        throw new RuntimeException('Zero-star profiles cannot rank in top but can rank as creators.');
+    }
+    $test->exec('UPDATE profiles SET stars=100,creator_points=0 WHERE account_id=1');
+    if (mucho7_public_leaderboard($test,array('type'=>'creators')) !== '-1') {
+        throw new RuntimeException('Zero creator points must not enter the creator top.');
     }
     $privateTop = mucho7_dispatch($test, '/database/getGJScores20.php',
         'POST', ['type'=>'friends', 'accountID'=>'1'], $opts);

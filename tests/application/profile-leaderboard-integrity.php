@@ -107,7 +107,7 @@ foreach ([0,19,22] as $version) {
                 }
                 $expected=array_slice($expected,0,$limit);
             } else {
-                $first=max(0,$pos-25);
+                $first=max(0,$pos-min(25,intdiv($limit,2)));
                 for($j=$first;$j<=min(count($ids)-1,$pos+25)&&count($expected)<$limit;$j++) {
                     $expected[]=[$ids[$j],$j+1];
                 }
@@ -115,6 +115,9 @@ foreach ([0,19,22] as $version) {
             $actual=[];
             foreach($repo->leaderboardRelative($id,$limit,$version) as $row) {
                 $actual[]=[(int)$row['account_id'],(int)$row['rank']];
+            }
+            if ($pos!==false && $limit>0 && !in_array($id,array_column($actual,0),true)) {
+                throw new RuntimeException('relative ranking omitted the requested account');
             }
             if ($actual!==$expected) throw new RuntimeException('relative parity failed: version='.$version.' id='.$id.' limit='.$limit);
             $checks++;

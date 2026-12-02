@@ -343,6 +343,8 @@ final class UserRepository
         // change the target's position between the count and the selection.
         $eligible = "eligible.is_active = 1 AND eligible.is_banned = 0
             AND ranked.stars BETWEEN 0 AND 10000000 {$versionFilter}";
+        // Reserve at least one slot for the requested account, even for small limits.
+        $aheadLimit = min(25, intdiv($limit, 2));
         $ahead = '(ranked.stars > t.stars OR (ranked.stars = t.stars AND ranked.account_id < t.account_id))';
         $behind = '(ranked.stars < t.stars OR (ranked.stars = t.stars AND ranked.account_id >= t.account_id))';
         $sql = "WITH TargetProfile AS (
@@ -357,7 +359,7 @@ final class UserRepository
             INNER JOIN accounts eligible ON eligible.account_id = ranked.account_id
             CROSS JOIN TargetProfile t
             WHERE {$eligible} AND {$ahead}
-            ORDER BY ranked.stars ASC, ranked.account_id DESC LIMIT 25
+            ORDER BY ranked.stars ASC, ranked.account_id DESC LIMIT {$aheadLimit}
         ),
         Behind AS (
             SELECT ranked.account_id, ranked.stars

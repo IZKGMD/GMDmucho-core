@@ -235,12 +235,18 @@ function mucho7_public_leaderboard(PDO $pdo, $post)
     }
     $count = mucho7_number(isset($post['count']) ? $post['count'] : 100, 100, 100);
     $count = max(1, $count);
+    // Match the full core's ranking eligibility and stable account-ID ties.
+    // The standalone legacy schema has no game_version column.
+    $metricFilter = $type === 'creators'
+        ? 'p.creator_points>0'
+        : 'p.stars BETWEEN 1 AND 10000000';
     $order = $type === 'creators'
-        ? 'p.creator_points DESC, p.stars DESC, p.user_id ASC'
-        : 'p.stars DESC, p.user_id ASC';
+        ? 'p.creator_points DESC, p.account_id ASC'
+        : 'p.stars DESC, p.account_id ASC';
     $stmt = $pdo->query('SELECT ' . mucho7_user_select() .
         ' FROM accounts a INNER JOIN profiles p ON p.account_id=a.account_id
          WHERE a.is_active=1 AND a.is_banned=0
+         AND ' . $metricFilter . '
          ORDER BY ' . $order . ' LIMIT ' . $count);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     if(function_exists('mucho7_enrich_users')){$rows=mucho7_enrich_users($pdo,$rows);}
