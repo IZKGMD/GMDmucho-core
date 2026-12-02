@@ -159,7 +159,7 @@
   "src/Client/WindowsClientPatcher.php": "f5602033335ef41cdc65d2ca844c10ff5f1bac66bab45b75509ba851a2687651",
   "src/CloudSave/CloudSaveController.php": "4f940019803a1825e8f85574dccd40424caaf796d16ae357eef30be6c52388c3",
   "src/CloudSave/CloudSaveRepository.php": "eba07018cc6ad79f48eefe633a47db81537b559a002fec436ecbeb82a1a7f98f",
-  "src/CloudSave/CloudSaveService.php": "a85c03bc15d9905abc1f4b0c0b01b34b68be78d534a5714f96e8be37b6497830",
+  "src/CloudSave/CloudSaveService.php": "7bf9310038af5eb52b0a1ce8d5fbc6a216448f56f79f6bd3d54ceb469afc129d",
   "src/Comment/CommentHistoryController.php": "4051c1f5e108f264caf6813e70c848551e59def46c08e87c1274925a707490c8",
   "src/Comment/CommentHistoryRepository.php": "0169c7db76c9ef10cc2dcb1570025c6182e885194c45405830994e395844d9b5",
   "src/Comment/CommentHistoryService.php": "75948c204a3d19422a346ad13205fb129aaf65b0669517eaf5cb9f4045af1b93",

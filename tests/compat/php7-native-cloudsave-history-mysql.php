@@ -213,6 +213,32 @@ try {
     }
     cloudNativeCheck($repo->load(1) === 'From GD;21;30;a;a',
         'restored original key recovers save');
+    $modern = array_replace($valid,array('saveData'=>'manager;levels','gameVersion'=>'22','binaryVersion'=>'51'));
+    cloudNativeCheck($service->backup($modern)==='1'
+        && $service->sync($valid)==='manager;levels;22;51;a;a',
+        '2.209 backup keeps original version metadata');
+    $modernRevision=$revision(1);
+    cloudNativeCheck($service->backup(array_replace($valid,array('saveData'=>'manager;levels;22;51;a;a')))==='1'
+        && $revision(1)===$modernRevision
+        && $service->sync($valid)==='manager;levels;22;51;a;a',
+        'already complete modern envelope does not duplicate suffix or revision');
+    $invalid=array_replace($modern,array('binaryVersion'=>array('51')));
+    $failed=false;
+    try {
+        $service->backup($invalid);
+    } catch (RuntimeException $e) {
+        $failed=true;
+    }
+    cloudNativeCheck($failed && $revision(1)===$modernRevision
+        && $repo->load(1)==='manager;levels;22;51;a;a',
+        'malformed version cannot overwrite existing save');
+    cloudNativeCheck($service->backup(array_replace($valid,array('saveData'=>'older;21;30;a;a;levels')))==='1'
+        && $service->sync($valid)==='older;21;30;a;a;levels;21;30;a;a',
+        'embedded legacy marker does not suppress actual suffix');
+    cloudNativeCheck($service->backup(array_replace($valid,array('saveData'=>'old-manager;old-levels')))==='1'
+        && $repo->load(1)==='old-manager;old-levels'
+        && $service->sync($valid)==='old-manager;old-levels;21;30;a;a',
+        'unversioned legacy backup preserves stored bytes and gains default response suffix');
     echo "MUCHOCORE_PHP7_CLOUDSAVE_HISTORY_MYSQL_OK\n";
 } finally {
     if ($server instanceof PDO) {

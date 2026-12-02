@@ -9,6 +9,7 @@ use RuntimeException;
 final class CloudSaveService
 {
     const MAX_SAVE_BYTES = 32 * 1024 * 1024;
+    const LEGACY_SUFFIX = ';21;30;a;a';
     public function __construct(PDO $db, AccountAuthenticator $auth, CloudSaveRepository $repository)
     {
         $this->db = $db;
@@ -18,31 +19,62 @@ final class CloudSaveService
     public function backup(array $data): string
     {
         $accountId = $this->authenticate($data);
+
         $saveData = $data['saveData'] ?? null;
+
         if (!is_string($saveData) || $saveData === '') {
             throw new RuntimeException('Missing cloud save payload.');
         }
-        $size = strlen($saveData);
-        if ($size <= 0 || $size > self::MAX_SAVE_BYTES) {
+
+        if (strlen($saveData) > self::MAX_SAVE_BYTES) {
             throw new RuntimeException('Cloud save exceeds size limit.');
         }
+
+        $gameVersion = $this->versionField($data['gameVersion'] ?? null, 21);
+        $binaryVersion = $this->versionField($data['binaryVersion'] ?? null, 30);
+        if (($gameVersion !== 21 || $binaryVersion !== 30) && !$this->hasVersionSuffix($saveData)) {
+            $saveData .= ";{$gameVersion};{$binaryVersion};a;a";
+        }
+
         $this->repository->save($accountId, $saveData);
+
         return '1';
     }
+
     public function sync(array $data): string
     {
         $accountId = $this->authenticate($data);
+
         $saveData = $this->repository->load($accountId);
+
         if ($saveData === null || $saveData === '') {
             return '-1';
         }
-        // Preserve the stored save payload byte-for-byte. Trimming can
-        // corrupt a legitimate legacy payload before it is sent back.
-        if (!str_contains($saveData, ';21;30;a;a')) {
-            $saveData .= ';21;30;a;a';
-        }
-        return $saveData;
+
+        return $this->hasVersionSuffix($saveData) ? $saveData : $saveData . self::LEGACY_SUFFIX;
     }
+
+    private function hasVersionSuffix(string $saveData): bool
+    {
+        return preg_match('/;[0-9]{1,3};[0-9]{1,3};a;a\z/', substr($saveData, -12)) === 1;
+    }
+
+    private function versionField($value, int $default): int
+    {
+        if ($value === null || $value === '') {
+            return $default;
+        }
+
+        if (
+            (!is_string($value) && !is_int($value)) ||
+            preg_match('/\A[0-9]{1,3}\z/', (string)$value) !== 1
+        ) {
+            throw new RuntimeException('Invalid cloud save version.');
+        }
+
+        return (int)$value;
+    }
+
     private function authenticate(array $data): int
     {
         // Keep the original PHP 8 credential and identity rules in PHP 7.
