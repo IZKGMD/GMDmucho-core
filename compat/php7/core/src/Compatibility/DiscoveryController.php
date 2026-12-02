@@ -5,6 +5,7 @@ namespace MuchoCore\Compatibility;
 
 use MuchoCore\Http\Request;
 use MuchoCore\Http\Response;
+use MuchoCore\Interaction\RewardsService;
 use MuchoCore\Protocol\GdUserEncoder;
 use MuchoCore\User\UserRepository;
 use PDO;
@@ -46,12 +47,11 @@ final class DiscoveryController
      */
     public function daily(Request $request): Response
     {
-        if (isset($_POST['type'])) {
-            $type = (int) $_POST['type'];
-        } else {
-            $type = (int) ($_POST['weekly'] ?? 0) === 1 ? 1 : 0;
-        }
-        if (!in_array($type, [0, 1, 2], true)) {
+        $hasType = array_key_exists('type', $request->post);
+        $field = $hasType ? 'type' : 'weekly';
+        $type = $request->postInt($field, array_key_exists($field, $request->post) ? -1 : 0);
+        $maxType = $hasType ? 2 : 1;
+        if ($type < 0 || $type > $maxType) {
             return Response::text('-1');
         }
         $kind = (function () use (&$type) {
@@ -64,7 +64,7 @@ final class DiscoveryController
             }
             return 'daily';
         })();
-        $q = $this->db->prepare("\n            SELECT\n                id,\n                level_id,\n\n                GREATEST(\n                    0,\n                    TIMESTAMPDIFF(\n                        SECOND,\n                        UTC_TIMESTAMP(),\n                        ends_at\n                    )\n                ) AS remaining\n\n            FROM mucho_daily_rotation\n\n            WHERE kind=:kind\n              AND enabled=1\n              AND starts_at<=UTC_TIMESTAMP()\n              AND ends_at>UTC_TIMESTAMP()\n\n            ORDER BY\n                starts_at DESC,\n                id DESC\n\n            LIMIT 1\n        ");
+        $q = $this->db->prepare("\n            SELECT\n                r.id,\n                r.level_id,\n\n                GREATEST(\n                    0,\n                    TIMESTAMPDIFF(\n                        SECOND,\n                        UTC_TIMESTAMP(),\n                        ends_at\n                    )\n                ) AS remaining\n\n            FROM mucho_daily_rotation r\n            INNER JOIN levels l ON l.level_id=r.level_id AND l.is_deleted=0\n\n            WHERE r.kind=:kind\n              AND enabled=1\n              AND starts_at<=UTC_TIMESTAMP()\n              AND ends_at>UTC_TIMESTAMP()\n\n            ORDER BY\n                starts_at DESC,\n                r.id DESC\n\n            LIMIT 1\n        ");
         $q->execute(['kind' => $kind]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
@@ -79,6 +79,11 @@ final class DiscoveryController
             $index += 100001;
         } elseif ($type === 2) {
             $index += 200001;
+            $reward = RewardsService::eventReward($index, $request->postString('chk'));
+            if ($reward === '-1') {
+                return Response::text('-1');
+            }
+            return Response::text($index . '|10|' . $reward);
         }
         return Response::text($index . '|' . max(0, (int) $row['remaining']));
     }

@@ -83,8 +83,8 @@ final readonly class DiscoveryController
 
         $q=$this->db->prepare("
             SELECT
-                id,
-                level_id,
+                r.id,
+                r.level_id,
 
                 GREATEST(
                     0,
@@ -95,16 +95,17 @@ final readonly class DiscoveryController
                     )
                 ) AS remaining
 
-            FROM mucho_daily_rotation
+            FROM mucho_daily_rotation r
+            INNER JOIN levels l ON l.level_id=r.level_id AND l.is_deleted=0
 
-            WHERE kind=:kind
+            WHERE r.kind=:kind
               AND enabled=1
               AND starts_at<=UTC_TIMESTAMP()
               AND ends_at>UTC_TIMESTAMP()
 
             ORDER BY
                 starts_at DESC,
-                id DESC
+                r.id DESC
 
             LIMIT 1
         ");

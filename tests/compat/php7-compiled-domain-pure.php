@@ -19,7 +19,7 @@ $php8OnlyDiagnosticHashes=array(
     'src/Social/RelationshipController.php'=>'39d4ad9311e012d6ebc7588bd1ae71e2e07b2e2291bd12f2fc5a67517e8892a1',
     'src/Social/RelationshipRepository.php'=>'a71d060d881d0b3c146799921b51e7fd174bb1d73d36c99bf34d8935d7b79ffc',
     'src/Social/RelationshipService.php'=>'3cc77f9b12097556adc5cde1e12d667f5c244d8f207efa3c6d97edaad58bba79',
-    'tests/application/gd2209-gameplay-schema-integration.php'=>'82e961818e9e0583ca24d5abc6ba819649c8d0ac2ee46368f1b6aa285ba1d877',
+    'tests/application/gd2209-gameplay-schema-integration.php'=>'f7a3415d24ea4cfe41fee1fa7df626c714c0d78c5164e8073896df41ad507e84',
     // PHP 8 webhook SSRF hardening; PHP 7 compiled runtime remains unchanged.
     'src/Integration/WebhookDispatcher.php'=>'c330659d2243e22f2f75a1dee1cf5f1cc1d97d91dfe4d3f73a06bfbe3a51b6f5',
     // PHP 8 admin copy is English-only; the native PHP 7 compiled snapshot remains frozen.

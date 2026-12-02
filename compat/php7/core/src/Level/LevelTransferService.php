@@ -201,7 +201,7 @@ final class LevelTransferService
         if ($kind === null) {
             return null;
         }
-        $q = $this->pdo->prepare("\n            SELECT\n                id,\n                level_id\n\n            FROM mucho_daily_rotation\n\n            WHERE kind=:kind\n              AND enabled=1\n              AND starts_at<=UTC_TIMESTAMP()\n              AND ends_at>UTC_TIMESTAMP()\n\n            ORDER BY\n                starts_at DESC,\n                id DESC\n\n            LIMIT 1\n        ");
+        $q = $this->pdo->prepare("\n            SELECT\n                r.id,\n                r.level_id\n\n            FROM mucho_daily_rotation r\n            INNER JOIN levels l ON l.level_id=r.level_id AND l.is_deleted=0\n\n            WHERE r.kind=:kind\n              AND enabled=1\n              AND starts_at<=UTC_TIMESTAMP()\n              AND ends_at>UTC_TIMESTAMP()\n\n            ORDER BY\n                starts_at DESC,\n                r.id DESC\n\n            LIMIT 1\n        ");
         $q->execute(['kind' => $kind]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         if (!$row) {

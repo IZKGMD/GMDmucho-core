@@ -128,6 +128,26 @@ try {
         $verify($controller->daily($daily($invalid))->body === '-1',
             'malformed rotation selector must not select a real rotation');
     }
+    // A newer but missing or deleted level must not shadow a valid rotation.
+    $db->exec("INSERT INTO levels (level_id,account_id,name,level_data,is_deleted)
+        VALUES (102,7,'Deleted fixture','kS1,1,2;',1)");
+    foreach (['daily', 'weekly', 'event'] as $type => $kind) {
+        foreach ([102, 999999] as $badId) {
+            $db->prepare('INSERT INTO mucho_daily_rotation
+                (kind,level_id,enabled,starts_at,ends_at)
+                VALUES (?,?,1,DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE),
+                DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 HOUR))')->execute([$kind,$badId]);
+        }
+        $post = ['type'=>(string)$type, 'chk'=>'ABCDEBAsCDAc='];
+        $expected = (string)(($type+1)+[0,100001,200001][$type]);
+        $verify(explode('|', $controller->daily($daily($post))->body)[0] === $expected,
+            'invalid newer rotation does not shadow a valid ' . $kind);
+    }
+    $db->exec('UPDATE levels SET is_deleted=1 WHERE level_id=101');
+    foreach (['0','1','2'] as $type) {
+        $verify($controller->daily($daily(['type'=>$type,'chk'=>'ABCDEBAsCDAc=']))->body === '-1',
+            'no downloadable rotation must not advertise a timer');
+    }
     $mapPacks = static fn(array $post): Request => new Request('POST', '/getGJMapPacks21', [], $post, []);
     (require dirname(__DIR__, 2) . '/database/migrations/20260929_001_content_packs.php')($db);
     $db->exec("INSERT INTO mucho_map_packs (id,name,levels,enabled) VALUES (1,'Fixture pack','101',1)");

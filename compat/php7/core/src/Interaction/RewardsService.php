@@ -62,10 +62,27 @@ final class RewardsService
         }
         $smallLeft = $this->left((int) $state['small_last_at'], self::SMALL_WAIT, $now);
         $bigLeft = $this->left((int) $state['big_last_at'], self::BIG_WAIT, $now);
-        $decodedChk = $this->decodeChk($chk, '59182');
+        $decodedChk = self::decodeChk($chk, '59182');
         $plain = '1:' . $userId . ':' . $decodedChk . ':' . $udid . ':' . $accountId . ':' . $smallLeft . ':' . $smallStuff . ':' . (int) $state['small_count'] . ':' . $bigLeft . ':' . $bigStuff . ':' . (int) $state['big_count'] . ':' . $rewardType;
-        return $this->pack($plain, '59182', 'pC26fpYaQCtg');
+        return self::pack($plain, '59182', 'pC26fpYaQCtg');
     }
+    public static function eventReward(int $rotationIndex, string $chk): string
+    {
+        if (strlen($chk) > 32) {
+            return '-1';
+        }
+
+        $challenge = self::decodeChk($chk, '59182');
+        if ($challenge === '' || !ctype_digit($challenge)) {
+            return '-1';
+        }
+
+        // Event chests use type 9 and a list of item type / quantity pairs.
+        $plain = '1:' . $challenge . ':' . $rotationIndex . ':9:7,100,8,10';
+
+        return self::pack($plain, '59182', 'pC26fpYaQCtg');
+    }
+
     public function secretReward(int $accountId, string $udid, string $chk, string $credential, string $rewardKey, string $secret, string $ip = ''): string
     {
         if ($secret !== self::SECRET_REWARD_SECRET) {
@@ -82,7 +99,7 @@ final class RewardsService
                 return '-1';
             }
         }
-        $decodedChk = $this->decodeChk($chk, '59182');
+        $decodedChk = self::decodeChk($chk, '59182');
         if ($decodedChk === '') {
             return '-1';
         }
@@ -99,7 +116,7 @@ final class RewardsService
             return '-1';
         }
         $plain = 'Mucho:' . $decodedChk . ':' . (int) $claimed['reward_id'] . ':' . (int) $claimed['chest_type'] . ':' . (string) $claimed['rewards'];
-        $encoded = base64_encode($this->xorCipher($plain, '59182'));
+        $encoded = base64_encode(self::xorCipher($plain, '59182'));
         $encoded = strtr($encoded, '/+', '_-');
         return 'Mucho' . $encoded . '|' . GdHash::rewards($encoded);
     }
@@ -131,9 +148,9 @@ final class RewardsService
             $q = $pool[$i];
             $quests[] = $questBase + $i . ',' . (int) $q['type'] . ',' . (int) $q['amount'] . ',' . (int) $q['reward'] . ',' . str_replace([':', ','], ' ', (string) $q['name']);
         }
-        $decodedChk = $this->decodeChk($chk, '19847');
+        $decodedChk = self::decodeChk($chk, '19847');
         $plain = 'SaKuJ:' . $userId . ':' . $decodedChk . ':' . $udid . ':' . $accountId . ':' . $timeLeft . ':' . implode(':', $quests);
-        return $this->pack($plain, '19847', 'oC36fpYaPtdg');
+        return self::pack($plain, '19847', 'oC36fpYaPtdg');
     }
     private function rewardTuple(int $accountId, int $type, int $number): string
     {
@@ -165,7 +182,7 @@ final class RewardsService
         }
         return max(0, $wait - ($now - $last));
     }
-    private function decodeChk(string $chk, string $key): string
+    private static function decodeChk(string $chk, string $key): string
     {
         if (strlen($chk) <= 5) {
             return '';
@@ -180,16 +197,16 @@ final class RewardsService
         if ($raw === false) {
             return '';
         }
-        return $this->xorCipher($raw, $key);
+        return self::xorCipher($raw, $key);
     }
-    private function pack(string $plain, string $key, string $salt): string
+    private static function pack(string $plain, string $key, string $salt): string
     {
-        $encoded = base64_encode($this->xorCipher($plain, $key));
+        $encoded = base64_encode(self::xorCipher($plain, $key));
         $encoded = strtr($encoded, '/+', '_-');
         $hash = sha1($encoded . $salt);
         return 'SaKuJ' . $encoded . '|' . $hash;
     }
-    private function xorCipher(string $value, string $key): string
+    private static function xorCipher(string $value, string $key): string
     {
         $out = '';
         $keyLength = strlen($key);
