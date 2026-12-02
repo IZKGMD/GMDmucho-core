@@ -68,8 +68,8 @@ final readonly class PlatformerScoreController
             if($time>0){
                 ScoreIntegrity::persist(
                     $this->db,
-                    function () use ($accountId, $levelId, $time, $points, $mode) {
-                        return $this->save($accountId, $levelId, $time, $points, $mode);
+                    function () use ($accountId, $levelId, $time, $points) {
+                        return $this->save($accountId, $levelId, $time, $points);
                     },
                     'platformer',
                     $accountId,
@@ -116,32 +116,20 @@ final readonly class PlatformerScoreController
         int $accountId,
         int $levelId,
         int $time,
-        int $points,
-        int $mode
+        int $points
     ): ?int {
 
         $now=time();
 
-        /*
-         * Keep the first insert and later improvements atomic. The update
-         * order deliberately leaves the comparison column until last so every
-         * IF() sees the pre-update value of the current best score.
-         */
-        if($mode===0){
-            $updates="
-                score_id=LAST_INSERT_ID(score_id),
-                points=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(points),points),
-                updated_at=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(updated_at),updated_at),
-                time_ms=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(time_ms),time_ms)
-            ";
-        }else{
-            $updates="
-                score_id=LAST_INSERT_ID(score_id),
-                time_ms=IF(VALUES(points)>points,VALUES(time_ms),time_ms),
-                updated_at=IF(VALUES(points)>points,VALUES(updated_at),updated_at),
-                points=IF(VALUES(points)>points,VALUES(points),points)
-            ";
-        }
+        // Mode selects the displayed leaderboard, not which personal best
+        // is saved. The best time and highest points can come from different runs.
+        // Set the timestamp first so both comparisons use the old row.
+        $updates = "
+            score_id=LAST_INSERT_ID(score_id),
+            updated_at=IF(time_ms<=0 OR VALUES(time_ms)<time_ms OR VALUES(points)>points,VALUES(updated_at),updated_at),
+            time_ms=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(time_ms),time_ms),
+            points=GREATEST(points,VALUES(points))
+        ";
 
         $q=$this->db->prepare("
             INSERT INTO mucho_platformer_scores
@@ -166,14 +154,16 @@ final readonly class PlatformerScoreController
             ".$updates
         );
 
-        $q->execute([
+        if ($q === false || !$q->execute([
             'account'=>$accountId,
             'level'=>$levelId,
             'time'=>$time,
             'points'=>$points,
             'created'=>$now,
             'updated'=>$now,
-        ]);
+        ])) {
+            throw new RuntimeException('Platformer score write failed.');
+        }
 
         if($q->rowCount()===0){
             return null;
@@ -283,7 +273,8 @@ final readonly class PlatformerScoreController
 
             ORDER BY
                 ".$scoreColumn." ".$direction.",
-                s.updated_at ASC
+                s.updated_at ASC,
+                s.account_id ASC
 
             LIMIT 100
         ";

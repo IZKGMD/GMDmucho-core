@@ -149,6 +149,22 @@ final class ScoreIntegrity
         }
 
         try {
+            // The combined platformer row can retain a previously flagged
+            // personal best even when a different metric improves. Do not
+            // clear a high-risk verdict solely from a lower-risk new run.
+            if ($scoreType === 'platformer' && (int)($result['risk_score'] ?? 0) < 70) {
+                $previous = $db->prepare("SELECT 1 FROM mucho_score_integrity_events
+                    WHERE score_type=:type AND score_id=:score
+                    AND risk_score>=70 AND status IN ('suspicious','quarantined')");
+                if ($previous === false || !$previous->execute(['type'=>$scoreType,'score'=>$scoreId])) {
+                    throw new \RuntimeException('Unable to read existing score integrity.');
+                }
+                $flagged = $previous->fetchColumn() !== false;
+                $previous->closeCursor();
+                if ($flagged) {
+                    return;
+                }
+            }
             $q = $db->prepare(
                 'INSERT INTO mucho_score_integrity_events
                  (score_type,score_id,account_id,level_id,risk_score,status,reasons,metrics)

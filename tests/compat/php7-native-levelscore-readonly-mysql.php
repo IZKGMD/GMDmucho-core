@@ -218,6 +218,33 @@ try{
     scoreReadCheck(strpos($improved,':3:200:')!==false,
         'faster platformer completion atomically updates best time');
 
+    // Independent time/point records must be monotonic regardless of tab.
+    $db->exec('UPDATE mucho_platformer_scores SET updated_at=123 WHERE account_id=1');
+    $plat->handle($platReq(array('type'=>'1','mode'=>'1','time'=>'5000','points'=>'20')));
+    $best=$db->query('SELECT time_ms,points,updated_at,score_id FROM mucho_platformer_scores')->fetch();
+    scoreReadCheck((int)$best['time_ms']===200 && (int)$best['points']===20 && (int)$best['updated_at']>123,
+        'higher points cannot overwrite best time');
+    $integrity=$db->query("SELECT risk_score,status FROM mucho_score_integrity_events WHERE score_type='platformer' AND score_id=".(int)$best['score_id'])->fetch();
+    scoreReadCheck((int)$integrity['risk_score']>=70 && $integrity['status']==='suspicious',
+        'lower-risk points run cannot clear retained flagged time');
+    $plat->handle($platReq(array('type'=>'1','mode'=>'0','time'=>'150','points'=>'1')));
+    $best=$db->query('SELECT time_ms,points FROM mucho_platformer_scores')->fetch();
+    scoreReadCheck((int)$best['time_ms']===150 && (int)$best['points']===20,
+        'faster time cannot overwrite maximum points');
+    $db->exec('UPDATE mucho_platformer_scores SET updated_at=123 WHERE account_id=1');
+    $plat->handle($platReq(array('type'=>'1','mode'=>'1','time'=>'6000','points'=>'2')));
+    $best=$db->query('SELECT time_ms,points,updated_at FROM mucho_platformer_scores')->fetch();
+    scoreReadCheck((int)$best['time_ms']===150 && (int)$best['points']===20 && (int)$best['updated_at']===123,
+        'worse run cannot alter either record or timestamp');
+    $timeBoard=$plat->handle($platReq(array('type'=>'1','mode'=>'0')))->body;
+    $pointBoard=$plat->handle($platReq(array('type'=>'1','mode'=>'1')))->body;
+    scoreReadCheck(strpos($timeBoard,':3:150:')!==false && strpos($pointBoard,':3:20:')!==false,
+        'both leaderboard modes return their independent personal best');
+    $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='1';
+    scoreReadCheck($plat->handle($platReq(array('type'=>'1','mode'=>'0')))->body==='',
+        'retained suspicious result remains hidden when quarantine is enabled');
+    $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='0';
+
     // Compare the actual native date field under a deliberately non-UTC TZ.
     $db->exec('UPDATE mucho_platformer_scores SET updated_at=1700000000 WHERE account_id=1');
     $oldTZ=date_default_timezone_get();

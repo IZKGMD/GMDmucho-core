@@ -47,8 +47,8 @@ final class PlatformerScoreController
             if ($time > 0) {
                 ScoreIntegrity::persist(
                     $this->db,
-                    function () use ($accountId, $levelId, $time, $points, $mode) {
-                        return $this->save($accountId, $levelId, $time, $points, $mode);
+                    function () use ($accountId, $levelId, $time, $points) {
+                        return $this->save($accountId, $levelId, $time, $points);
                     },
                     'platformer',
                     $accountId,
@@ -67,21 +67,23 @@ final class PlatformerScoreController
         $q->execute(['id' => $levelId]);
         return (bool) $q->fetchColumn();
     }
-    private function save(int $accountId, int $levelId, int $time, int $points, int $mode)
+    private function save(int $accountId, int $levelId, int $time, int $points)
     {
         $now = time();
-        /*
-         * Keep the first insert and later improvements atomic. The update
-         * order deliberately leaves the comparison column until last so every
-         * IF() sees the pre-update value of the current best score.
-         */
-        if ($mode === 0) {
-            $updates = "\n                score_id=LAST_INSERT_ID(score_id),\n                points=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(points),points),\n                updated_at=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(updated_at),updated_at),\n                time_ms=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(time_ms),time_ms)\n            ";
-        } else {
-            $updates = "\n                score_id=LAST_INSERT_ID(score_id),\n                time_ms=IF(VALUES(points)>points,VALUES(time_ms),time_ms),\n                updated_at=IF(VALUES(points)>points,VALUES(updated_at),updated_at),\n                points=IF(VALUES(points)>points,VALUES(points),points)\n            ";
-        }
+        // Mode selects the displayed leaderboard, not which personal best
+        // is saved. The best time and highest points can come from different runs.
+        // Set the timestamp first so both comparisons use the old row.
+        $updates = "
+            score_id=LAST_INSERT_ID(score_id),
+            updated_at=IF(time_ms<=0 OR VALUES(time_ms)<time_ms OR VALUES(points)>points,VALUES(updated_at),updated_at),
+            time_ms=IF(time_ms<=0 OR VALUES(time_ms)<time_ms,VALUES(time_ms),time_ms),
+            points=GREATEST(points,VALUES(points))
+        ";
+
         $q = $this->db->prepare("\n            INSERT INTO mucho_platformer_scores\n            (\n                account_id,\n                level_id,\n                time_ms,\n                points,\n                created_at,\n                updated_at\n            )\n            VALUES\n            (\n                :account,\n                :level,\n                :time,\n                :points,\n                :created,\n                :updated\n            )\n            ON DUPLICATE KEY UPDATE\n            " . $updates);
-        $q->execute(['account' => $accountId, 'level' => $levelId, 'time' => $time, 'points' => $points, 'created' => $now, 'updated' => $now]);
+        if ($q === false || !$q->execute(['account' => $accountId, 'level' => $levelId, 'time' => $time, 'points' => $points, 'created' => $now, 'updated' => $now])) {
+            throw new RuntimeException('Platformer score write failed.');
+        }
         if ($q->rowCount() === 0) {
             return null;
         }
@@ -117,7 +119,7 @@ final class PlatformerScoreController
         }
         $scoreColumn = $mode === 0 ? 's.time_ms' : 's.points';
         $direction = $mode === 0 ? 'ASC' : 'DESC';
-        $sql = "\n            SELECT\n                s.account_id,\n                s.time_ms,\n                s.points,\n                s.updated_at,\n\n                a.username,\n\n                COALESCE(p.user_id,s.account_id) AS user_id,\n                COALESCE(p.cube,1) AS cube,\n                COALESCE(p.color1,0) AS color1,\n                COALESCE(p.color2,3) AS color2,\n                COALESCE(p.color3,0) AS color3,\n                COALESCE(p.special,0) AS special\n\n            FROM mucho_platformer_scores s\n\n            JOIN accounts a\n              ON a.account_id=s.account_id\n\n            LEFT JOIN profiles p\n              ON p.account_id=s.account_id\n\n            WHERE " . implode(' AND ', $where) . "\n\n            ORDER BY\n                " . $scoreColumn . " " . $direction . ",\n                s.updated_at ASC\n\n            LIMIT 100\n        ";
+        $sql = "\n            SELECT\n                s.account_id,\n                s.time_ms,\n                s.points,\n                s.updated_at,\n\n                a.username,\n\n                COALESCE(p.user_id,s.account_id) AS user_id,\n                COALESCE(p.cube,1) AS cube,\n                COALESCE(p.color1,0) AS color1,\n                COALESCE(p.color2,3) AS color2,\n                COALESCE(p.color3,0) AS color3,\n                COALESCE(p.special,0) AS special\n\n            FROM mucho_platformer_scores s\n\n            JOIN accounts a\n              ON a.account_id=s.account_id\n\n            LEFT JOIN profiles p\n              ON p.account_id=s.account_id\n\n            WHERE " . implode(' AND ', $where) . "\n\n            ORDER BY\n                " . $scoreColumn . " " . $direction . ",\n                s.updated_at ASC,\n                s.account_id ASC\n\n            LIMIT 100\n        ";
         $q = $this->db->prepare($sql);
         $q->execute($params);
         $rows = $q->fetchAll(PDO::FETCH_ASSOC);
