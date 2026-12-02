@@ -313,7 +313,7 @@
   "src/User/ProfileScoreObservation.php": "21ff824d0d06da3277e0ad9fb55fe708b5e8474e4cd0f8c1a3bb143cf71fe81b",
   "src/User/UserController.php": "5f05e4c0f3ba97abfa71272fdcaac5aa26d0af32106b1ea0eb18f73658f8dec0",
   "src/User/UserRepository.php": "051c295c1d6e103e67089fe98cd46b4340c976f44aae393bdc85756c44bca5de",
-  "src/User/UserService.php": "2b2b63538f3f8cd6a0ac97b49dd3753c69d5c594bdfd373bb087256604504332",
+  "src/User/UserService.php": "9eec700fdcee6cbcf8f7cbe105b38464e4aadba5e3f61bdda5ec311e5438e50f",
   "src/V71/AuthService.php": "75f4b699425fab37ebc5a38a9ed19f072f85bbbf25102d3f4b5ea5e4a0797e89",
   "src/V71/DatabaseBridge.php": "1f16771cc5571f45e13d6b90be60f79d6c5b122e8c384e997a4f0ae756903e3b",
   "src/V71/Request.php": "0ec42e8a8dc2839bab998bbad53f2e755641a0308edb622bbde902ccd7228f95",

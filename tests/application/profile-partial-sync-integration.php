@@ -63,6 +63,25 @@ try {
     $sync(['gameVersion'=>'22','icon'=>'31']);
     $after=$row();
     partialCheck((int)$after['icon_id']===31 && (int)$after['cube']===19,'icon alias updates only submitted appearance');
+    // Legacy ID lists are classified using current server metadata.
+    $db->exec('CREATE TABLE levels(level_id INT PRIMARY KEY,length INT,demon INT,demon_difficulty INT,is_deleted INT)');
+    $db->exec('INSERT INTO levels VALUES
+        (1,3,1,3,0),(2,3,1,4,0),(3,3,1,0,0),(4,3,1,5,0),(5,3,1,6,0),
+        (6,5,1,3,0),(7,5,1,4,0),(8,5,1,0,0),(9,5,1,5,0),(10,5,1,6,0),
+        (11,3,1,3,1),(12,3,0,3,0),(13,3,1,7,0),(14,6,1,6,0)');
+    $sync(['gameVersion'=>'21','demons'=>'50','dinfo'=>'1,1,2,3,4,5,6,7,8,9,10,11,12,13,14,999',
+        'dinfow'=>'2','dinfog'=>'3']);
+    partialCheck($row()['demon_info']==='1,1,2,1,1,1,1,1,1,2,2,3',
+        'classify ten buckets, deduplicate IDs, skip deleted and ordinary levels, no fabricated demons');
+    partialCheck((int)$row()['demons']===50,'client total stays independent of breakdown');
+    $sync(['gameVersion'=>'21','stars'=>'1']);
+    partialCheck($row()['demon_info']==='1,1,2,1,1,1,1,1,1,2,2,3','omitted list preserves previous breakdown');
+    $sync(['gameVersion'=>'21','dinfo'=>'','dinfow'=>'4','dinfog'=>'2']);
+    partialCheck($row()['demon_info']==='0,0,0,0,0,0,0,0,0,0,4,2','explicit empty list retains weekly and gauntlet totals');
+    $sync(['gameVersion'=>'21','dinfo'=>'999']);
+    partialCheck($row()['demon_info']==='0,0,0,0,0,0,0,0,0,0,0,0','unknown IDs never become wire counters');
+    $sync(['gameVersion'=>'22','dinfo'=>'1,2,3']);
+    partialCheck($row()['demon_info']==='1,2,3','modern raw format remains unchanged');
     echo "MUCHOCORE_PROFILE_PARTIAL_SYNC_OK\n";
 } finally {
     $admin->exec('DROP DATABASE IF EXISTS '.$name);

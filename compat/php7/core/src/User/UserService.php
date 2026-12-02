@@ -51,7 +51,9 @@ final class UserService
         $available = array_fill_keys(array_map('strval', $profileColumns), true);
         $effectiveGameVersion = $protocolVersion->effectiveGameVersion();
         if ($effectiveGameVersion >= 20 && $effectiveGameVersion <= 21) {
-            $fields['demon_info'] = $this->normalizeDemonInfo($data, (int) $fields['demons'], (string) $fields['demon_info']);
+            if (array_key_exists('dinfo', $data)) {
+                $fields['demon_info'] = $this->normalizeDemonInfo($data);
+            }
             list($fields['star_info'], $fields['platformer_info']) = $this->normalizeStarInfo($data, (string) $fields['star_info'], (string) $fields['platformer_info']);
         }
         // Omitted counters are not a reset (older clients send fewer fields).
@@ -282,44 +284,33 @@ final class UserService
     /**
      * @param list<string> $keys
      */
-    private function normalizeDemonInfo(array $data, int $demons, string $fallback): string
+    private function normalizeDemonInfo(array $data): string
     {
-        $raw = $data['dinfo'] ?? '';
-        if (!is_scalar($raw) || trim((string) $raw) === '') {
-            return $fallback;
+        $ids = $this->numericIdList((string)$data['dinfo'], 1000);
+        $values = array_fill(0, 12, 0);
+        // Keep the ten canonical difficulty buckets, with weekly/gauntlet
+        // totals at the end. Do not invent completions to match a client total.
+        if ($ids !== []) {
+            $marks = implode(',', array_fill(0, count($ids), '?'));
+            $stmt = $this->pdo->prepare('SELECT length,demon_difficulty,COUNT(*) AS total
+                FROM levels WHERE is_deleted=0 AND demon=1
+                AND level_id IN ('.$marks.') GROUP BY length,demon_difficulty');
+            if ($stmt === false || !$stmt->execute($ids)) {
+                throw new RuntimeException('Unable to calculate demon statistics.');
+            }
+            $buckets = [3=>0,4=>1,5=>3,6=>4];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $difficulty = (int)$row['demon_difficulty'];
+                // Unknown/custom values have no separate standard wire bucket.
+                $bucket = ($buckets[$difficulty] ?? 2) + ((int)$row['length'] >= 5 ? 5 : 0);
+                $values[$bucket] += (int)$row['total'];
+            }
         }
-        $ids = $this->numericIdList((string) $raw, 1000);
-        if ($ids === []) {
-            return $fallback;
-        }
-        $placeholders = [];
-        $params = [];
-        foreach ($ids as $index => $id) {
-            $key = 'demon_level_' . $index;
-            $placeholders[] = ':' . $key;
-            $params[$key] = $id;
-        }
-        $sql = 'SELECT
-                COALESCE(SUM(CASE WHEN demon=1 AND length<>5 AND demon_difficulty=3 THEN 1 ELSE 0 END),0) easy_normal,
-                COALESCE(SUM(CASE WHEN demon=1 AND length<>5 AND demon_difficulty=4 THEN 1 ELSE 0 END),0) medium_normal,
-                COALESCE(SUM(CASE WHEN demon=1 AND length<>5 AND COALESCE(demon_difficulty,0)=0 THEN 1 ELSE 0 END),0) hard_normal,
-                COALESCE(SUM(CASE WHEN demon=1 AND length<>5 AND demon_difficulty=5 THEN 1 ELSE 0 END),0) insane_normal,
-                COALESCE(SUM(CASE WHEN demon=1 AND length<>5 AND demon_difficulty=6 THEN 1 ELSE 0 END),0) extreme_normal,
-                COALESCE(SUM(CASE WHEN demon=1 AND length=5 AND demon_difficulty=3 THEN 1 ELSE 0 END),0) easy_platformer,
-                COALESCE(SUM(CASE WHEN demon=1 AND length=5 AND demon_difficulty=4 THEN 1 ELSE 0 END),0) medium_platformer,
-                COALESCE(SUM(CASE WHEN demon=1 AND length=5 AND COALESCE(demon_difficulty,0)=0 THEN 1 ELSE 0 END),0) hard_platformer,
-                COALESCE(SUM(CASE WHEN demon=1 AND length=5 AND demon_difficulty=5 THEN 1 ELSE 0 END),0) insane_platformer,
-                COALESCE(SUM(CASE WHEN demon=1 AND length=5 AND demon_difficulty=6 THEN 1 ELSE 0 END),0) extreme_platformer
-             FROM levels
-             WHERE level_id IN (' . implode(',', $placeholders) . ')';
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($params);
-        $counts = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
-        $values = [(int) ($counts['easy_normal'] ?? 0), (int) ($counts['medium_normal'] ?? 0), (int) ($counts['hard_normal'] ?? 0), (int) ($counts['insane_normal'] ?? 0), (int) ($counts['extreme_normal'] ?? 0), (int) ($counts['easy_platformer'] ?? 0), (int) ($counts['medium_platformer'] ?? 0), (int) ($counts['hard_platformer'] ?? 0), (int) ($counts['insane_platformer'] ?? 0), (int) ($counts['extreme_platformer'] ?? 0), $this->boundedInt($data, ['dinfow'], 0, 0, 1000000), $this->boundedInt($data, ['dinfog'], 0, 0, 1000000)];
-        $missing = max(0, min($demons - array_sum($values), 3));
-        $values[0] += $missing;
+        $values[10] = $this->boundedInt($data, ['dinfow'], 0, 0, 1000000);
+        $values[11] = $this->boundedInt($data, ['dinfog'], 0, 0, 1000000);
         return implode(',', $values);
     }
+
     /** @return array{0:string,1:string} */
     private function normalizeStarInfo(array $data, string $fallbackStars, string $fallbackPlatformer): array
     {
