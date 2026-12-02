@@ -256,17 +256,25 @@ final class LevelRepository
                 $order = 'l.updated_at DESC, l.level_id DESC';
                 break;
             case 21:
-                $historyJoin = "\n                    INNER JOIN mucho_daily_rotation mdr\n                      ON mdr.level_id = l.level_id\n                     AND mdr.kind = 'daily'\n                     AND mdr.enabled = 1\n                ";
-                $order = 'mdr.id DESC';
-                break;
             case 22:
-                $historyJoin = "\n                    INNER JOIN mucho_daily_rotation mdr\n                      ON mdr.level_id = l.level_id\n                     AND mdr.kind = 'weekly'\n                     AND mdr.enabled = 1\n                ";
-                $order = 'mdr.id DESC';
-                break;
             case 23:
-                $historyJoin = "\n                    INNER JOIN mucho_daily_rotation mdr\n                      ON mdr.level_id = l.level_id\n                     AND mdr.kind = 'event'\n                     AND mdr.enabled = 1\n                ";
-                $order = 'mdr.id DESC';
+                $kind = [21 => 'daily', 22 => 'weekly', 23 => 'event'][$type];
+                // History contains unique levels that have actually started.
+                // Keep the most recent rotation ID for deterministic ordering.
+                $historyJoin = "
+                    INNER JOIN (
+                        SELECT level_id, MAX(id) AS id
+                        FROM mucho_daily_rotation
+                        WHERE kind = :history_kind
+                          AND enabled = 1
+                          AND starts_at <= UTC_TIMESTAMP()
+                        GROUP BY level_id
+                    ) mdr ON mdr.level_id = l.level_id
+                ";
+                $params['history_kind'] = $kind;
+                $order = 'mdr.id DESC, l.level_id DESC';
                 break;
+
             case 25:
             case 26:
                 $ids = $this->resolveListLevelIds($search);
@@ -448,12 +456,12 @@ final class LevelRepository
         $stmt->execute($params);
         $levels = $stmt->fetchAll(PDO::FETCH_ASSOC);
         RequestProfiler::observe('sql_levels', $sqlStartedAt);
-        // For non-rotation searches, a first page with fewer rows than
+        // A first page with fewer rows than
         // LIMIT is the entire result set. No exact COUNT(*) is needed.
-        // Rotation joins can repeat a level, so keep their original count.
+        // Rotation history now has at most one row per level.
         // Full pages and later offsets still query the precise total used
         // by Geometry Dash pagination and hash framing.
-        if ($offset === 0 && $limit > 0 && $historyJoin === '' && count($levels) < $limit) {
+        if ($offset === 0 && $limit > 0  && count($levels) < $limit) {
             $total = count($levels);
         } else {
             $countStartedAt = RequestProfiler::clock();

@@ -331,33 +331,23 @@ final readonly class LevelRepository
                 break;
 
             case 21:
-                $historyJoin = "
-                    INNER JOIN mucho_daily_rotation mdr
-                      ON mdr.level_id = l.level_id
-                     AND mdr.kind = 'daily'
-                     AND mdr.enabled = 1
-                ";
-                $order = 'mdr.id DESC';
-                break;
-
             case 22:
-                $historyJoin = "
-                    INNER JOIN mucho_daily_rotation mdr
-                      ON mdr.level_id = l.level_id
-                     AND mdr.kind = 'weekly'
-                     AND mdr.enabled = 1
-                ";
-                $order = 'mdr.id DESC';
-                break;
-
             case 23:
+                $kind = [21 => 'daily', 22 => 'weekly', 23 => 'event'][$type];
+                // History contains unique levels that have actually started.
+                // Keep the most recent rotation ID for deterministic ordering.
                 $historyJoin = "
-                    INNER JOIN mucho_daily_rotation mdr
-                      ON mdr.level_id = l.level_id
-                     AND mdr.kind = 'event'
-                     AND mdr.enabled = 1
+                    INNER JOIN (
+                        SELECT level_id, MAX(id) AS id
+                        FROM mucho_daily_rotation
+                        WHERE kind = :history_kind
+                          AND enabled = 1
+                          AND starts_at <= UTC_TIMESTAMP()
+                        GROUP BY level_id
+                    ) mdr ON mdr.level_id = l.level_id
                 ";
-                $order = 'mdr.id DESC';
+                $params['history_kind'] = $kind;
+                $order = 'mdr.id DESC, l.level_id DESC';
                 break;
 
             case 25:
@@ -587,12 +577,12 @@ final readonly class LevelRepository
         $levels = $stmt->fetchAll(PDO::FETCH_ASSOC);
         RequestProfiler::observe('sql_levels', $sqlStartedAt);
 
-        // For non-rotation searches, a first page with fewer rows than
+        // A first page with fewer rows than
         // LIMIT is the entire result set. No exact COUNT(*) is needed.
-        // Rotation joins can repeat a level, so keep their original count.
+        // Rotation history now has at most one row per level.
         // Full pages and later offsets still query the precise total used
         // by Geometry Dash pagination and hash framing.
-        if ($offset === 0 && $limit > 0 && $historyJoin === ''
+        if ($offset === 0 && $limit > 0 
             && count($levels) < $limit) {
             $total = count($levels);
         } else {

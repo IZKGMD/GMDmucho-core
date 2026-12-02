@@ -273,6 +273,34 @@ try {
     }
     $checkIds($repo->search(10, '0', 22, 0, 10), [], 0,
         'zero remains invalid as a pack level ID');
+    // Rotations may reuse a level. The archive must count unique visible
+    // levels and must not publish future or disabled schedules.
+    $db->exec("CREATE TABLE mucho_daily_rotation (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        kind VARCHAR(12) NOT NULL, level_id BIGINT UNSIGNED NOT NULL,
+        enabled TINYINT NOT NULL DEFAULT 1,
+        starts_at DATETIME NOT NULL, ends_at DATETIME NOT NULL,
+        KEY idx_rotation(kind,enabled,starts_at,level_id)
+    )");
+    $rotation = $db->prepare("INSERT INTO mucho_daily_rotation
+        (kind,level_id,enabled,starts_at,ends_at)
+        VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY),
+                       DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY))");
+    foreach ([21=>'daily',22=>'weekly',23=>'event'] as $type=>$kind) {
+        foreach ([[1,1,-7,-6],[2,1,-3,-2],[1,1,-1,1],[3,1,-1,1],
+                  [4,1,1,2],[5,0,-1,1],[6,1,-1,1],[7,1,-1,1],
+                  [8,1,-1,1],[9,1,-1,1],[999,1,-1,1]] as $fixture) {
+            $rotation->execute(array_merge([$kind],$fixture));
+        }
+        $checkIds($repo->search($type,'',22,0,10),[3,1,2],3,
+            $kind . ' archive contains unique started public levels only');
+        $checkIds($repo->search($type,'',22,0,2),[3,1],3,
+            $kind . ' first page has exact unique total');
+        $checkIds($repo->search($type,'',22,2,2),[2],3,
+            $kind . ' second page does not repeat a rotated level');
+        $checkIds($repo->search($type,'',22,3,2),[],3,
+            $kind . ' offset past archive retains exact total');
+    }
     echo "MUCHOCORE_LEVEL_LIST_PERF_OK\n";
 } finally {
     $root->exec('DROP DATABASE IF EXISTS ' . $name);

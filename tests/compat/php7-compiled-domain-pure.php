@@ -62,7 +62,6 @@ $php8OnlyDiagnosticHashes=array(
     'src/Score/LevelScoreController.php'=>'367f0e9770b752dabd20215f726e1d6948e8af8914c90763d6128d9769a4c3e8',
     'src/Social/ThreadService.php'=>'6c02aaedea8d04aaa02d78c2d3eff8be4bd39de3b12df8c0fe675cbc798d30ac',
     'tests/application/gd2209-thread-integration.php'=>'b838f85ee261ec00ae5df35898fad8a3c40a0b4bfddcfaf7338d017bd2b8fa32',
-    'src/Level/LevelRepository.php'=>'b4f748d346b96bf5d569e8858580edf0bc016b6e14b2be1584b511832400265d',
 );
 // A newly added migration must be compiled and tracked before any runtime
 // uses the original migration inventory. No PHP 8-only exception for schema.
