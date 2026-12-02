@@ -94,4 +94,8 @@ try{mucho7_json_encode(array('bad'=>"\xff"),JSON_THROW_ON_ERROR);throw new Logic
 domainCheck(mucho7_json_encode(array('bad'=>"\xff"),JSON_INVALID_UTF8_SUBSTITUTE)==='{"bad":"\\ufffd"}','UTF-8 substitution');
 domainCheck(\MuchoCore\Account\Gjp2Credential::derive('modern-gjp2-password')==='1a1f6a7cbec30838efba53807ddbaa098b41018d','shared GJP2 vector');
 domainCheck(\MuchoCore\Account\Gjp2Credential::canHashNewPassword(str_repeat('a',72)) && !\MuchoCore\Account\Gjp2Credential::canHashNewPassword(str_repeat('a',73)),'compiled password byte limit');
+// PHP 7.0 treats void as a class name rather than a no-value return type.
+// Lint alone cannot detect that failure: check the compiled helper directly.
+$accountWriteHelper = new ReflectionMethod('MuchoCore\\Account\\AccountRepository', 'checkedExecute');
+domainCheck(!$accountWriteHelper->hasReturnType(), 'compiled account statement helper must not retain a PHP 7.1 void return type');
 echo 'PHP7_COMPILED_ORIGINAL_CLASSES_OK '.$count."\n";

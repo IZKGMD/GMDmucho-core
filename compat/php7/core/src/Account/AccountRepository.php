@@ -11,7 +11,7 @@ final class AccountRepository
         $this->pdo = $pdo;
     }
     // PDO silent mode still has to obey the same failure contract.
-    private function checkedExecute($stmt, array $params): void
+    private function checkedExecute($stmt, array $params)
     {
         if ($stmt !== false && $stmt->execute($params)) {
             return;
