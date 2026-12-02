@@ -130,8 +130,10 @@ function mucho7_login(PDO $pdo, $input, $ip, $pepper)
     $passHash = (string)$row['password_hash'];
     $storedGjp2 = (string)$row['gjp2_hash'];
     $good = false;
+    $plainPasswordValid = false;
     if ($password !== '') {
-        $good = password_verify($password, $passHash);
+        $plainPasswordValid = $passHash !== '' && password_verify($password, $passHash);
+        $good = $plainPasswordValid;
         if (!$good && $storedGjp2 !== '') {
             $good = password_verify(sha1($password . 'mI29fmAnxgTs'), $storedGjp2)
                 || password_verify(sha1($password . 'mPtFakeGJKeyPair'), $storedGjp2);
@@ -163,6 +165,26 @@ function mucho7_login(PDO $pdo, $input, $ip, $pepper)
         $mark->execute(array(':id'=>$accountId));
     } catch (Exception $ignored) {
         // Post-login accounting must never change a correctly authenticated result.
+    }
+    // Imported accounts may predate GJP2. Only a verified plaintext
+    // password can create a missing credential. A concurrent password
+    // change or existing GJP2 must never be overwritten.
+    if ($plainPasswordValid && $storedGjp2 === '' && strlen($password) <= 72
+        && strpos($password, "\0") === false) {
+        try {
+            $newHash = password_hash(sha1($password . 'mI29fmAnxgTs'), PASSWORD_BCRYPT, array('cost'=>12));
+            if (is_string($newHash)) {
+                $backfill = $pdo->prepare("UPDATE accounts SET gjp2_hash=:new_hash
+                    WHERE account_id=:id AND BINARY password_hash=:expected_hash
+                    AND is_active=1 AND is_banned=0
+                    AND (gjp2_hash IS NULL OR gjp2_hash='')");
+                if ($backfill !== false) {
+                    $backfill->execute(array(':new_hash'=>$newHash, ':id'=>$accountId, ':expected_hash'=>$passHash));
+                }
+            }
+        } catch (Throwable $ignored) {
+            // Optional compatibility write must not break a valid login.
+        }
     }
     return $accountId . ',' . $userId;
 }

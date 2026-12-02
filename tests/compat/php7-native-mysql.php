@@ -130,6 +130,39 @@ try {
     if ($privateTop !== '-1') {
         throw new RuntimeException('Credentialled/friend leaderboard leaked.');
     }
+    // Simulate importing a password-only account from an older database.
+    $test->exec("UPDATE accounts SET gjp2_hash='' WHERE account_id=1");
+    $digest=sha1('LongSecret_1234'.'mI29fmAnxgTs');
+    if (mucho7_login($test,array('userName'=>'NativeP7','gjp2'=>$digest),'192.0.2.1',$pepper)!=='-1') {
+        throw new RuntimeException('Missing GJP2 must not authenticate before verified backfill.');
+    }
+    if (mucho7_login($test,array('userName'=>'NativeP7','password'=>'wrong-password'),'192.0.2.2',$pepper)!=='-1'
+        || $test->query('SELECT gjp2_hash FROM accounts WHERE account_id=1')->fetchColumn()!=='') {
+        throw new RuntimeException('Incorrect password must never backfill GJP2.');
+    }
+    if (mucho7_login($test,array('userName'=>'NativeP7','password'=>'LongSecret_1234'),'192.0.2.3',$pepper)!=='1,1') {
+        throw new RuntimeException('Imported account plaintext login failed.');
+    }
+    $stored=(string)$test->query('SELECT gjp2_hash FROM accounts WHERE account_id=1')->fetchColumn();
+    if (!password_verify($digest,$stored) || !mucho7_authenticate($test,1,$digest)) {
+        throw new RuntimeException('Backfilled GJP2 must authenticate subsequent endpoints.');
+    }
+    if (mucho7_login($test,array('userName'=>'NativeP7','gjp2'=>$digest),'192.0.2.4',$pepper)!=='1,1'
+        || $test->query('SELECT gjp2_hash FROM accounts WHERE account_id=1')->fetchColumn()!==$stored) {
+        throw new RuntimeException('GJP2 login must not rotate existing credentials.');
+    }
+    $test->exec("UPDATE accounts SET gjp2_hash='' WHERE account_id=1");
+    $test->exec("CREATE TRIGGER native_backfill_failure BEFORE UPDATE ON accounts FOR EACH ROW
+        BEGIN IF NEW.gjp2_hash <> OLD.gjp2_hash THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture backfill failure'; END IF; END");
+    try {
+        if (mucho7_login($test,array('userName'=>'NativeP7','password'=>'LongSecret_1234'),'192.0.2.5',$pepper)!=='1,1'
+            || $test->query('SELECT gjp2_hash FROM accounts WHERE account_id=1')->fetchColumn()!=='') {
+            throw new RuntimeException('Failed optional GJP2 backfill must preserve successful login.');
+        }
+    } finally {
+        $test->exec('DROP TRIGGER native_backfill_failure');
+    }
     echo "PHP7_NATIVE_REAL_MARIADB_SCHEMA_AUTH_LEVELS_USERS_OK\n";
 } finally {
     $pdo->exec('DROP DATABASE IF EXISTS mucho_php7_native_ci');
