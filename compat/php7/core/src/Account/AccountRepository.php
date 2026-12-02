@@ -10,6 +10,17 @@ final class AccountRepository
     {
         $this->pdo = $pdo;
     }
+    // PDO silent mode still has to obey the same failure contract.
+    private function checkedExecute($stmt, array $params): void
+    {
+        if ($stmt !== false && $stmt->execute($params)) {
+            return;
+        }
+        $error = new \PDOException('Account database statement failed.');
+        $error->errorInfo = $stmt === false ? $this->pdo->errorInfo() : $stmt->errorInfo();
+        throw $error;
+    }
+
     public function findByUsername(string $username)
     {
         $stmt = $this->pdo->prepare('SELECT
@@ -26,7 +37,7 @@ final class AccountRepository
                 ON p.account_id = a.account_id
              WHERE a.username = :username
              LIMIT 1');
-        $stmt->execute(['username' => $username]);
+        $this->checkedExecute($stmt, ['username' => $username]);
         $row = $stmt->fetch();
         return $row === false ? null : $row;
     }
@@ -38,7 +49,7 @@ final class AccountRepository
                AND BINARY password_hash = :expected_password_hash
                AND is_active = 1 AND is_banned = 0
                AND (gjp2_hash IS NULL OR gjp2_hash = '')");
-        $stmt->execute(['account_id' => $accountId, 'gjp2_hash' => $gjp2Hash, 'expected_password_hash' => $expectedPasswordHash]);
+        $this->checkedExecute($stmt, ['account_id' => $accountId, 'gjp2_hash' => $gjp2Hash, 'expected_password_hash' => $expectedPasswordHash]);
     }
     public function usernameExists(string $username): bool
     {
@@ -46,7 +57,7 @@ final class AccountRepository
              FROM accounts
              WHERE username = :username
              LIMIT 1');
-        $stmt->execute(['username' => $username]);
+        $this->checkedExecute($stmt, ['username' => $username]);
         return $stmt->fetchColumn() !== false;
     }
     public function emailExists(string $email): bool
@@ -55,21 +66,29 @@ final class AccountRepository
              FROM accounts
              WHERE email = :email
              LIMIT 1');
-        $stmt->execute(['email' => $email]);
+        $this->checkedExecute($stmt, ['email' => $email]);
         return $stmt->fetchColumn() !== false;
     }
     public function createAccount(string $username, string $email, string $passwordHash, string $gjp2Hash): int
     {
         $stmt = $this->pdo->prepare("INSERT INTO accounts (\n                username,\n                email,\n                password_hash,\n                gjp2_hash,\n                role_id\n             )\n             VALUES (\n                :username,\n                :email,\n                :password_hash,\n                :gjp2_hash,\n                (\n                    SELECT id\n                    FROM roles\n                    WHERE code = 'user'\n                    LIMIT 1\n                )\n             )");
-        $stmt->execute(['username' => $username, 'email' => $email, 'password_hash' => $passwordHash, 'gjp2_hash' => $gjp2Hash]);
-        return (int) $this->pdo->lastInsertId();
+        $this->checkedExecute($stmt, ['username' => $username, 'email' => $email, 'password_hash' => $passwordHash, 'gjp2_hash' => $gjp2Hash]);
+        $id = (int)$this->pdo->lastInsertId();
+        if ($id <= 0) {
+            throw new \RuntimeException('Unable to resolve inserted account or profile ID.');
+        }
+        return $id;
     }
     public function createProfile(int $accountId): int
     {
         $stmt = $this->pdo->prepare('INSERT INTO profiles (account_id)
              VALUES (:account_id)');
-        $stmt->execute(['account_id' => $accountId]);
-        return (int) $this->pdo->lastInsertId();
+        $this->checkedExecute($stmt, ['account_id' => $accountId]);
+        $id = (int)$this->pdo->lastInsertId();
+        if ($id <= 0) {
+            throw new \RuntimeException('Unable to resolve inserted account or profile ID.');
+        }
+        return $id;
     }
     public function ensureProfile(int $accountId): int
     {
@@ -82,7 +101,7 @@ final class AccountRepository
              VALUES (:account_id)
              ON DUPLICATE KEY UPDATE
                  user_id = LAST_INSERT_ID(user_id)');
-        $stmt->execute(['account_id' => $accountId]);
+        $this->checkedExecute($stmt, ['account_id' => $accountId]);
         $userId = (int) $this->pdo->lastInsertId();
         if ($userId > 0) {
             return $userId;
@@ -91,7 +110,7 @@ final class AccountRepository
              FROM profiles
              WHERE account_id = :account_id
              LIMIT 1');
-        $stmt->execute(['account_id' => $accountId]);
+        $this->checkedExecute($stmt, ['account_id' => $accountId]);
         $userId = (int) $stmt->fetchColumn();
         if ($userId <= 0) {
             throw new \RuntimeException('Unable to ensure profile.');
@@ -103,7 +122,7 @@ final class AccountRepository
         $stmt = $this->pdo->prepare('UPDATE accounts
              SET last_login_at = CURRENT_TIMESTAMP
              WHERE account_id = :account_id');
-        $stmt->execute(['account_id' => $accountId]);
+        $this->checkedExecute($stmt, ['account_id' => $accountId]);
     }
     public function audit($accountId, string $action, string $ip, array $metadata = [])
     {
@@ -119,7 +138,7 @@ final class AccountRepository
                 :ip_address,
                 :metadata
              )');
-        $stmt->execute(['account_id' => $accountId, 'action' => $action, 'ip_address' => $ip, 'metadata' => \mucho7_json_encode($metadata, JSON_THROW_ON_ERROR)]);
+        $this->checkedExecute($stmt, ['account_id' => $accountId, 'action' => $action, 'ip_address' => $ip, 'metadata' => \mucho7_json_encode($metadata, JSON_THROW_ON_ERROR)]);
     }
     private $pdo;
 }

@@ -13,6 +13,17 @@ final readonly class AccountRepository
     ) {
     }
 
+    // PDO silent mode still has to obey the same failure contract.
+    private function checkedExecute($stmt, array $params): void
+    {
+        if ($stmt !== false && $stmt->execute($params)) {
+            return;
+        }
+        $error = new \PDOException('Account database statement failed.');
+        $error->errorInfo = $stmt === false ? $this->pdo->errorInfo() : $stmt->errorInfo();
+        throw $error;
+    }
+
     public function findByUsername(string $username): ?array
     {
         $stmt = $this->pdo->prepare(
@@ -32,7 +43,7 @@ final readonly class AccountRepository
              LIMIT 1'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'username' => $username,
         ]);
 
@@ -55,7 +66,7 @@ final readonly class AccountRepository
                AND (gjp2_hash IS NULL OR gjp2_hash = '')"
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'account_id' => $accountId,
             'gjp2_hash' => $gjp2Hash,
             'expected_password_hash' => $expectedPasswordHash,
@@ -71,7 +82,7 @@ final readonly class AccountRepository
              LIMIT 1'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'username' => $username,
         ]);
 
@@ -87,7 +98,7 @@ final readonly class AccountRepository
              LIMIT 1'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'email' => $email,
         ]);
 
@@ -122,14 +133,18 @@ final readonly class AccountRepository
              )"
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'username' => $username,
             'email' => $email,
             'password_hash' => $passwordHash,
             'gjp2_hash' => $gjp2Hash,
         ]);
 
-        return (int) $this->pdo->lastInsertId();
+        $id = (int)$this->pdo->lastInsertId();
+        if ($id <= 0) {
+            throw new \RuntimeException('Unable to resolve inserted account or profile ID.');
+        }
+        return $id;
     }
 
     public function createProfile(int $accountId): int
@@ -139,11 +154,15 @@ final readonly class AccountRepository
              VALUES (:account_id)'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'account_id' => $accountId,
         ]);
 
-        return (int) $this->pdo->lastInsertId();
+        $id = (int)$this->pdo->lastInsertId();
+        if ($id <= 0) {
+            throw new \RuntimeException('Unable to resolve inserted account or profile ID.');
+        }
+        return $id;
     }
 
     public function ensureProfile(int $accountId): int
@@ -160,7 +179,7 @@ final readonly class AccountRepository
                  user_id = LAST_INSERT_ID(user_id)'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'account_id' => $accountId,
         ]);
 
@@ -177,7 +196,7 @@ final readonly class AccountRepository
              LIMIT 1'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'account_id' => $accountId,
         ]);
 
@@ -198,7 +217,7 @@ final readonly class AccountRepository
              WHERE account_id = :account_id'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'account_id' => $accountId,
         ]);
     }
@@ -224,7 +243,7 @@ final readonly class AccountRepository
              )'
         );
 
-        $stmt->execute([
+        $this->checkedExecute($stmt, [
             'account_id' => $accountId,
             'action' => $action,
             'ip_address' => $ip,

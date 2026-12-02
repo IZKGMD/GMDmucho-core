@@ -176,6 +176,42 @@ try {
     $check($service->register('Unique', 'pw', 'not-email', '192.0.2.9') === '-1',
         'invalid email is refused');
 
+    // Caller ownership and actual silent PDO failures must be safe.
+    $db->beginTransaction();
+    $rejected = false;
+    try {
+        $service->register('CallerTxn', 'valid password', 'caller@example.test', '192.0.2.9');
+    } catch (RuntimeException $error) {
+        $rejected = true;
+    }
+    $check($rejected && $db->inTransaction(), 'registration never rolls back caller transaction');
+    $db->rollBack();
+
+    $db->exec("CREATE TRIGGER fail_profile_insert BEFORE INSERT ON profiles FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture profile write failed'");
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+    $rejected = false;
+    try {
+        $service->register('SilentFail', 'valid password', 'silent@example.test', '192.0.2.9');
+    } catch (PDOException $error) {
+        $rejected = true;
+    } finally {
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $db->exec('DROP TRIGGER fail_profile_insert');
+    }
+    $check($rejected && !$db->inTransaction(), 'silent profile write failure rolls back registration');
+    $check((int)$db->query("SELECT COUNT(*) FROM accounts WHERE username='SilentFail'")->fetchColumn() === 0,
+        'silent profile failure leaves no partial account');
+    $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+    try {
+        $db->simulateBothPrechecksAsStale();
+        $check($service->register('Beta', 'other pass', 'silent-race@example.test', '192.0.2.9') === '-2',
+            'silent unique collision preserves the protocol error');
+    } finally {
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+    $check(!$db->inTransaction(), 'silent duplicate registration closes its transaction');
+
     // A real infrastructure failure (unrelated to uniqueness) must still
     // roll back the account/profile transaction instead of returning success.
     $db->exec('RENAME TABLE audit_logs TO audit_logs_hidden');

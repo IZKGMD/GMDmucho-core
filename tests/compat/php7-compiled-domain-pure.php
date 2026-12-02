@@ -11,7 +11,6 @@ $sources=json_decode(file_get_contents($root.'/compat/php7/core/sources.json'),t
 // PHP 7 retains its previous, verified single-build Android patcher.
 $php8OnlyDiagnosticHashes=array(
     // PHP 8 endpoint review. These exact revisions are pending the PHP 7 port.
-    'src/Account/AccountService.php'=>'6ddc348f6ba58f73ad2968dfa8bda1dfae553822bc5672d83cf9c511c427b353',
     'src/CloudSave/CloudSaveService.php'=>'7bf9310038af5eb52b0a1ce8d5fbc6a216448f56f79f6bd3d54ceb469afc129d',
     'src/Compatibility/DiscoveryController.php'=>'10edd5aabecad5adcb68cdd60251674814cb7a52656f6f7335b83ddbffc29063',
     'src/LevelList/LevelListRepository.php'=>'4dee38efcc2598f37fc7cdf4d1ee30a680c1ad8ce9d6d5887f57ec7560267370',

@@ -43,12 +43,20 @@ final class AccountService
         $passwordHash = password_hash($password, PASSWORD_DEFAULT);
         $gjp2 = Gjp2Credential::derive($password);
         $gjp2Hash = password_hash($gjp2, PASSWORD_DEFAULT);
+        // Refuse a caller-owned transaction without touching it.
+        if ($this->pdo->inTransaction()) {
+            throw new \RuntimeException('Registration requires its own transaction.');
+        }
+        if (!$this->pdo->beginTransaction()) {
+            throw new \RuntimeException('Unable to begin registration transaction.');
+        }
         try {
-            $this->pdo->beginTransaction();
             $accountId = $this->accounts->createAccount($username, $email, $passwordHash, $gjp2Hash);
             $this->accounts->createProfile($accountId);
             $this->accounts->audit($accountId, 'account.register', $ip);
-            $this->pdo->commit();
+            if (!$this->pdo->commit()) {
+                throw new \RuntimeException('Unable to commit registration transaction.');
+            }
             try {
                 $this->jobs->enqueue('webhook.dispatch', ['event' => 'account.registered', 'request_id' => (string) ($_SERVER['MUCHO_REQUEST_ID'] ?? ''), 'data' => ['account_id' => $accountId, 'username' => $username]]);
             } catch (Throwable $__mcCaught) {
