@@ -74,7 +74,9 @@ final class LevelTransferRepository
             return ':' . $field;
         }, $fields));
         $stmt = $this->pdo->prepare("INSERT INTO levels ({$columns})\n             VALUES ({$placeholders})");
-        $stmt->execute($data);
+        if ($stmt === false || !$stmt->execute($data)) {
+            throw new RuntimeException('Level insert statement failed.');
+        }
         $id = (int) $this->pdo->lastInsertId();
         if ($id <= 0) {
             throw new RuntimeException('Level insert failed.');
@@ -104,7 +106,9 @@ final class LevelTransferRepository
              WHERE level_id = :level_id
                AND account_id = :owner_account_id
                AND is_deleted = 0');
-        $stmt->execute($data);
+        if ($stmt === false || !$stmt->execute($data)) {
+            throw new RuntimeException('Level update statement failed.');
+        }
         /*
          * Unchanged uploads can report zero affected rows. Recheck ownership
          * before treating that result as a successful idempotent update.
@@ -133,7 +137,9 @@ final class LevelTransferRepository
              WHERE level_id = :level_id
                AND account_id = :account_id
                AND is_deleted = 0');
-        $stmt->execute(['description' => $description, 'level_id' => $levelId, 'account_id' => $accountId]);
+        if ($stmt === false || !$stmt->execute(['description' => $description, 'level_id' => $levelId, 'account_id' => $accountId])) {
+            return false;
+        }
         if ($stmt->rowCount() === 1) {
             return true;
         }

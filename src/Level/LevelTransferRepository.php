@@ -142,7 +142,9 @@ final readonly class LevelTransferRepository
              VALUES ({$placeholders})"
         );
 
-        $stmt->execute($data);
+        if ($stmt === false || !$stmt->execute($data)) {
+            throw new RuntimeException('Level insert statement failed.');
+        }
 
         $id = (int)$this->pdo->lastInsertId();
 
@@ -189,7 +191,9 @@ final readonly class LevelTransferRepository
                AND is_deleted = 0'
         );
 
-        $stmt->execute($data);
+        if ($stmt === false || !$stmt->execute($data)) {
+            throw new RuntimeException('Level update statement failed.');
+        }
 
         /*
          * Unchanged uploads can report zero affected rows. Recheck ownership
@@ -236,11 +240,13 @@ final readonly class LevelTransferRepository
                AND is_deleted = 0'
         );
 
-        $stmt->execute([
+        if ($stmt === false || !$stmt->execute([
             'description' => $description,
             'level_id' => $levelId,
             'account_id' => $accountId,
-        ]);
+        ])) {
+            return false;
+        }
 
         if ($stmt->rowCount() === 1) {
             return true;

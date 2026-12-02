@@ -422,6 +422,40 @@ SQL);
         && $transferRepository->findLevel($revisionId)['name'] === 'Atomic update',
         'optional revision handling cannot hide an aborted primary transaction');
 
+    // A failed UPDATE in silent PDO mode is not an idempotent success.
+    $db->exec("CREATE TRIGGER reject_level_update BEFORE UPDATE ON levels
+        FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='simulated level write failure'");
+    try {
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        $failed = false;
+        try {
+            $transferRepository->saveLevel(['level_id'=>$revisionId, 'account_id'=>1, 'name'=>'Not saved']);
+        } catch (RuntimeException $error) {
+            $failed = $error->getMessage() === 'Level update statement failed.';
+        }
+        $check($failed, 'silent UPDATE error must not be interpreted as unchanged level');
+        $check(!$transferRepository->updateDescription($revisionId, 1, 'Not saved'),
+            'silent description UPDATE error must return false');
+        $check($transferRepository->findLevel($revisionId)['name'] === 'Atomic update',
+            'failed write leaves the original payload metadata intact');
+    } finally {
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $db->exec('DROP TRIGGER reject_level_update');
+    }
+
+    $db->beginTransaction();
+    try {
+        $rejected = false;
+        try {
+            $service->upload(1, 'pass-1', $revisionData);
+        } catch (RuntimeException $error) {
+            $rejected = $error->getMessage() === 'Level upload requires its own transaction.';
+        }
+        $check($rejected && $db->inTransaction(), 'upload cannot commit or roll back caller transaction');
+    } finally {
+        if ($db->inTransaction()) { $db->rollBack(); }
+    }
+
     // An ordinary statement failure is different from a transaction abort.
     // Preserve the established optional-backend availability contract.
     $db->exec("CREATE TRIGGER reject_level_revision BEFORE INSERT ON mucho_level_revisions

@@ -97,7 +97,12 @@ final class LevelTransferService
     /** Persist the level and its optional revision under the same row lock. */
     private function persistUpload(array $levelData, int $accountId, string $reason): array
     {
-        $this->pdo->beginTransaction();
+        if ($this->pdo->inTransaction()) {
+            throw new RuntimeException('Level upload requires its own transaction.');
+        }
+        if (!$this->pdo->beginTransaction()) {
+            throw new RuntimeException('Unable to begin level upload transaction.');
+        }
         try {
             // INSERT/UPDATE holds the level row lock until commit. Read the
             // canonical database values while that lock is still held.
