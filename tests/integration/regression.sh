@@ -719,6 +719,17 @@ if [ "$LEVEL_ID" -gt 0 ]; then
     ')"
     expect_eq "JSON catalog combines native filters" "$PUBLIC_TOTAL" "1"
 
+    for PAGE in 0 1; do
+        PUBLIC_FAST="$(api_get "/api/v2/levels.php?q=$LEVEL_ID&include_total=0&page=$PAGE" | php -r '
+            $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+            echo (int)(($body["ok"] ?? false) === true
+                && array_key_exists("total", $body) && $body["total"] === null
+                && array_key_exists("next_page", $body) && $body["next_page"] === null
+                && count($body["levels"] ?? []) === (int)$argv[1]);
+        ' "$((1-PAGE))")"
+        expect_eq "JSON catalog count-free pagination (page $PAGE)" "$PUBLIC_FAST" "1"
+    done
+
     for QUERY in "q=$LEVEL_ID&game_version=21" 'q=Mucho%20V80%25Regression' \
         "q=$LEVEL_ID&length=1" "q=$LEVEL_ID&rating=rated" \
         "q=$LEVEL_ID&award=mythic" "q=$LEVEL_ID&two_player=1"; do
@@ -729,7 +740,7 @@ if [ "$LEVEL_ID" -gt 0 ]; then
         expect_eq "JSON catalog filter excludes unmatched levels ($QUERY)" "$PUBLIC_TOTAL" "0"
     done
 
-    for QUERY in 'length=6' 'award=unknown' 'rating=maybe' 'original=2' 'two_player%5B%5D=1' 'verified_coins=invalid'; do
+    for QUERY in 'length=6' 'award=unknown' 'rating=maybe' 'original=2' 'two_player%5B%5D=1' 'verified_coins=invalid' 'include_total=2'; do
         ERROR="$(api_get "/api/v2/levels.php?$QUERY" | php -r '
             $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
             echo (int)(($body["ok"] ?? null) === false && str_starts_with($body["error"] ?? "", "invalid_"));
