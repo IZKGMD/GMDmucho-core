@@ -97,6 +97,7 @@ final readonly class MuchoProtect
         '/v2/client-config' => ['limit' => 180, 'window' => 60, 'burst' => 40, 'burstWindow' => 10],
         '/v2/heartbeat' => ['limit' => 120, 'window' => 60, 'burst' => 20, 'burstWindow' => 10],
         '/v2/music' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10],
+        '/v2/levels' => ['limit' => 120, 'window' => 60, 'burst' => 30, 'burstWindow' => 10],
         '/v2/music-upload' => [
             'limit' => 20,
             'window' => 60,

@@ -693,6 +693,28 @@ if [ "$LEVEL_ID" -gt 0 ]; then
 
     expect_contains "Search level by ID" "$LS" "1:$LEVEL_ID:"
 
+    PUBLIC_LEVEL="$(api_get "/api/v2/levels.php?q=$LEVEL_ID" | php -r '
+        $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+        $levels = $body["levels"] ?? [];
+        echo (int)(
+            count($levels) === 1 && ($body["total"] ?? null) === 1
+            && array_key_exists("next_page", $body) && $body["next_page"] === null
+            && ($levels[0]["id"] ?? null) === (int)$argv[1]
+            && ($levels[0]["creator"]["account_id"] ?? null) === (int)$argv[2]
+            && ($levels[0]["name"] ?? null) === "Mucho V80 Regression"
+            && !array_key_exists("level_data", $levels[0])
+        );
+    ' "$LEVEL_ID" "$AID1")"
+    expect_eq "JSON catalog publishes level metadata using the game search" "$PUBLIC_LEVEL" "1"
+
+    for QUERY in "q=$LEVEL_ID&game_version=21" 'q=Mucho%20V80%25Regression'; do
+        PUBLIC_TOTAL="$(api_get "/api/v2/levels.php?$QUERY" | php -r '
+            $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+            echo $body["total"] ?? "missing";
+        ')"
+        expect_eq "JSON catalog filter excludes unmatched levels ($QUERY)" "$PUBLIC_TOTAL" "0"
+    done
+
     LD="$(
         post downloadGJLevel22 \
             -d "levelID=$LEVEL_ID" \
@@ -839,6 +861,12 @@ PHP
         fi
 
         if [ "$RESTRICTED_LEVEL_ID" -gt 0 ]; then
+            RESTRICTED_JSON="$(api_get "/api/v2/levels.php?q=$RESTRICTED_LEVEL_ID" | php -r '
+                $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+                echo (int)(($body["total"] ?? null) === 0 && ($body["levels"] ?? null) === []);
+            ')"
+            expect_eq "JSON catalog excludes restricted levels from results and total" "$RESTRICTED_JSON" "1"
+
             RESTRICTED_PUBLIC="$(
                 post downloadGJLevel19 \
                     -d "levelID=$RESTRICTED_LEVEL_ID" \

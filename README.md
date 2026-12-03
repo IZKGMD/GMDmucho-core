@@ -65,7 +65,7 @@ The source version is recorded in [VERSION](VERSION). A source version is not pr
 
 ## More information
 
-[Changelog](CHANGELOG.md) · [Local patchers](patchers/README.md) · [Plugins](docs/CUSTOM_PLUGINS.md) · [Advanced networking](docs/ADVANCED.md) · [API](openapi.yaml)
+[Changelog](CHANGELOG.md) · [Local patchers](patchers/README.md) · [Plugins](docs/CUSTOM_PLUGINS.md) · [Advanced networking](docs/ADVANCED.md) · [API and public level catalog](docs/openapi.yaml)
 
 Source code is in `src/`, HTTP entry points in `public/`, and checks in `tests/`. See [tests/README.md](tests/README.md) for development validation.
 

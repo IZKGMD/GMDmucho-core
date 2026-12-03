@@ -103,7 +103,7 @@ function muchoV2SecurityEvent(
 function muchoV2ApplyRateLimit(): void
 {
     $request = \MuchoCore\Http\Request::fromGlobals();
-    $endpoint = $request->path;
+    $endpoint = defined('MUCHO_V2_RATE_LIMIT_ENDPOINT') ? MUCHO_V2_RATE_LIMIT_ENDPOINT : $request->path;
     $protection = (new \MuchoCore\Security\MuchoProtect())->inspect(
         $request,
         $endpoint

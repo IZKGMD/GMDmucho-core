@@ -48,6 +48,71 @@ paths:
         "200":
           description: Songs
 
+  /api/v2/levels.php:
+    get:
+      summary: Search or browse public levels on a PHP 8 server
+      description: |
+        For example, use `?q=Stereo&page=0` to search by name or
+        `?view=featured&game_version=21` to browse featured levels for GD 2.1.
+        Hidden and deleted levels are excluded from the results and total.
+      parameters:
+        - name: q
+          in: query
+          description: Level ID if all digits, otherwise a literal part of a level name. Uses the search view.
+          schema:
+            type: string
+            maxLength: 100
+        - name: view
+          in: query
+          description: Defaults to recent, or search when q is supplied. Search orders by likes.
+          schema:
+            type: string
+            enum: [search, recent, downloaded, liked, featured, rated]
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+            default: 0
+        - name: game_version
+          in: query
+          description: Highest game version to include. Zero includes all versions.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000
+            default: 0
+      responses:
+        "200":
+          description: A page of public levels. An empty page still returns its public total.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, api, version, levels, page, page_size, total, next_page, request_id]
+                properties:
+                  ok: {type: boolean}
+                  api: {type: string}
+                  version: {type: string}
+                  request_id: {type: string}
+                  levels:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PublicLevel'
+                  page: {type: integer}
+                  page_size: {type: integer, enum: [10]}
+                  total: {type: integer}
+                  next_page: {type: integer, nullable: true}
+        "400":
+          description: Invalid query, view, page or game version
+        "405":
+          description: Method not allowed
+        "429":
+          description: Too many requests
+        "503":
+          description: Catalog unavailable
+
   /api/v2/music-library.php:
     get:
       summary: Browse approved MuchoCore tracks for use in levels
@@ -156,3 +221,36 @@ paths:
       responses:
         "200":
           description: Client configuration
+
+components:
+  schemas:
+    PublicLevel:
+      type: object
+      required: [id, name, creator, game_version, level_version, length, downloads, likes, stars, featured, award, custom_song_id]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        creator:
+          type: object
+          required: [account_id, user_id, name]
+          properties:
+            account_id: {type: integer}
+            user_id: {type: integer}
+            name: {type: string}
+        game_version: {type: integer}
+        level_version: {type: integer}
+        length:
+          type: integer
+          description: Geometry Dash length code.
+        downloads: {type: integer}
+        likes: {type: integer}
+        stars: {type: integer}
+        featured: {type: boolean}
+        award:
+          type: string
+          nullable: true
+          enum: [featured, epic, legendary, mythic, null]
+        custom_song_id:
+          type: integer
+          nullable: true
+          description: ID of a verified custom song, when available.

@@ -22,7 +22,8 @@ final readonly class LevelRepository
         int $offset,
         int $limit,
         int $demonFilter = 0,
-        array $input = []
+        array $input = [],
+        bool $literalSearch = false
     ): array {
         $where = [
             "l.is_deleted = 0",
@@ -203,8 +204,11 @@ final readonly class LevelRepository
                         $where[] = 'l.level_id = :level_id';
                         $params['level_id'] = (int)$search;
                     } else {
-                        $where[] = 'l.name LIKE :search';
-                        $params['search'] = '%' . $search . '%';
+                        $where[] = $literalSearch
+                            ? "l.name LIKE :search ESCAPE '!'"
+                            : 'l.name LIKE :search';
+                        $term = $literalSearch ? strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) : $search;
+                        $params['search'] = '%' . $term . '%';
                     }
                 }
                 break;

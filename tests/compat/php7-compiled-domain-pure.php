@@ -59,6 +59,9 @@ $php8OnlyDiagnosticHashes=array(
     'src/Score/PlatformerScoreController.php'=>'1f739b4930cf2130f1e2d5f14fb0a91afef28ce43757af935bf515e2f1c15268',
     'src/Social/ThreadService.php'=>'6c02aaedea8d04aaa02d78c2d3eff8be4bd39de3b12df8c0fe675cbc798d30ac',
     'tests/application/gd2209-thread-integration.php'=>'b838f85ee261ec00ae5df35898fad8a3c40a0b4bfddcfaf7338d017bd2b8fa32',
+    // Public level catalog and its HTTP budget are PHP 8 API v2 features.
+    'src/Level/LevelRepository.php'=>'22a2c9a32849a3766b8de121b89700c818d2f8a8e9f783314ae56de8afd207af',
+    'src/Security/MuchoProtect.php'=>'5404d2fb13087e7c94425c3744775dd0c1d8893e8968313b2a4507937f60d2ca',
 );
 // A newly added migration must be compiled and tracked before any runtime
 // uses the original migration inventory. No PHP 8-only exception for schema.
