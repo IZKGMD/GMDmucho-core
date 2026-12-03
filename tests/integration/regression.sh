@@ -730,6 +730,30 @@ if [ "$LEVEL_ID" -gt 0 ]; then
         expect_eq "JSON catalog count-free pagination (page $PAGE)" "$PUBLIC_FAST" "1"
     done
 
+    PUBLIC_CURSOR="$(api_get "/api/v2/levels.php?view=id&before_id=$((LEVEL_ID+1))" | php -r '
+        $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+        $ids = array_column($body["levels"] ?? [], "id");
+        $sorted = $ids;
+        rsort($sorted, SORT_NUMERIC);
+        echo (int)(($body["ok"] ?? false) === true
+            && ($ids[0] ?? null) === (int)$argv[1]
+            && $ids === $sorted && count($ids) === count(array_unique($ids))
+            && count($ids) <= 10
+            && array_key_exists("total", $body) && $body["total"] === null
+            && array_key_exists("next_page", $body) && $body["next_page"] === null
+            && array_key_exists("next_before_id", $body)
+            && ($body["next_before_id"] === null
+                || (count($ids) === 10 && $body["next_before_id"] === end($ids))));
+    ' "$LEVEL_ID")"
+    expect_eq "JSON catalog stable ID cursor" "$PUBLIC_CURSOR" "1"
+
+    PUBLIC_END="$(api_get "/api/v2/levels.php?view=id&before_id=1" | php -r '
+        $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+        echo (int)(($body["ok"] ?? false) === true && ($body["levels"] ?? null) === []
+            && array_key_exists("next_before_id", $body) && $body["next_before_id"] === null);
+    ')"
+    expect_eq "JSON catalog cursor exhaustion" "$PUBLIC_END" "1"
+
     for QUERY in "q=$LEVEL_ID&game_version=21" 'q=Mucho%20V80%25Regression' \
         "q=$LEVEL_ID&length=1" "q=$LEVEL_ID&rating=rated" \
         "q=$LEVEL_ID&award=mythic" "q=$LEVEL_ID&two_player=1"; do
@@ -740,7 +764,7 @@ if [ "$LEVEL_ID" -gt 0 ]; then
         expect_eq "JSON catalog filter excludes unmatched levels ($QUERY)" "$PUBLIC_TOTAL" "0"
     done
 
-    for QUERY in 'length=6' 'award=unknown' 'rating=maybe' 'original=2' 'two_player%5B%5D=1' 'verified_coins=invalid' 'include_total=2'; do
+    for QUERY in 'length=6' 'award=unknown' 'rating=maybe' 'original=2' 'two_player%5B%5D=1' 'verified_coins=invalid' 'include_total=2' 'before_id=1' 'view=id&before_id=-1' 'view=id&before_id%5B%5D=2' 'view=id&page=1' 'view=id&include_total=1'; do
         ERROR="$(api_get "/api/v2/levels.php?$QUERY" | php -r '
             $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
             echo (int)(($body["ok"] ?? null) === false && str_starts_with($body["error"] ?? "", "invalid_"));
