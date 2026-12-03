@@ -64,10 +64,10 @@ paths:
             maxLength: 100
         - name: view
           in: query
-          description: Defaults to recent, or search when q is supplied. Search orders by likes.
+          description: Defaults to recent, or search when q is supplied. Search orders by likes. The id view traverses public levels by descending immutable level ID, without an exact total.
           schema:
             type: string
-            enum: [search, recent, downloaded, liked, featured, rated]
+            enum: [search, recent, downloaded, liked, featured, rated, id]
         - name: page
           in: query
           schema:
@@ -83,9 +83,17 @@ paths:
             minimum: 0
             maximum: 1000
             default: 0
+        - name: before_id
+          in: query
+          description: Only for view=id. Start at 0 (highest ID), then pass next_before_id from each response. Page must be zero and q empty. This is live traversal, not a frozen snapshot.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
         - name: include_total
           in: query
-          description: Set to 0 to skip the exact count query. Total becomes null and next_page is derived from a lookahead row.
+          description: Set to 0 to skip the exact count query. Total becomes null and next_page is derived from a lookahead row. For view=id, only 0 is allowed (and is the default); use next_before_id instead.
           schema:
             type: integer
             enum: [0, 1]
@@ -151,6 +159,11 @@ paths:
                   page_size: {type: integer, enum: [10]}
                   total: {type: integer, nullable: true}
                   next_page: {type: integer, nullable: true}
+                  next_before_id:
+                    type: integer
+                    format: int64
+                    nullable: true
+                    description: Present only for view=id; null ends traversal.
         "400":
           description: Invalid query, view, page, game version or filter
         "405":
