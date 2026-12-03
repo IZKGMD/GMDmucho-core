@@ -83,6 +83,13 @@ paths:
             minimum: 0
             maximum: 1000
             default: 0
+        - name: include_total
+          in: query
+          description: Set to 0 to skip the exact count query. Total becomes null and next_page is derived from a lookahead row.
+          schema:
+            type: integer
+            enum: [0, 1]
+            default: 1
         - name: length
           in: query
           description: Geometry Dash length code (5 is platformer).
@@ -125,7 +132,7 @@ paths:
             default: 0
       responses:
         "200":
-          description: A page of public levels. An empty page still returns its public total.
+          description: A page of public levels. An empty page still returns its public total unless include_total=0.
           content:
             application/json:
               schema:
@@ -142,7 +149,7 @@ paths:
                       $ref: '#/components/schemas/PublicLevel'
                   page: {type: integer}
                   page_size: {type: integer, enum: [10]}
-                  total: {type: integer}
+                  total: {type: integer, nullable: true}
                   next_page: {type: integer, nullable: true}
         "400":
           description: Invalid query, view, page, game version or filter
