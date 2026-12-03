@@ -702,17 +702,39 @@ if [ "$LEVEL_ID" -gt 0 ]; then
             && ($levels[0]["id"] ?? null) === (int)$argv[1]
             && ($levels[0]["creator"]["account_id"] ?? null) === (int)$argv[2]
             && ($levels[0]["name"] ?? null) === "Mucho V80 Regression"
+            && ($levels[0]["length"] ?? null) === 2
+            && ($levels[0]["coins"] ?? null) === 3
+            && ($levels[0]["object_count"] ?? null) === 8080
+            && ($levels[0]["two_player"] ?? null) === false
+            && is_int($levels[0]["difficulty"] ?? null)
+            && is_bool($levels[0]["demon"] ?? null)
             && !array_key_exists("level_data", $levels[0])
         );
     ' "$LEVEL_ID" "$AID1")"
     expect_eq "JSON catalog publishes level metadata using the game search" "$PUBLIC_LEVEL" "1"
 
-    for QUERY in "q=$LEVEL_ID&game_version=21" 'q=Mucho%20V80%25Regression'; do
+    PUBLIC_TOTAL="$(api_get "/api/v2/levels.php?q=$LEVEL_ID&length=2&rating=unrated&original=1" | php -r '
+        $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+        echo $body["total"] ?? "missing";
+    ')"
+    expect_eq "JSON catalog combines native filters" "$PUBLIC_TOTAL" "1"
+
+    for QUERY in "q=$LEVEL_ID&game_version=21" 'q=Mucho%20V80%25Regression' \
+        "q=$LEVEL_ID&length=1" "q=$LEVEL_ID&rating=rated" \
+        "q=$LEVEL_ID&award=mythic" "q=$LEVEL_ID&two_player=1"; do
         PUBLIC_TOTAL="$(api_get "/api/v2/levels.php?$QUERY" | php -r '
             $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
             echo $body["total"] ?? "missing";
         ')"
         expect_eq "JSON catalog filter excludes unmatched levels ($QUERY)" "$PUBLIC_TOTAL" "0"
+    done
+
+    for QUERY in 'length=6' 'award=unknown' 'rating=maybe' 'original=2' 'two_player%5B%5D=1' 'verified_coins=invalid'; do
+        ERROR="$(api_get "/api/v2/levels.php?$QUERY" | php -r '
+            $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+            echo (int)(($body["ok"] ?? null) === false && str_starts_with($body["error"] ?? "", "invalid_"));
+        ')"
+        expect_eq "JSON catalog rejects invalid filter ($QUERY)" "$ERROR" "1"
     done
 
     LD="$(
