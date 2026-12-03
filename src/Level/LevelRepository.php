@@ -23,7 +23,9 @@ final readonly class LevelRepository
         int $limit,
         int $demonFilter = 0,
         array $input = [],
-        bool $literalSearch = false
+        bool $literalSearch = false,
+        bool $includeTotal = true,
+        ?int $beforeId = null
     ): array {
         $where = [
             "l.is_deleted = 0",
@@ -510,6 +512,19 @@ final readonly class LevelRepository
             $fixedOrder = $ids;
         }
 
+        // Public catalog export: stable primary-key order, independent of
+        // mutable likes/downloads/timestamps. Zero starts at the highest ID.
+        if ($beforeId !== null) {
+            if ($beforeId < 0 || $type !== 4 || $offset !== 0 || $includeTotal || $fixedOrder !== null) {
+                throw new \InvalidArgumentException('Invalid ID cursor search');
+            }
+            if ($beforeId > 0) {
+                $where[] = 'l.level_id < :before_id';
+                $params['before_id'] = $beforeId;
+            }
+            $order = 'l.level_id DESC';
+        }
+
         $whereSql = implode(' AND ', $where);
 
         $from = "
@@ -589,7 +604,9 @@ final readonly class LevelRepository
         // Rotation history now has at most one row per level.
         // Full pages and later offsets still query the precise total used
         // by Geometry Dash pagination and hash framing.
-        if ($offset === 0 && $limit > 0 
+        if (!$includeTotal) {
+            $total = null;
+        } elseif ($offset === 0 && $limit > 0 
             && count($levels) < $limit) {
             $total = count($levels);
         } else {

@@ -64,10 +64,10 @@ paths:
             maxLength: 100
         - name: view
           in: query
-          description: Defaults to recent, or search when q is supplied. Search orders by likes.
+          description: Defaults to recent, or search when q is supplied. Search orders by likes. The id view traverses public levels by descending immutable level ID, without an exact total.
           schema:
             type: string
-            enum: [search, recent, downloaded, liked, featured, rated]
+            enum: [search, recent, downloaded, liked, featured, rated, id]
         - name: page
           in: query
           schema:
@@ -83,9 +83,64 @@ paths:
             minimum: 0
             maximum: 1000
             default: 0
+        - name: before_id
+          in: query
+          description: Only for view=id. Start at 0 (highest ID), then pass next_before_id from each response. Page must be zero and q empty. This is live traversal, not a frozen snapshot.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+        - name: include_total
+          in: query
+          description: Set to 0 to skip the exact count query. Total becomes null and next_page is derived from a lookahead row. For view=id, only 0 is allowed (and is the default); use next_before_id instead.
+          schema:
+            type: integer
+            enum: [0, 1]
+            default: 1
+        - name: length
+          in: query
+          description: Geometry Dash length code (5 is platformer).
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 5
+        - name: award
+          in: query
+          description: Featured flag or exact epic award tier.
+          schema:
+            type: string
+            enum: [featured, epic, legendary, mythic]
+        - name: rating
+          in: query
+          description: Rated means stars greater than zero; unrated means zero stars.
+          schema:
+            type: string
+            enum: [rated, unrated]
+        - name: original
+          in: query
+          description: Set to 1 to include only original levels; 0 disables this filter.
+          schema:
+            type: integer
+            enum: [0, 1]
+            default: 0
+        - name: two_player
+          in: query
+          description: Set to 1 to include only two-player levels; 0 disables this filter.
+          schema:
+            type: integer
+            enum: [0, 1]
+            default: 0
+        - name: verified_coins
+          in: query
+          description: Set to 1 to require at least one verified coin; 0 disables this filter.
+          schema:
+            type: integer
+            enum: [0, 1]
+            default: 0
       responses:
         "200":
-          description: A page of public levels. An empty page still returns its public total.
+          description: A page of public levels. An empty page still returns its public total unless include_total=0.
           content:
             application/json:
               schema:
@@ -102,10 +157,15 @@ paths:
                       $ref: '#/components/schemas/PublicLevel'
                   page: {type: integer}
                   page_size: {type: integer, enum: [10]}
-                  total: {type: integer}
+                  total: {type: integer, nullable: true}
                   next_page: {type: integer, nullable: true}
+                  next_before_id:
+                    type: integer
+                    format: int64
+                    nullable: true
+                    description: Present only for view=id; null ends traversal.
         "400":
-          description: Invalid query, view, page or game version
+          description: Invalid query, view, page, game version or filter
         "405":
           description: Method not allowed
         "429":
@@ -226,7 +286,7 @@ components:
   schemas:
     PublicLevel:
       type: object
-      required: [id, name, creator, game_version, level_version, length, downloads, likes, stars, featured, award, custom_song_id]
+      required: [id, name, creator, game_version, level_version, length, difficulty, demon, demon_difficulty, auto, coins, coins_verified, two_player, original_level_id, object_count, downloads, likes, stars, featured, award, custom_song_id]
       properties:
         id: {type: integer}
         name: {type: string}
@@ -242,6 +302,19 @@ components:
         length:
           type: integer
           description: Geometry Dash length code.
+        difficulty:
+          type: integer
+          description: Stored Geometry Dash difficulty code.
+        demon: {type: boolean}
+        demon_difficulty:
+          type: integer
+          description: Stored demon difficulty code.
+        auto: {type: boolean}
+        coins: {type: integer}
+        coins_verified: {type: boolean}
+        two_player: {type: boolean}
+        original_level_id: {type: integer}
+        object_count: {type: integer}
         downloads: {type: integer}
         likes: {type: integer}
         stars: {type: integer}
