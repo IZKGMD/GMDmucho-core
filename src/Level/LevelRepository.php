@@ -24,7 +24,8 @@ final readonly class LevelRepository
         int $demonFilter = 0,
         array $input = [],
         bool $literalSearch = false,
-        bool $includeTotal = true
+        bool $includeTotal = true,
+        ?int $beforeId = null
     ): array {
         $where = [
             "l.is_deleted = 0",
@@ -509,6 +510,19 @@ final readonly class LevelRepository
             }
             $where[] = 'l.level_id IN (' . implode(',', $marks) . ')';
             $fixedOrder = $ids;
+        }
+
+        // Public catalog export: stable primary-key order, independent of
+        // mutable likes/downloads/timestamps. Zero starts at the highest ID.
+        if ($beforeId !== null) {
+            if ($beforeId < 0 || $type !== 4 || $offset !== 0 || $includeTotal || $fixedOrder !== null) {
+                throw new \InvalidArgumentException('Invalid ID cursor search');
+            }
+            if ($beforeId > 0) {
+                $where[] = 'l.level_id < :before_id';
+                $params['before_id'] = $beforeId;
+            }
+            $order = 'l.level_id DESC';
         }
 
         $whereSql = implode(' AND ', $where);
