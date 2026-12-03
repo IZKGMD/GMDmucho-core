@@ -119,7 +119,7 @@ final class PlatformerScoreController
         }
         $scoreColumn = $mode === 0 ? 's.time_ms' : 's.points';
         $direction = $mode === 0 ? 'ASC' : 'DESC';
-        $sql = "\n            SELECT\n                s.account_id,\n                s.time_ms,\n                s.points,\n                s.updated_at,\n\n                a.username,\n\n                COALESCE(p.user_id,s.account_id) AS user_id,\n                COALESCE(p.cube,1) AS cube,\n                COALESCE(p.color1,0) AS color1,\n                COALESCE(p.color2,3) AS color2,\n                COALESCE(p.color3,0) AS color3,\n                COALESCE(p.special,0) AS special\n\n            FROM mucho_platformer_scores s\n\n            JOIN accounts a\n              ON a.account_id=s.account_id\n\n            LEFT JOIN profiles p\n              ON p.account_id=s.account_id\n\n            WHERE " . implode(' AND ', $where) . "\n\n            ORDER BY\n                " . $scoreColumn . " " . $direction . ",\n                s.updated_at ASC,\n                s.account_id ASC\n\n            LIMIT 100\n        ";
+        $sql = "\n            SELECT\n                s.account_id,\n                s.time_ms,\n                s.points,\n                s.updated_at,\n\n                a.username,\n\n                COALESCE(p.user_id,s.account_id) AS user_id,\n                COALESCE(p.cube,1) AS cube,\n                COALESCE(p.color1,0) AS color1,\n                COALESCE(p.color2,3) AS color2,\n                COALESCE(p.color3,0) AS color3,\n                COALESCE(p.icon_type,0) AS icon_type\n\n            FROM mucho_platformer_scores s\n\n            JOIN accounts a\n              ON a.account_id=s.account_id\n\n            LEFT JOIN profiles p\n              ON p.account_id=s.account_id\n\n            WHERE " . implode(' AND ', $where) . "\n\n            ORDER BY\n                " . $scoreColumn . " " . $direction . ",\n                s.updated_at ASC,\n                s.account_id ASC\n\n            LIMIT 100\n        ";
         $q = $this->db->prepare($sql);
         $q->execute($params);
         $rows = $q->fetchAll(PDO::FETCH_ASSOC);
@@ -131,7 +131,7 @@ final class PlatformerScoreController
         foreach ($rows as $row) {
             $rank++;
             $score = $mode === 0 ? (int) $row['time_ms'] : (int) $row['points'];
-            $out[] = '1:' . \MuchoCore\Protocol\ProtocolText::username($row['username'] ?? 'Player') . ':2:' . (int) $row['user_id'] . ':9:' . (int) $row['cube'] . ':10:' . (int) $row['color1'] . ':11:' . (int) $row['color2'] . ':14:0' . ':15:' . (int) $row['color3'] . ':16:' . (int) $row['account_id'] . ':3:' . $score . ':6:' . $rank . ':42:' . gmdate('d/m/Y G.i', (int) $row['updated_at']);
+            $out[] = '1:' . \MuchoCore\Protocol\ProtocolText::username($row['username'] ?? 'Player') . ':2:' . (int) $row['user_id'] . ':9:' . (int) $row['cube'] . ':10:' . (int) $row['color1'] . ':11:' . (int) $row['color2'] . ':14:' . (int) $row['icon_type'] . ':15:' . (int) $row['color3'] . ':16:' . (int) $row['account_id'] . ':3:' . $score . ':6:' . $rank . ':42:' . gmdate('d/m/Y G.i', (int) $row['updated_at']);
         }
         return implode('|', $out);
     }

@@ -266,6 +266,8 @@ try{
     $created=$plat->handle($platReq(array('type'=>'1','time'=>'300','points'=>'5')))->body;
     scoreReadCheck(strpos($created,'1:Alice:')!==false && strpos($created,':3:300:')!==false,
         'valid platformer score is stored and serialized');
+    scoreReadCheck(strpos($created,':14:2:15:14:')!==false,
+        'platformer leaderboard preserves icon type and color3 field positions');
     scoreReadCheck((int)$db->query('SELECT COUNT(*) FROM mucho_platformer_scores')->fetchColumn()===1,
         'valid platformer score creates exactly one entry');
     $improved=$plat->handle($platReq(array('type'=>'1','time'=>'200','points'=>'8')))->body;

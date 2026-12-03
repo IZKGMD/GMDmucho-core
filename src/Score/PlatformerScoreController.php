@@ -259,7 +259,7 @@ final readonly class PlatformerScoreController
                 COALESCE(p.color1,0) AS color1,
                 COALESCE(p.color2,3) AS color2,
                 COALESCE(p.color3,0) AS color3,
-                COALESCE(p.special,0) AS special
+                COALESCE(p.icon_type,0) AS icon_type
 
             FROM mucho_platformer_scores s
 
@@ -314,7 +314,7 @@ final readonly class PlatformerScoreController
                 ':9:'.(int)$row['cube'].
                 ':10:'.(int)$row['color1'].
                 ':11:'.(int)$row['color2'].
-                ':14:0'.
+                ':14:'.(int)$row['icon_type'].
                 ':15:'.(int)$row['color3'].
                 ':16:'.(int)$row['account_id'].
                 ':3:'.$score.
