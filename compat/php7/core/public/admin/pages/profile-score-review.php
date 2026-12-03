@@ -22,6 +22,9 @@ function muchoReleaseReviewedScore(PDO $db, array $input, callable $audit): int
         || !is_string($note) || trim($note)==='' || strlen($note)>120 || preg_match('//u',$note)!==1) {
         throw new RuntimeException('Invalid review. Enter a reason of up to 120 bytes.');
     }
+    if ($db->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+        throw new RuntimeException('Score review requires checked audit writes.');
+    }
     if ($db->inTransaction() || !$db->beginTransaction()) {
         throw new RuntimeException('Unable to start score review.');
     }
