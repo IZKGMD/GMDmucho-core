@@ -119,6 +119,22 @@ try {
         throw new RuntimeException('Client list wire regressed after projection optimization.');
     }
 
+    // JSON catalog can opt out of the count while retaining the same ordering
+    // and visibility. The separately pinned PHP 7 runtime uses exact totals.
+    if (!$compiled) {
+        $fast = $repo->search(1, '', 22, 0, 11, includeTotal: false);
+        $tail = $repo->search(1, '', 22, 10, 11, includeTotal: false);
+        $empty = $repo->search(1, '', 22, 20, 11, includeTotal: false);
+        if ($fast['total'] !== null || $tail['total'] !== null || $empty['total'] !== null
+            || array_map('intval', array_column($fast['levels'], 'level_id')) !== range(12, 2)
+            || array_map('intval', array_column($tail['levels'], 'level_id')) !== [2, 1]
+            || $empty['levels'] !== []
+            || $repo->search(1, '', 22, 10, 10)['total'] !== 12) {
+            throw new RuntimeException('Count-free pagination changed ordering or exact-count defaults.');
+        }
+        echo "PASS count-free catalog lookahead and exact-count compatibility\n";
+    }
+
     // Type=5 numeric search retains both legacy user and account ID semantics.
     $byUser = $repo->search(5, '222', 22, 0, 10, 0, []);
     if ($byUser['total'] !== 12 || count($byUser['levels']) !== 10) {
