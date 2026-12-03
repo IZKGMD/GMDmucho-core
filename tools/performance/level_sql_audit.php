@@ -27,19 +27,26 @@ use MuchoCore\Database\Database;
 $pdo = (new Database())->connection();
 $queries = [
     'popular' => 'SELECT l.level_id FROM levels l
-        WHERE l.is_deleted=0 AND l.is_unlisted=0
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0
         ORDER BY l.likes DESC,l.level_id DESC LIMIT 10',
     'most_downloaded' => 'SELECT l.level_id FROM levels l
-        WHERE l.is_deleted=0 AND l.is_unlisted=0
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0
         ORDER BY l.downloads DESC,l.level_id DESC LIMIT 10',
     'recent' => 'SELECT l.level_id FROM levels l
-        WHERE l.is_deleted=0 AND l.is_unlisted=0
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0
         ORDER BY l.created_at DESC,l.level_id DESC LIMIT 10',
     'featured' => 'SELECT l.level_id FROM levels l
-        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.featured>0
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0 AND (l.featured>0 OR l.epic>0)
         ORDER BY l.updated_at DESC,l.level_id DESC LIMIT 10',
+    'cursor_first' => 'SELECT l.level_id FROM levels l
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0
+        ORDER BY l.level_id DESC LIMIT 11',
+    'cursor_bounded' => 'SELECT l.level_id FROM levels l
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0
+          AND l.level_id<5000
+        ORDER BY l.level_id DESC LIMIT 11',
     'visible_count' => 'SELECT COUNT(*) FROM levels l
-        WHERE l.is_deleted=0 AND l.is_unlisted=0',
+        WHERE l.is_deleted=0 AND l.is_unlisted=0 AND l.unlisted2=0',
 ];
 
 $plans = [];
@@ -77,7 +84,7 @@ foreach ($indexes as &$columns) {
 unset($columns);
 
 echo json_encode([
-    'report' => 'muchocore-level-readonly-index-audit-v1',
+    'report' => 'muchocore-level-readonly-index-audit-v2',
     'database_version' => (string)$pdo->getAttribute(PDO::ATTR_SERVER_VERSION),
     'indexes' => $indexes,
     'query_plans' => $plans,
