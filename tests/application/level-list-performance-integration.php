@@ -135,6 +135,36 @@ try {
         echo "PASS count-free catalog lookahead and exact-count compatibility\n";
     }
 
+    if (!$compiled) {
+        $db->exec('UPDATE levels SET is_unlisted=1 WHERE level_id=11');
+        $db->exec('UPDATE levels SET is_deleted=1 WHERE level_id=9');
+        $db->exec('UPDATE levels SET game_version=23 WHERE level_id=7');
+        try {
+            $cursor = 0;
+            $seen = [];
+            do {
+                $batch = $repo->search(4, '', 22, 0, 4, includeTotal: false, beforeId: $cursor);
+                if ($batch['total'] !== null) {
+                    throw new RuntimeException('Cursor scan unexpectedly returned an exact count.');
+                }
+                $ids = array_map('intval', array_column($batch['levels'], 'level_id'));
+                $pageIds = array_slice($ids, 0, 3);
+                $seen = array_merge($seen, $pageIds);
+                $cursor = count($ids) > 3 ? end($pageIds) : null;
+            } while ($cursor !== null);
+            if ($seen !== [12, 10, 8, 6, 5, 4, 3, 2, 1]) {
+                throw new RuntimeException('Cursor scan skipped, duplicated or leaked a level.');
+            }
+            $empty = $repo->search(4, '', 22, 0, 4, includeTotal: false, beforeId: 1);
+            if ($empty !== ['levels' => [], 'total' => null]) {
+                throw new RuntimeException('Cursor below first ID must return no rows.');
+            }
+        } finally {
+            $db->exec('UPDATE levels SET is_unlisted=0,is_deleted=0,game_version=22 WHERE level_id IN (7,9,11)');
+        }
+        echo "PASS cursor pagination visibility, ordering, version ceiling and exhaustion\n";
+    }
+
     // Type=5 numeric search retains both legacy user and account ID semantics.
     $byUser = $repo->search(5, '222', 22, 0, 10, 0, []);
     if ($byUser['total'] !== 12 || count($byUser['levels']) !== 10) {
