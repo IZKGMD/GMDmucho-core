@@ -22,10 +22,15 @@ were not exported or modified.
 
 `tools/performance/optional_level_indexes_staging.sql` defines:
 
-- `(is_deleted,is_unlisted,likes,level_id)`
-- `(is_deleted,is_unlisted,downloads,level_id)`
-- `(is_deleted,is_unlisted,updated_at,level_id)`
+- `(is_deleted,is_unlisted,unlisted2,likes,level_id)`
+- `(is_deleted,is_unlisted,unlisted2,downloads,level_id)`
+- `(is_deleted,is_unlisted,unlisted2,updated_at,level_id)`
+- `(is_deleted,is_unlisted,unlisted2,level_id)` for ID cursor scans.
 
+The October measurements above are historical. The revised staging candidates
+include the third visibility flag (`unlisted2`) and support the public JSON
+catalog's `view=id` mode. The cursor uses `level_id < before_id` rather than
+walking a deep OFFSET; it does not require an exact count.
 These match filtering and all-descending sorting patterns used by the game.
 The optimizer can still choose scans when appropriate, especially on small
 databases. `featured > 0` remains a filter, not a leading index
@@ -39,7 +44,9 @@ a verified backup.
 
 The isolated MariaDB integration uses 10,000 deterministic fixture rows in
 a temporary database, validates identical sorted IDs before/after index
-creation, and validates each forced-index plan is usable without filesort.
+creation (including forced plans), and validates each forced-index plan is
+usable without filesort. The cursor must additionally use range access.
+The fixture includes hidden, deleted and future-version rows.
 The test does **not** prove lower p95 or that MariaDB will select the index
 in a real production distribution.
 
@@ -54,7 +61,7 @@ docker compose exec -T db sh -lc \
   'mariadb -u root -p"$(cat /run/secrets/db_root_password)" \
    -D "$MARIADB_DATABASE" -N -e \
    "SELECT COUNT(*) AS level_count,
-           SUM(is_deleted=0 AND is_unlisted=0) AS visible_count
+           SUM(is_deleted=0 AND is_unlisted=0 AND unlisted2=0) AS visible_count
     FROM levels"'
 ```
 
