@@ -208,7 +208,7 @@ final readonly class LevelScoreController
                 percent=GREATEST(percent,VALUES(percent))
         ");
 
-        $q->execute([
+        if ($q === false || !$q->execute([
             'account'=>$accountId,
             'level'=>$levelId,
             'is_daily'=>$isDaily,
@@ -221,7 +221,9 @@ final readonly class LevelScoreController
             'progresses'=>$progresses,
             'created_at'=>$now,
             'updated_at'=>$now,
-        ]);
+        ])) {
+            throw new RuntimeException('Regular score write failed.');
+        }
 
         if($q->rowCount()===0){
             return null;

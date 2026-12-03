@@ -66,6 +66,9 @@ final class ScoreIntegrity
      */
     public static function persist(PDO $db, callable $write, string $scoreType, int $accountId, int $levelId, array $result)
     {
+        if ($db->inTransaction()) {
+            throw new \RuntimeException('Score persistence requires its own transaction.');
+        }
         if (!$db->beginTransaction()) {
             throw new \RuntimeException('Unable to begin score transaction.');
         }
@@ -119,7 +122,7 @@ final class ScoreIntegrity
                     reasons=VALUES(reasons),
                     metrics=VALUES(metrics),
                     updated_at=CURRENT_TIMESTAMP');
-            if (!$q->execute(['type' => $scoreType, 'score' => $scoreId, 'account' => $accountId, 'level' => $levelId, 'risk' => (int) ($result['risk_score'] ?? 0), 'status' => self::effectiveStatus($result), 'reasons' => \mucho7_json_encode($result['reasons'] ?? [], JSON_UNESCAPED_SLASHES), 'metrics' => \mucho7_json_encode($result['metrics'] ?? [], JSON_UNESCAPED_SLASHES)])) {
+            if ($q === false || !$q->execute(['type' => $scoreType, 'score' => $scoreId, 'account' => $accountId, 'level' => $levelId, 'risk' => (int) ($result['risk_score'] ?? 0), 'status' => self::effectiveStatus($result), 'reasons' => \mucho7_json_encode($result['reasons'] ?? [], JSON_UNESCAPED_SLASHES), 'metrics' => \mucho7_json_encode($result['metrics'] ?? [], JSON_UNESCAPED_SLASHES)])) {
                 throw new \RuntimeException('Unable to record score integrity.');
             }
         } catch (Throwable $error) {

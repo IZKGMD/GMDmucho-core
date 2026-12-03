@@ -159,6 +159,47 @@ try{
         'explicit zero persisted exactly once');
     scoreReadCheck((int)$db->query('SELECT COUNT(*) FROM mucho_level_scores')->fetchColumn()===$before+1,
         'exactly one new score created');
+    // A real failed write must not be mistaken for an unchanged best score.
+    $beforeScore = $db->query('SELECT * FROM mucho_level_scores WHERE account_id=4 AND is_daily=0')->fetch();
+    $beforeVerdict = $db->query("SELECT * FROM mucho_score_integrity_events WHERE score_type='regular' AND score_id=".(int)$beforeScore['score_id'])->fetch();
+    scoreReadCheck(is_array($beforeVerdict),'initial record has an integrity verdict');
+    foreach(array(
+        array('BEFORE UPDATE ON mucho_level_scores', '0', true, 'score update'),
+        array('BEFORE INSERT ON mucho_score_integrity_events', '1', true, 'quarantine verdict'),
+        array('BEFORE INSERT ON mucho_score_integrity_events', '0', false, 'observation verdict')
+    ) as $fixture){
+        $_ENV['MUCHO_ANTICHEAT_QUARANTINE']=$fixture[1];
+        $db->exec("CREATE TRIGGER score_write_failure ".$fixture[0].
+            " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture failure'");
+        $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_SILENT);
+        try{
+            $response=$controller->regular($req(4,array('type'=>'1','percent'=>'50')))->body;
+        }finally{
+            $db->setAttribute(PDO::ATTR_ERRMODE,PDO::ERRMODE_EXCEPTION);
+            $db->exec('DROP TRIGGER score_write_failure');
+        }
+        scoreReadCheck(!$db->inTransaction(),'transaction closed after '.$fixture[3]);
+        $row=$db->query('SELECT * FROM mucho_level_scores WHERE account_id=4 AND is_daily=0')->fetch();
+        $verdict=$db->query("SELECT * FROM mucho_score_integrity_events WHERE score_type='regular' AND score_id=".(int)$beforeScore['score_id'])->fetch();
+        if($fixture[2]){
+            scoreReadCheck($response==='-1' && $row===$beforeScore && $verdict===$beforeVerdict,
+                'failed '.$fixture[3].' preserves record and verdict');
+        }else{
+            scoreReadCheck($response!=='-1' && (int)$row['percent']===50 && $verdict===$beforeVerdict,
+                'observation mode keeps gameplay available when telemetry fails');
+        }
+    }
+    $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='0';
+    $db->beginTransaction();
+    $called=false;
+    $rejected=false;
+    try{
+        \MuchoCore\Score\ScoreIntegrity::persist($db,function()use(&$called){$called=true;return null;},
+            'regular',4,77,array());
+    }catch(RuntimeException $error){$rejected=true;}
+    scoreReadCheck($rejected && !$called && $db->inTransaction(),'caller transaction stays untouched');
+    $db->rollBack();
+
     // Repeated rotations must not inherit another rotation's result.
     foreach(array(array(11,95),array(100012,20),array(200013,40)) as $rotation){
         $body=$controller->regular($req(1,array('type'=>'1','s10'=>(string)$rotation[0],'percent'=>(string)$rotation[1])))->body;

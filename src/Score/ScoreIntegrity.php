@@ -112,6 +112,9 @@ final class ScoreIntegrity
      */
     public static function persist(PDO $db, callable $write, string $scoreType, int $accountId, int $levelId, array $result): void
     {
+        if ($db->inTransaction()) {
+            throw new \RuntimeException('Score persistence requires its own transaction.');
+        }
         if (!$db->beginTransaction()) {
             throw new \RuntimeException('Unable to begin score transaction.');
         }
@@ -180,7 +183,7 @@ final class ScoreIntegrity
                     updated_at=CURRENT_TIMESTAMP'
             );
 
-            if (!$q->execute([
+            if ($q === false || !$q->execute([
                 'type' => $scoreType,
                 'score' => $scoreId,
                 'account' => $accountId,
