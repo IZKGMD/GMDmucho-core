@@ -79,6 +79,12 @@ foreach (['original' => 'original', 'two_player' => 'twoPlayer', 'verified_coins
     $filters[$filter] = $value;
 }
 
+$includeTotal = $_GET['include_total'] ?? '1';
+if (!is_string($includeTotal) || !in_array($includeTotal, ['0', '1'], true)) {
+    muchoV2Fail('invalid_include_total');
+}
+$includeTotal = $includeTotal === '1';
+
 try {
     $limit = 10;
     $offset = $page * $limit;
@@ -88,13 +94,17 @@ try {
         // Without a compatibility filter, include all modern award tiers.
         gameVersion: $gameVersion ?: PHP_INT_MAX,
         offset: $offset,
-        limit: $limit,
+        limit: $includeTotal ? $limit : $limit + 1,
         input: $filters,
         literalSearch: true,
+        includeTotal: $includeTotal,
     );
 
+    $hasMore = $includeTotal
+        ? $offset + $limit < $result['total']
+        : count($result['levels']) > $limit;
     $levels = [];
-    foreach ($result['levels'] as $row) {
+    foreach (array_slice($result['levels'], 0, $limit) as $row) {
         $levels[] = [
             'id' => (int)$row['level_id'],
             'name' => $row['name'],
@@ -136,8 +146,8 @@ try {
         'levels' => $levels,
         'page' => $page,
         'page_size' => $limit,
-        'total' => $result['total'],
-        'next_page' => $page < 1000 && $offset + $limit < $result['total'] ? $page + 1 : null,
+        'total' => $includeTotal ? $result['total'] : null,
+        'next_page' => $page < 1000 && $hasMore ? $page + 1 : null,
     ]);
 } catch (Throwable $error) {
     error_log('[MuchoCore Levels API] ' . $error->getMessage());
