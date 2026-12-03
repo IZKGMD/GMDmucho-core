@@ -352,6 +352,14 @@ try{
     scoreReadCheck((int)$db->query('SELECT COUNT(*) FROM mucho_platformer_scores')->fetchColumn()===1,
         'platformer fetch never creates a second score');
 
+    $db->exec('UPDATE profiles SET icon_type=NULL WHERE account_id=2');
+    $db->prepare('INSERT INTO mucho_platformer_scores
+        (account_id,level_id,time_ms,points,created_at,updated_at)
+        VALUES (2,77,350,4,?,?)')->execute(array(time(),time()));
+    $fallback=$plat->handle($platReq(array('type'=>'1','mode'=>'0')))->body;
+    scoreReadCheck(strpos($fallback,'1:Bob:2:1002:9:5:10:12:11:13:14:0:15:14:16:2:3:350:')!==false,
+        'missing platformer icon type defaults to zero without shifting color3');
+
     echo "MUCHOCORE_GD2209_SCORE_READONLY_MYSQL_OK\n";
 }finally{
     $admin->exec('DROP DATABASE IF EXISTS '.$dbName);
