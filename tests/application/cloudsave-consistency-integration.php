@@ -328,6 +328,34 @@ try {
     ])) === '1' && $service->sync($valid) === 'older;21;30;a;a;levels;21;30;a;a',
         'an embedded legacy marker does not replace the response suffix');
 
+    // Restore as a new revision; retain the current copy and reject stale UI state.
+    $repository->save(2, 'restore-source');
+    $sourceRevision = $revision(2);
+    $repository->save(2, 'restore-current');
+    $currentRevision = $revision(2);
+    $version = hash('sha256', (string)$db->query('SELECT password_hash FROM accounts WHERE account_id=2')->fetchColumn()."\0");
+    $listed = $repository->revisions(2);
+    $check(count($listed) >= 2 && (int)$listed[0]['revision']===$currentRevision
+        && (int)$listed[0]['is_current']===1 && !isset($listed[0]['ciphertext']), 'history listing returns metadata only');
+    $rejected = false;
+    try { $repository->restore(2,$sourceRevision,$currentRevision-1,$version); }
+    catch (RuntimeException $error) { $rejected=true; }
+    $check($rejected && $repository->load(2)==='restore-current','stale restore does not overwrite current save');
+    $rejected = false;
+    try { $repository->restore(2,$sourceRevision,$currentRevision,str_repeat('0',64)); }
+    catch (RuntimeException $error) { $rejected=true; }
+    $check($rejected && $repository->load(2)==='restore-current','revoked session cannot restore');
+    $db->exec('UPDATE mucho_cloud_save_revisions SET size_bytes=size_bytes+1 WHERE account_id=2 AND revision='.$sourceRevision);
+    $rejected = false;
+    try { $repository->restore(2,$sourceRevision,$currentRevision,$version); }
+    catch (RuntimeException $error) { $rejected=true; }
+    $check($rejected && $repository->load(2)==='restore-current','damaged historical payload cannot restore');
+    $db->exec('UPDATE mucho_cloud_save_revisions SET size_bytes=size_bytes-1 WHERE account_id=2 AND revision='.$sourceRevision);
+    $check($repository->restore(2,$sourceRevision,$currentRevision,$version)===$currentRevision+1
+        && $repository->load(2)==='restore-source' && in_array($currentRevision,$history(2),true),
+        'restoration creates a new revision and archives previous current save');
+    $check($repository->restore(2,$currentRevision,$currentRevision+1,$version)===$currentRevision+2
+        && $repository->load(2)==='restore-current','restoration can be undone through history');
     echo "MUCHOCORE_CLOUDSAVE_CONSISTENCY_OK\n";
 } finally {
     $db = null;

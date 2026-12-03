@@ -270,6 +270,34 @@ try {
     $legacy=array('accountID'=>'1','password'=>'password-one','saveData'=>'legacy ');
     cloudNativeCheck($service->backup($legacy)==='1' &&
         $service->sync($legacy)==='legacy ;21;30;a;a', 'versionless backup retains legacy default');
+    // Restore as a new revision; retain the current copy and reject stale UI state.
+    $repo->save(2, 'restore-source');
+    $sourceRevision = $revision(2);
+    $repo->save(2, 'restore-current');
+    $currentRevision = $revision(2);
+    $version = hash('sha256', (string)$db->query('SELECT password_hash FROM accounts WHERE account_id=2')->fetchColumn()."\0");
+    $listed = $repo->revisions(2);
+    cloudNativeCheck(count($listed) >= 2 && (int)$listed[0]['revision']===$currentRevision
+        && (int)$listed[0]['is_current']===1 && !isset($listed[0]['ciphertext']), 'history listing returns metadata only');
+    $rejected = false;
+    try { $repo->restore(2,$sourceRevision,$currentRevision-1,$version); }
+    catch (RuntimeException $error) { $rejected=true; }
+    cloudNativeCheck($rejected && $repo->load(2)==='restore-current','stale restore does not overwrite current save');
+    $rejected = false;
+    try { $repo->restore(2,$sourceRevision,$currentRevision,str_repeat('0',64)); }
+    catch (RuntimeException $error) { $rejected=true; }
+    cloudNativeCheck($rejected && $repo->load(2)==='restore-current','revoked session cannot restore');
+    $db->exec('UPDATE mucho_cloud_save_revisions SET size_bytes=size_bytes+1 WHERE account_id=2 AND revision='.$sourceRevision);
+    $rejected = false;
+    try { $repo->restore(2,$sourceRevision,$currentRevision,$version); }
+    catch (RuntimeException $error) { $rejected=true; }
+    cloudNativeCheck($rejected && $repo->load(2)==='restore-current','damaged historical payload cannot restore');
+    $db->exec('UPDATE mucho_cloud_save_revisions SET size_bytes=size_bytes-1 WHERE account_id=2 AND revision='.$sourceRevision);
+    cloudNativeCheck($repo->restore(2,$sourceRevision,$currentRevision,$version)===$currentRevision+1
+        && $repo->load(2)==='restore-source' && in_array($currentRevision,$history(2),true),
+        'restoration creates a new revision and archives previous current save');
+    cloudNativeCheck($repo->restore(2,$currentRevision,$currentRevision+1,$version)===$currentRevision+2
+        && $repo->load(2)==='restore-current','restoration can be undone through history');
     echo "MUCHOCORE_PHP7_CLOUDSAVE_HISTORY_MYSQL_OK\n";
 } finally {
     if ($server instanceof PDO) {

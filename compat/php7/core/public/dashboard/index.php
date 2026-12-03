@@ -325,6 +325,29 @@ if ($action === 'logout') {
     session_destroy();
     pdRedirect();
 }
+if ($action === 'restore_cloud_save') {
+    pdRequireCsrf();
+    $account = pdAccountFromSession($db);
+    if (!$account || empty($GLOBALS['mucho7_player_cloudsave'])) {
+        pdFlash('Cloud Save is unavailable.', 'error');
+        pdRedirect('/dashboard?cloudsave=1');
+    }
+    $revision = filter_var($_POST['revision'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    $current = filter_var($_POST['current_revision'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    try {
+        if ($revision === false || $current === false || ($_POST['confirm_restore'] ?? '') !== '1') {
+            throw new RuntimeException('Invalid revision.');
+        }
+        $repo = new \MuchoCore\CloudSave\CloudSaveRepository($db);
+        $repo->restore((int)$account['id'], $revision, $current, $account['credential_version']);
+        pdFlash('Cloud Save restored. Load your progress in Geometry Dash before saving again.');
+    } catch (Throwable $error) {
+        error_log('[MuchoCore Cloud Save] restore failed: '.get_class($error));
+        pdFlash('Unable to restore this revision. Refresh the list and try again.', 'error');
+    }
+    pdRedirect('/dashboard?cloudsave=1');
+}
+
 if ($action === 'upload') {
     pdRequireCsrf();
     pdAntiBotOrReject('upload');
@@ -1316,6 +1339,7 @@ echo pdH($serverName);
         <?php 
 if ($account) {
     ?>
+            <a href="/dashboard?cloudsave=1">Cloud Save</a>
             <a href="#upload">Upload</a>
             <form method="post" style="margin:0">
                 <input type="hidden" name="csrf" value="<?php 
@@ -1333,6 +1357,50 @@ if ($account) {
 ?>
     </nav>
 </header>
+
+<?php if (isset($_GET['cloudsave']) && $account): ?>
+<section class="section">
+    <div class="section-head"><h2>Cloud Save</h2><a class="btn alt" href="/dashboard">Discover</a></div>
+    <div class="panel">
+        <p>Restore a previous backup without deleting your current save. Then use Load in Geometry Dash before saving again.</p>
+        <?php
+        $cloudRows = [];
+        $cloudError = false;
+        try {
+            if (empty($GLOBALS['mucho7_player_cloudsave'])) throw new RuntimeException('Cloud Save disabled.');
+            $cloudRows = (new \MuchoCore\CloudSave\CloudSaveRepository($db))->revisions((int)$account['id']);
+        } catch (Throwable $error) {
+            $cloudError = true;
+        }
+        $currentRevision = !empty($cloudRows[0]['is_current']) ? (int)$cloudRows[0]['revision'] : 0;
+        ?>
+        <?php if ($cloudError): ?>
+            <p>Cloud Save is currently unavailable.</p>
+        <?php elseif (!$currentRevision): ?>
+            <p>No cloud backup yet. Use Save in Geometry Dash first.</p>
+        <?php else: ?>
+            <?php foreach ($cloudRows as $cloudRow): ?>
+                <div class="list-item">
+                    <div><strong>Revision #<?=pdH($cloudRow['revision'])?></strong>
+                        <p><?=pdH($cloudRow['backed_up_at'] ?? 'Unknown date')?> · <?=pdH(number_format((int)$cloudRow['size_bytes']/1024, 1))?> KB</p></div>
+                    <?php if ((int)$cloudRow['is_current'] === 1): ?>
+                        <span class="badge">Current</span>
+                    <?php else: ?>
+                        <form method="post" action="/dashboard?cloudsave=1">
+                            <input type="hidden" name="action" value="restore_cloud_save">
+                            <input type="hidden" name="csrf" value="<?=pdH(pdCsrf())?>">
+                            <input type="hidden" name="revision" value="<?=pdH($cloudRow['revision'])?>">
+                            <input type="hidden" name="current_revision" value="<?=pdH($currentRevision)?>">
+                            <label><input type="checkbox" name="confirm_restore" value="1" required> Confirm</label>
+                            <button class="btn alt" type="submit">Restore</button>
+                        </form>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+    </div>
+</section>
+<?php endif; ?>
 
 <?php 
 if ($flash) {

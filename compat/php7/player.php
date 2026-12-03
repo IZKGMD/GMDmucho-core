@@ -111,6 +111,7 @@ function mucho7_player_send(PDO $db,$path,$settings,$root,$method)
     require_once $root.'/compat/php7/domain.php';
     mucho7_domain_configure($settings,$root,$db);
     $GLOBALS['mucho7_player_accounts']=!empty($settings['enable_accounts']);
+    $GLOBALS['mucho7_player_cloudsave']=!empty($settings['enable_cloudsave']) && !empty($settings['enable_writes']);
     $GLOBALS['mucho7_domain_environment']['MUCHO_ACCOUNT_URL']=rtrim((string)$settings['site_url'],'/').$GLOBALS['mucho7_domain_mount'];
     if(mucho7_player_route($path)==='music'){
         $directory=realpath($root.'/storage/music-public');

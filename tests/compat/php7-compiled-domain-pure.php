@@ -40,7 +40,7 @@ $php8OnlyDiagnosticHashes=array(
     'src/Social/MessageService.php'=>'e1fc8eab74f70576fd63493de923d93cf20bac15ba0ccc015fdf129ea7276ea6',
     // Newgrounds and YouTube source attribution are PHP 8-only dashboard features.
     // Keep the older shared dashboard pinned until its actual port is tested.
-    'public/dashboard/index.php'=>'2e44a94346cbe20ca497b01529a1dd6f00dd0a03eeba533a338d54b8c3c5566e',
+    'public/dashboard/index.php'=>'74180be8794903b7715d6b6a2acad659507040e64abb3c52655f4e1661b4f3b9',
     // PHP 8 request bootstrap and authentication optimizations.
     'src/Account/AccountAuthenticator.php'=>'244ff480c0a2c4a8ce0aa0f54e2b36a67aad5c10d89680b23ce48ddf5ca56eeb',
     'src/Core/Application.php'=>'44e8139178cc22edb7936c77b707d6256c69c9d6baac967656188527c3600998',

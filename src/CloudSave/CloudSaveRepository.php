@@ -25,13 +25,36 @@ final readonly class CloudSaveRepository
     ) {}
 
 
-    public function save(
-        int $accountId,
-        string $saveData
-    ): int {
+    public function save(int $accountId, string $saveData): int
+    {
+        return $this->write($accountId, $saveData);
+    }
 
-        $hash=hash('sha256',$saveData);
-        $size=strlen($saveData);
+    /** Metadata only; never return encrypted or decrypted payloads to the portal. */
+    public function revisions(int $accountId): array
+    {
+        $stmt = $this->prepare('SELECT revision,size_bytes,backed_up_at,1 AS is_current
+            FROM mucho_cloud_saves WHERE account_id=:current_account
+            UNION ALL
+            SELECT revision,size_bytes,original_backed_up_at,0 AS is_current
+            FROM mucho_cloud_save_revisions WHERE account_id=:history_account
+            ORDER BY is_current DESC,revision DESC LIMIT 6');
+        $this->execute($stmt, ['current_account'=>$accountId,'history_account'=>$accountId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function restore(int $accountId, int $revision, int $expectedCurrent, string $credentialVersion): int
+    {
+        if ($revision <= 0 || $expectedCurrent <= 0 || $revision >= $expectedCurrent
+            || preg_match('/^[a-f0-9]{64}$/D', $credentialVersion) !== 1) {
+            throw new RuntimeException('Invalid cloud save revision.');
+        }
+        return $this->write($accountId, '', $revision, $expectedCurrent, $credentialVersion);
+    }
+
+    private function write(int $accountId, string $saveData, int $restoreRevision = 0,
+        int $expectedCurrent = 0, string $credentialVersion = ''): int
+    {
 
         // Only encrypt a new revision. Duplicate backups verify the stored
         // ciphertext first, avoiding another large payload allocation.
@@ -78,6 +101,39 @@ final readonly class CloudSaveRepository
             ]);
 
             $old=$q->fetch(PDO::FETCH_ASSOC);
+
+            if ($restoreRevision > 0) {
+                // The account row is already locked by this transaction.
+                $identity = $this->prepare('SELECT password_hash,gjp2_hash,is_active,is_banned
+                    FROM accounts WHERE account_id=:account FOR UPDATE');
+                $this->execute($identity, ['account'=>$accountId]);
+                $account = $identity->fetch(PDO::FETCH_ASSOC);
+                $identity->closeCursor();
+                if (!$account || (int)$account['is_active'] !== 1 || (int)$account['is_banned'] !== 0
+                    || !hash_equals(hash('sha256', (string)$account['password_hash']."\0".(string)$account['gjp2_hash']), $credentialVersion)) {
+                    throw new RuntimeException('Player session is no longer valid.');
+                }
+                if (!$old || (int)$old['revision'] !== $expectedCurrent) {
+                    throw new RuntimeException('Current save changed; refresh the revision list.');
+                }
+                $source = $this->prepare('SELECT ciphertext,nonce,auth_tag,sha256,size_bytes
+                    FROM mucho_cloud_save_revisions WHERE account_id=:account AND revision=:revision FOR UPDATE');
+                $this->execute($source, ['account'=>$accountId,'revision'=>$restoreRevision]);
+                $row = $source->fetch(PDO::FETCH_ASSOC);
+                $source->closeCursor();
+                if (!$row) {
+                    throw new RuntimeException('Cloud save revision not found.');
+                }
+                $saveData = $this->decrypt((string)$row['ciphertext'], (string)$row['nonce'], (string)$row['auth_tag']);
+                if ($saveData === '' || strlen($saveData) !== (int)$row['size_bytes']
+                    || !hash_equals((string)$row['sha256'], hash('sha256',$saveData))) {
+                    throw new RuntimeException('Cloud save revision failed integrity verification.');
+                }
+                unset($row);
+            }
+            $hash = hash('sha256', $saveData);
+            $size = strlen($saveData);
+
 
 
             /*
