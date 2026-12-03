@@ -2780,6 +2780,18 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     $action=(string)($_POST['action'] ?? '');
 
     try {
+        if ($action==='score-review-release') {
+            requirePermission('security.view');
+            requirePermission('players.manage');
+            require_once __DIR__.'/pages/profile-score-review.php';
+            if ($db->getAttribute(PDO::ATTR_ERRMODE)!==PDO::ERRMODE_EXCEPTION) {
+                throw new RuntimeException('Score review requires checked audit writes.');
+            }
+            muchoReleaseReviewedScore($db,$_POST,static function($id,$details) use ($db) {
+                audit($db,'score.review_release',(string)$id,$details);
+            });
+            flash('Score released after manual review.');
+        }
         if (in_array($action,['clan-save','clan-role','clan-kick','clan-transfer','clan-delete'],true)) {
             require __DIR__.'/actions/clans.php';
         }

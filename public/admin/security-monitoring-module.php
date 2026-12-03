@@ -149,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         try {
 
             checkCsrf();
+            requirePermission('settings.manage');
             requireRank(30);
 
 

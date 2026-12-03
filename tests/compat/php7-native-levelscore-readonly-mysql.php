@@ -55,7 +55,7 @@ try{
         UNIQUE KEY uq_mucho_level_score_account_level_daily(account_id,level_id,is_daily)
     ) ENGINE=InnoDB');
     $db->exec('CREATE TABLE mucho_score_integrity_events(
-        score_type VARCHAR(32),score_id INT,
+        id INT AUTO_INCREMENT UNIQUE,score_type VARCHAR(32),score_id INT,
         account_id INT,level_id INT,risk_score INT,
         status VARCHAR(32),reasons TEXT,metrics TEXT,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -297,6 +297,30 @@ try{
     $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='1';
     scoreReadCheck($plat->handle($platReq(array('type'=>'1','mode'=>'0')))->body==='',
         'retained suspicious result remains hidden when quarantine is enabled');
+    require $root.(getenv('MUCHO_SCORE_TEST_COMPILED')==='1'?'/compat/php7/core':'').'/public/admin/pages/profile-score-review.php';
+    $event=$db->query("SELECT * FROM mucho_score_integrity_events WHERE score_type='platformer'")->fetch();
+    $review=array('event_id'=>(string)$event['id'],'evidence_version'=>muchoScoreReviewVersion($event),'review_note'=>'Reviewed fixture');
+    $failed=false;
+    try{muchoReleaseReviewedScore($db,$review,function(){throw new RuntimeException('audit unavailable');});}
+    catch(RuntimeException $error){$failed=true;}
+    scoreReadCheck($failed&&!$db->inTransaction()&&$db->query("SELECT status FROM mucho_score_integrity_events WHERE id=".(int)$event['id'])->fetchColumn()===$event['status'],
+        'failed audit rolls back release');
+    $stale=$review;$stale['evidence_version']=str_repeat('0',64);$failed=false;
+    try{muchoReleaseReviewedScore($db,$stale,function(){throw new LogicException('unexpected audit');});}
+    catch(RuntimeException $error){$failed=true;}
+    scoreReadCheck($failed&&!$db->inTransaction(),'stale evidence rejected');
+    $db->exec('CREATE TABLE review_audit_fixture(event_id INT PRIMARY KEY,note VARCHAR(120)) ENGINE=InnoDB');
+    $audit=function($id,$details)use($db){$db->prepare('INSERT INTO review_audit_fixture VALUES(?,?)')->execute(array($id,$details['note']));};
+    scoreReadCheck(muchoReleaseReviewedScore($db,$review,$audit)===1,'authorized record release');
+    $after=$db->query("SELECT * FROM mucho_score_integrity_events WHERE id=".(int)$event['id'])->fetch();
+    scoreReadCheck($after['status']==='reviewed' && $after['risk_score']===$event['risk_score'] && $after['reasons']===$event['reasons']
+        && (int)$db->query('SELECT COUNT(*) FROM review_audit_fixture')->fetchColumn()===1,
+        'review preserves evidence and records audit');
+    scoreReadCheck(strpos($plat->handle($platReq(array('type'=>'1','mode'=>'0')))->body,'1:Alice:')!==false,
+        'reviewed score returns to leaderboard');
+    $failed=false;
+    try{muchoReleaseReviewedScore($db,$review,$audit);}catch(RuntimeException $error){$failed=true;}
+    scoreReadCheck($failed&&!$db->inTransaction(),'duplicate release rejected');
     $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='0';
 
     // Compare the actual native date field under a deliberately non-UTC TZ.

@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (in_array($monitorAction, $monitorActions, true)) {
         try {
             checkCsrf();
+            requirePermission('settings.manage');
             requireRank(30);
             /* ------------------------------------------------
                   RESOLVE SINGLE ALERT

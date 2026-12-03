@@ -209,6 +209,20 @@ try {
             mucho7_admin_clean_response();
             mucho7_admin_backup_action($pdo,(int)$user['account_id'],$action,$_POST);exit;
         }
+        if($action==='score-review-release'){
+            if(!mucho7_admin_can($pdo,$user,'security.view')||!mucho7_admin_can($pdo,$user,'players.manage')
+                || !is_file($root.'/config/php7-complete.on'))throw new RuntimeException('Score review unavailable or denied.');
+            require_once $root.'/compat/php7/domain.php';
+            require_once mucho7_compiled_include($root.'/public/admin/pages/profile-score-review.php');
+            if($pdo->getAttribute(PDO::ATTR_ERRMODE)!==PDO::ERRMODE_EXCEPTION)throw new RuntimeException('Score review requires checked audit writes.');
+            muchoReleaseReviewedScore($pdo,$_POST,function($id,$details)use($pdo,$user){
+                $json=json_encode($details,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+                if(!is_string($json)||strlen($json)>512)throw new RuntimeException('Review audit exceeds storage limit.');
+                mucho7_admin_audit($pdo,(int)$user['account_id'],'score.review_release',$id,$json);
+            });
+            $_SESSION['notice']='Score released after manual review.';
+            header('Location: ?page=securitycenter',true,303);exit;
+        }
         mucho7_admin_ui_action($pdo,(int)$user['account_id'],$action,$_POST,$root,$settings);
         $_SESSION['notice']=$action==='upgrade'?'Database updated. Existing data was preserved.':'Changes saved.';
         $return=array('page'=>$page);
