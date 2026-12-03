@@ -36,6 +36,7 @@ CREATE TABLE levels (
     level_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
     is_deleted TINYINT NOT NULL DEFAULT 0,
     is_unlisted TINYINT NOT NULL DEFAULT 0,
+    unlisted2 TINYINT NOT NULL DEFAULT 0,
     likes INT NOT NULL DEFAULT 0,
     downloads INT NOT NULL DEFAULT 0,
     featured INT NOT NULL DEFAULT 0,
@@ -55,17 +56,18 @@ SQL);
                 $id,
                 ($id % 17 === 0 ? 1 : 0),
                 ($id % 29 === 0 ? 1 : 0),
+                ($id % 11 === 0 ? 1 : 0),
                 $id * 13 % 2999,
                 $id * 7 % 5003,
                 ($id % 5 === 0 ? 1 : 0),
-                22,
+                ($id % 31 === 0 ? 23 : 22),
                 'FROM_UNIXTIME(' . (1760000000 + $id * 45) . ')',
                 'FROM_UNIXTIME(' . (1760000000 + $id * 61) . ')',
             ]) . ')';
         }
         $db->exec(
             'INSERT INTO levels
-            (level_id,is_deleted,is_unlisted,likes,downloads,featured,
+            (level_id,is_deleted,is_unlisted,unlisted2,likes,downloads,featured,
              game_version,created_at,updated_at)
             VALUES ' . implode(',', $rows)
         );
@@ -73,14 +75,17 @@ SQL);
 
     $queries = [
         'popular' => 'SELECT level_id FROM levels
-            WHERE is_deleted=0 AND is_unlisted=0 AND game_version<=22
+            WHERE is_deleted=0 AND is_unlisted=0 AND unlisted2=0 AND game_version<=22
             ORDER BY likes DESC, level_id DESC LIMIT 10',
         'downloaded' => 'SELECT level_id FROM levels
-            WHERE is_deleted=0 AND is_unlisted=0 AND game_version<=22
+            WHERE is_deleted=0 AND is_unlisted=0 AND unlisted2=0 AND game_version<=22
             ORDER BY downloads DESC, level_id DESC LIMIT 10',
         'featured' => 'SELECT level_id FROM levels
-            WHERE is_deleted=0 AND is_unlisted=0 AND featured>0 AND game_version<=22
+            WHERE is_deleted=0 AND is_unlisted=0 AND unlisted2=0 AND featured>0 AND game_version<=22
             ORDER BY updated_at DESC, level_id DESC LIMIT 10',
+        'cursor' => 'SELECT level_id FROM levels
+            WHERE is_deleted=0 AND is_unlisted=0 AND unlisted2=0 AND game_version<=22 AND level_id<5000
+            ORDER BY level_id DESC LIMIT 11',
     ];
 
     $before = [];
@@ -91,13 +96,13 @@ SQL);
     $sqlPath = dirname(__DIR__, 2)
         . '/tools/performance/optional_level_indexes_staging.sql';
     $script = (string)file_get_contents($sqlPath);
-    // Strip full-line comments. SQL file consists only of three simple
+    // Strip full-line comments. SQL file consists only of four simple
     // ALTER statements. The guard prevents unexpected destructive SQL.
     $script = preg_replace('/^\s*--.*$/m', '', $script) ?? '';
     $statements = array_values(array_filter(array_map(
         'trim', explode(';', $script)
     )));
-    if (count($statements) !== 3) {
+    if (count($statements) !== 4) {
         throw new RuntimeException('Unexpected number of staging ALTER statements');
     }
 
@@ -112,6 +117,7 @@ SQL);
         'popular' => ['idx_mc_visible_likes', 'likes'],
         'downloaded' => ['idx_mc_visible_downloads', 'downloads'],
         'featured' => ['idx_mc_visible_updated', 'updated_at'],
+        'cursor' => ['idx_mc_visible_cursor', 'level_id'],
     ];
 
     foreach ($queries as $key => $query) {
@@ -126,6 +132,10 @@ SQL);
         $forced = str_replace(
             'FROM levels', 'FROM levels FORCE INDEX (' . $index . ')', $query
         );
+        $forcedIds = $db->query($forced)->fetchAll(PDO::FETCH_COLUMN);
+        if ($forcedIds !== $before[$key]) {
+            throw new RuntimeException($key . ': forced candidate changed result order');
+        }
         $plan = $db->query('EXPLAIN ' . $forced)->fetch(PDO::FETCH_ASSOC);
         $used = (string)($plan['key'] ?? '');
         $extra = (string)($plan['Extra'] ?? '');
@@ -133,6 +143,9 @@ SQL);
             throw new RuntimeException(
                 $key . ': forced candidate index not usable: ' . json_encode($plan)
             );
+        }
+        if ($key === 'cursor' && ($plan['type'] ?? '') !== 'range') {
+            throw new RuntimeException('Cursor must use a bounded range: ' . json_encode($plan));
         }
         echo 'PASS ' . $key . ' uses ' . $used
             . ' without filesort, preserving sorted IDs' . PHP_EOL;
