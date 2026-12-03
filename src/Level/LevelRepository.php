@@ -23,7 +23,8 @@ final readonly class LevelRepository
         int $limit,
         int $demonFilter = 0,
         array $input = [],
-        bool $literalSearch = false
+        bool $literalSearch = false,
+        bool $includeTotal = true
     ): array {
         $where = [
             "l.is_deleted = 0",
@@ -589,7 +590,9 @@ final readonly class LevelRepository
         // Rotation history now has at most one row per level.
         // Full pages and later offsets still query the precise total used
         // by Geometry Dash pagination and hash framing.
-        if ($offset === 0 && $limit > 0 
+        if (!$includeTotal) {
+            $total = null;
+        } elseif ($offset === 0 && $limit > 0 
             && count($levels) < $limit) {
             $total = count($levels);
         } else {
