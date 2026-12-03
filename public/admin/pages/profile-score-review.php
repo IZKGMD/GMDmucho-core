@@ -1,7 +1,60 @@
 <?php
 declare(strict_types=1);
 
-/** Read-only report; the existing player management page owns all mutations. */
+/** Version of the evidence displayed to the reviewer, not a reusable authorization token. */
+function muchoScoreReviewVersion(array $event): string
+{
+    $fields = [];
+    foreach (['id','score_id','account_id','level_id','score_type','status','risk_score','reasons','metrics','updated_at'] as $key) {
+        $fields[] = (string)($event[$key] ?? '');
+    }
+    return hash('sha256', serialize($fields));
+}
+
+/** The caller must authorize the operator and supply an audit writer on this connection. */
+function muchoReleaseReviewedScore(PDO $db, array $input, callable $audit): int
+{
+    $raw = $input['event_id'] ?? null;
+    $id = is_string($raw) || is_int($raw) ? filter_var($raw,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]) : false;
+    $version = $input['evidence_version'] ?? null;
+    $note = $input['review_note'] ?? null;
+    if ($id === false || !is_string($version) || preg_match('/^[a-f0-9]{64}$/D',$version)!==1
+        || !is_string($note) || trim($note)==='' || strlen($note)>120 || preg_match('//u',$note)!==1) {
+        throw new RuntimeException('Invalid review. Enter a reason of up to 120 bytes.');
+    }
+    if ($db->getAttribute(PDO::ATTR_ERRMODE) !== PDO::ERRMODE_EXCEPTION) {
+        throw new RuntimeException('Score review requires checked audit writes.');
+    }
+    if ($db->inTransaction() || !$db->beginTransaction()) {
+        throw new RuntimeException('Unable to start score review.');
+    }
+    try {
+        $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $sql = 'SELECT id,score_id,account_id,level_id,score_type,status,risk_score,reasons,metrics,updated_at
+            FROM mucho_score_integrity_events WHERE id=?';
+        if ($driver === 'mysql') $sql .= ' FOR UPDATE';
+        $q = $db->prepare($sql);
+        if ($q===false || !$q->execute([$id])) throw new RuntimeException('Unable to read score review.');
+        $event=$q->fetch(PDO::FETCH_ASSOC);
+        $q->closeCursor();
+        if (!$event || !in_array($event['status'],['suspicious','quarantined'],true)
+            || (int)$event['risk_score']<70 || !hash_equals(muchoScoreReviewVersion($event),$version)) {
+            throw new RuntimeException('The evidence changed. Refresh and review it again.');
+        }
+        $q=$db->prepare("UPDATE mucho_score_integrity_events SET status='trusted',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('suspicious','quarantined') AND risk_score>=70");
+        if ($q===false || !$q->execute([$id]) || $q->rowCount()!==1) throw new RuntimeException('Unable to release score.');
+        $audit($id,['account_id'=>(int)$event['account_id'],'score_id'=>(int)$event['score_id'],
+            'level_id'=>(int)$event['level_id'],'type'=>$event['score_type'],'previous_status'=>$event['status'],
+            'risk'=>(int)$event['risk_score'],'evidence_version'=>$version,'note'=>trim($note)]);
+        if (!$db->commit()) throw new RuntimeException('Unable to commit score review.');
+        return (int)$event['account_id'];
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $error;
+    }
+}
+
+/** Profile evidence and individual score review. */
 function muchoRenderProfileScoreReview(PDO $db, array $input)
 {
     if (!function_exists('canPermission') || !canPermission('security.view')) {
@@ -16,8 +69,9 @@ function muchoRenderProfileScoreReview(PDO $db, array $input)
     $message = '';
     $candidates = [];
     $candidateAvailable = true;
+    $mayRelease = canPermission('players.manage') && function_exists('csrf');
     try {
-        $q = $db->query("SELECT e.account_id,a.username,e.level_id,e.score_type,e.status,e.risk_score,e.reasons,e.updated_at
+        $q = $db->query("SELECT e.id,e.score_id,e.account_id,a.username,e.level_id,e.score_type,e.status,e.risk_score,e.reasons,e.metrics,e.updated_at
             FROM mucho_score_integrity_events e JOIN accounts a ON a.account_id=e.account_id
             WHERE e.status IN ('suspicious','quarantined') AND e.risk_score>=70
             ORDER BY e.risk_score DESC,e.id DESC LIMIT 25");
@@ -58,7 +112,7 @@ function muchoRenderProfileScoreReview(PDO $db, array $input)
     ?>
 <section class="card" id="profile-score-review">
     <h2>MuchoProtect · Profile review</h2>
-    <p class="muted">Read-only evidence for manual review. Unusual growth, missing records and score flags are not proof of cheating.</p>
+    <p class="muted">Evidence for manual review. Unusual growth, missing records and score flags are not proof of cheating.</p>
     <p>Observation: <strong><?= $enabled ? 'Enabled' : 'Disabled' ?></strong>.
         <?= $enabled ? 'Up to 16 changes per account.' : 'Existing history remains readable; new observations are not recorded.' ?></p>
     <form class="search admin-list-search" method="get" action="/admin/" role="search">
@@ -119,7 +173,17 @@ function muchoRenderProfileScoreReview(PDO $db, array $input)
             <td><?=h((string)$candidate['level_id'])?></td><td><?=h($candidate['score_type'])?></td><td><?=h($candidate['status'])?></td><td><?=h((string)$candidate['risk_score'])?> / 100</td>
             <td><?php $reasons=json_decode((string)$candidate['reasons'],true); ?>
             <?=h(is_array($reasons)?implode('; ',array_filter($reasons,'is_string')):'Unavailable')?>
-            <br><small><?=h($candidate['updated_at'])?></small></td></tr>
+            <br><small><?=h($candidate['updated_at'])?></small>
+            <?php if ($mayRelease): ?>
+                <form method="post" action="/admin/?page=securitycenter">
+                    <input type="hidden" name="action" value="score-review-release">
+                    <input type="hidden" name="csrf" value="<?=h(csrf())?>">
+                    <input type="hidden" name="event_id" value="<?=h((string)$candidate['id'])?>">
+                    <input type="hidden" name="evidence_version" value="<?=h(muchoScoreReviewVersion($candidate))?>">
+                    <label>Review reason <input name="review_note" maxlength="120" required></label>
+                    <button type="submit">Release this record</button>
+                </form>
+            <?php endif; ?></td></tr>
         <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
 </section>

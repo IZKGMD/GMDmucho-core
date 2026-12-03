@@ -94,8 +94,10 @@ function mucho7_admin_ui_action(PDO $pdo,$aid,$action,$data,$root,$settings){
         try{$response=mucho7_domain_handle($pdo,$endpoint,'POST',$post,$settings,$root);$_SESSION['endpoint_result']=substr($response->body,0,65536);}finally{$_POST=$previous;}
         mucho7_admin_audit($pdo,$aid,$action,0,$endpoint);return;
     }
-    if(in_array($action,array('clientflag-save','clientrelease-save','monitor-alert-resolve','monitor-alert-resolve-all','monitor-cleanup','monitor-release-rollback'),true)){
-        $client=strpos($action,'client')===0;requirePermission($client?'client.manage':'settings.manage');
+    if(in_array($action,array('clientflag-save','clientrelease-save','monitor-alert-resolve','monitor-alert-resolve-all','monitor-cleanup','monitor-release-rollback','score-review-release'),true)){
+        $client=strpos($action,'client')===0;
+        if($action==='score-review-release'){requirePermission('security.view');requirePermission('players.manage');}
+        else requirePermission($client?'client.manage':'settings.manage');
         if(!is_file($root.'/config/php7-complete.on'))throw new RuntimeException('Complete the core migration first.');
         require_once $root.'/compat/php7/domain.php';mucho7_domain_configure($settings,$root,$pdo);$db=$pdo;
         require mucho7_compiled_include($root.'/public/admin/'.($client?'client-features-module':'security-monitoring-module').'.php');return;

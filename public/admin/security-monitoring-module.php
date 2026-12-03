@@ -136,7 +136,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         'monitor-alert-resolve',
         'monitor-alert-resolve-all',
         'monitor-cleanup',
-        'monitor-release-rollback'
+        'monitor-release-rollback',
+        'score-review-release'
     ];
 
     if(
@@ -149,17 +150,28 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         try {
 
             checkCsrf();
-            requireRank(30);
+            if ($monitorAction === 'score-review-release') {
+                requirePermission('security.view');
+                requirePermission('players.manage');
+            } else {
+                requirePermission('settings.manage');
+                requireRank(30);
+            }
 
 
             /* ------------------------------------------------
                RESOLVE SINGLE ALERT
             ------------------------------------------------ */
 
-            if(
-                $monitorAction===
-                'monitor-alert-resolve'
-            ){
+            if ($monitorAction === 'score-review-release') {
+                require_once __DIR__.'/pages/profile-score-review.php';
+                $eventId=muchoReleaseReviewedScore($db,$_POST,static function($eventId,$details) use ($db) {
+                    audit($db,'score.review_release',(string)$eventId,$details);
+                });
+                flash('Score released after manual review.');
+            } elseif (
+                $monitorAction === 'monitor-alert-resolve'
+            ) {
                 $id=(int)(
                     $_POST['alert_id']
                     ?? 0
