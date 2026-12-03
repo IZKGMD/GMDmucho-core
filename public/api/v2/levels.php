@@ -22,6 +22,7 @@ if (ctype_digit($query) && filter_var(ltrim($query, '0'), FILTER_VALIDATE_INT) =
 $views = [
     'search' => 0,
     'recent' => 4,
+    'id' => 4,
     'downloaded' => 1,
     'liked' => 2,
     'featured' => 6,
@@ -79,11 +80,31 @@ foreach (['original' => 'original', 'two_player' => 'twoPlayer', 'verified_coins
     $filters[$filter] = $value;
 }
 
-$includeTotal = $_GET['include_total'] ?? '1';
+$cursorMode = $view === 'id';
+$beforeId = null;
+if ($cursorMode) {
+    if ($page !== 0) {
+        muchoV2Fail('invalid_page');
+    }
+    $rawCursor = $_GET['before_id'] ?? '0';
+    $beforeId = filter_var($rawCursor, FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 0],
+    ]);
+    if ($beforeId === false) {
+        muchoV2Fail('invalid_before_id');
+    }
+} elseif (isset($_GET['before_id'])) {
+    muchoV2Fail('invalid_before_id');
+}
+
+$includeTotal = $_GET['include_total'] ?? ($cursorMode ? '0' : '1');
 if (!is_string($includeTotal) || !in_array($includeTotal, ['0', '1'], true)) {
     muchoV2Fail('invalid_include_total');
 }
 $includeTotal = $includeTotal === '1';
+if ($cursorMode && $includeTotal) {
+    muchoV2Fail('invalid_include_total');
+}
 
 try {
     $limit = 10;
@@ -98,6 +119,7 @@ try {
         input: $filters,
         literalSearch: true,
         includeTotal: $includeTotal,
+        beforeId: $beforeId,
     );
 
     $hasMore = $includeTotal
@@ -139,7 +161,7 @@ try {
         ];
     }
 
-    muchoV2Send([
+    $payload = [
         'ok' => true,
         'api' => 'MuchoCore',
         'version' => MUCHO_V2_VERSION,
@@ -147,8 +169,12 @@ try {
         'page' => $page,
         'page_size' => $limit,
         'total' => $includeTotal ? $result['total'] : null,
-        'next_page' => $page < 1000 && $hasMore ? $page + 1 : null,
-    ]);
+        'next_page' => !$cursorMode && $page < 1000 && $hasMore ? $page + 1 : null,
+    ];
+    if ($cursorMode) {
+        $payload['next_before_id'] = $hasMore ? $levels[count($levels) - 1]['id'] : null;
+    }
+    muchoV2Send($payload);
 } catch (Throwable $error) {
     error_log('[MuchoCore Levels API] ' . $error->getMessage());
     muchoV2Fail('catalog_unavailable', 503);
