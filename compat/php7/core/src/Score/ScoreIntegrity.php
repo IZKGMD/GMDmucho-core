@@ -8,38 +8,39 @@ use Throwable;
 final class ScoreIntegrity
 {
     const STATUS_TRUSTED = 'trusted';
+    const STATUS_UNASSESSED = 'unassessed';
     const STATUS_SUSPICIOUS = 'suspicious';
     const STATUS_QUARANTINED = 'quarantined';
-    public static function evaluateRegular(int $percent, int $attempts, int $clicks, int $playTime, string $progresses): array
+    public static function evaluateRegular(int $percent, int $attempts, int $clicks, int $playTime, string $progresses, array $missing = []): array
     {
         $risk = 0;
         $reasons = [];
-        if ($percent >= 90 && $playTime > 0 && $playTime < 2) {
+        if (!in_array('play_time', $missing, true) && $percent >= 90 && $playTime > 0 && $playTime < 2) {
             $risk += 80;
             $reasons[] = 'near_complete_in_under_2s';
-        } elseif ($percent === 100 && $playTime > 0 && $playTime < 5) {
+        } elseif (!in_array('play_time', $missing, true) && $percent === 100 && $playTime > 0 && $playTime < 5) {
             $risk += 60;
             $reasons[] = 'complete_in_under_5s';
         }
-        if ($percent >= 95 && $attempts <= 1) {
+        if (!in_array('attempts', $missing, true) && $percent >= 95 && $attempts <= 1) {
             $risk += 55;
             $reasons[] = 'near_complete_with_one_attempt';
         }
-        if ($percent >= 90 && $clicks <= 3) {
+        if (!in_array('clicks', $missing, true) && $percent >= 90 && $clicks <= 3) {
             $risk += 40;
             $reasons[] = 'near_complete_with_three_or_fewer_clicks';
         }
-        if ($percent > 0 && $attempts === 0) {
+        if (!in_array('attempts', $missing, true) && $percent > 0 && $attempts === 0) {
             $risk += 45;
             $reasons[] = 'progress_without_attempts';
         }
-        if ($percent >= 90 && $progresses === '') {
+        if (!in_array('progresses', $missing, true) && $percent >= 90 && $progresses === '') {
             $risk += 15;
             $reasons[] = 'high_progress_without_progress_trace';
         }
         $risk = min(100, $risk);
-        $status = $risk >= 70 ? self::STATUS_SUSPICIOUS : self::STATUS_TRUSTED;
-        return ['risk_score' => $risk, 'status' => $status, 'reasons' => $reasons, 'metrics' => ['percent' => $percent, 'attempts' => $attempts, 'clicks' => $clicks, 'play_time' => $playTime, 'progress_bytes' => strlen($progresses)]];
+        $status = $risk >= 70 ? self::STATUS_SUSPICIOUS : ($missing === [] ? self::STATUS_TRUSTED : self::STATUS_UNASSESSED);
+        return ['risk_score' => $risk, 'status' => $status, 'reasons' => $reasons, 'metrics' => ['percent' => $percent, 'attempts' => $attempts, 'clicks' => $clicks, 'play_time' => $playTime, 'progress_bytes' => strlen($progresses), 'missing_fields' => $missing]];
     }
     public static function evaluatePlatformer(int $timeMs, int $points): array
     {
@@ -97,7 +98,8 @@ final class ScoreIntegrity
             // The combined platformer row can retain a previously flagged
             // personal best even when a different metric improves. Do not
             // clear a high-risk verdict solely from a lower-risk new run.
-            if ($scoreType === 'platformer' && (int)($result['risk_score'] ?? 0) < 70) {
+            if (($scoreType === 'platformer' || ($result['status'] ?? '') === self::STATUS_UNASSESSED)
+                && (int)($result['risk_score'] ?? 0) < 70) {
                 $previous = $db->prepare("SELECT 1 FROM mucho_score_integrity_events
                     WHERE score_type=:type AND score_id=:score
                     AND risk_score>=70 AND status IN ('suspicious','quarantined')");
@@ -138,7 +140,7 @@ final class ScoreIntegrity
         if ($status === self::STATUS_SUSPICIOUS && self::quarantineEnabled()) {
             return self::STATUS_QUARANTINED;
         }
-        return in_array($status, [self::STATUS_TRUSTED, self::STATUS_SUSPICIOUS, self::STATUS_QUARANTINED], true) ? $status : self::STATUS_TRUSTED;
+        return in_array($status, [self::STATUS_TRUSTED, self::STATUS_UNASSESSED, self::STATUS_SUSPICIOUS, self::STATUS_QUARANTINED], true) ? $status : self::STATUS_TRUSTED;
     }
     public static function quarantineEnabled(): bool
     {

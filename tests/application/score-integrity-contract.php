@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 use MuchoCore\Score\ScoreIntegrity;
 
-require dirname(__DIR__, 2) . '/src/Score/ScoreIntegrity.php';
+if (in_array('--compiled', $argv, true)) {
+    require dirname(__DIR__, 2) . '/compat/php7/domain.php';
+} else {
+    require dirname(__DIR__, 2) . '/src/Score/ScoreIntegrity.php';
+}
 
 $regularWriter = (string)file_get_contents(
     dirname(__DIR__, 2) . '/src/Score/LevelScoreController.php'
@@ -46,6 +50,15 @@ if ($suspicious['status'] !== ScoreIntegrity::STATUS_SUSPICIOUS) {
     throw new RuntimeException('impossible regular score was not flagged');
 }
 
+$incomplete = ScoreIntegrity::evaluateRegular(100, 0, 0, 0, '',
+    ['attempts','clicks','play_time','progresses']);
+if ($incomplete['status'] !== ScoreIntegrity::STATUS_UNASSESSED ||
+    $incomplete['risk_score'] !== 0 || count($incomplete['metrics']['missing_fields']) !== 4) {
+    throw new RuntimeException('missing telemetry is not an observed zero');
+}
+if (ScoreIntegrity::effectiveStatus($incomplete) !== ScoreIntegrity::STATUS_UNASSESSED) {
+    throw new RuntimeException('unassessed status must survive persistence');
+}
 $platformer = ScoreIntegrity::evaluatePlatformer(
     100,
     500

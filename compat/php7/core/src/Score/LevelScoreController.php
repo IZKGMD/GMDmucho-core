@@ -83,6 +83,12 @@ final class LevelScoreController
             $isDaily = $dailyId > 0 ? 1 : 0;
 
             if ($hasPercent) {
+                $missing = [];
+                foreach (['s1'=>'attempts','s2'=>'clicks','s3'=>'play_time','s6'=>'progresses'] as $field=>$metric) {
+                    if (!array_key_exists($field, $data) || $data[$field] === '') {
+                        $missing[] = $metric;
+                    }
+                }
                 $attempts = $this->decodedNumber($data, 's1', 8354, 0, 1000000);
                 $clicks = $this->decodedNumber($data, 's2', 3991, 0, 10000000);
                 $playTime = $this->decodedNumber($data, 's3', 4085, 0, 86400);
@@ -103,7 +109,7 @@ final class LevelScoreController
                     $isDaily ? 'regular_daily' : 'regular',
                     $accountId,
                     $levelId,
-                    ScoreIntegrity::evaluateRegular($percent, $attempts, $clicks, $playTime, $progresses)
+                    ScoreIntegrity::evaluateRegular($percent, $attempts, $clicks, $playTime, $progresses, $missing)
                 );
             }
 
@@ -352,7 +358,10 @@ final class LevelScoreController
     }
     private function decodeProgresses($value)
     {
-        if (!is_string($value) || $value === '') {
+        if (!is_string($value) || strlen($value) > 133336) {
+            return null;
+        }
+        if ($value === '') {
             return '';
         }
         $encoded = strtr($value, '-_', '+/');

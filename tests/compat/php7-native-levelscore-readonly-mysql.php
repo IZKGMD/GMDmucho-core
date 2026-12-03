@@ -200,6 +200,19 @@ try{
     scoreReadCheck($rejected && !$called && $db->inTransaction(),'caller transaction stays untouched');
     $db->rollBack();
 
+    // Old clients may omit optional telemetry; record that uncertainty.
+    $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='1';
+    $legacy=$controller->regular($req(4,array('type'=>'1','percent'=>'100','gameVersion'=>'20','binaryVersion'=>'24')))->body;
+    $event=$db->query("SELECT status,risk_score,metrics FROM mucho_score_integrity_events WHERE score_type='regular' AND score_id=".(int)$beforeScore['score_id'])->fetch();
+    scoreReadCheck(strpos($legacy,'1:Zero:')!==false && $event['status']==='unassessed'
+        && (int)$event['risk_score']===0 && count(json_decode($event['metrics'],true)['missing_fields'])===4,
+        'legacy score with absent telemetry is unassessed, not quarantined');
+    foreach(array(array('bad'),str_repeat('A',133337)) as $badTrace){
+        scoreReadCheck($controller->regular($req(4,array('type'=>'1','percent'=>'100','s6'=>$badTrace)))->body==='-1',
+            'invalid trace cannot be accepted as an absent trace');
+    }
+    $_ENV['MUCHO_ANTICHEAT_QUARANTINE']='0';
+
     // Repeated rotations must not inherit another rotation's result.
     foreach(array(array(11,95),array(100012,20),array(200013,40)) as $rotation){
         $body=$controller->regular($req(1,array('type'=>'1','s10'=>(string)$rotation[0],'percent'=>(string)$rotation[1])))->body;

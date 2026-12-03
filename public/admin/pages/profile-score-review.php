@@ -17,7 +17,7 @@ function muchoRenderProfileScoreReview(PDO $db, array $input)
     $candidates = [];
     $candidateAvailable = true;
     try {
-        $q = $db->query("SELECT e.account_id,a.username,e.level_id,e.score_type,e.status,e.updated_at
+        $q = $db->query("SELECT e.account_id,a.username,e.level_id,e.score_type,e.status,e.risk_score,e.reasons,e.updated_at
             FROM mucho_score_integrity_events e JOIN accounts a ON a.account_id=e.account_id
             WHERE e.status IN ('suspicious','quarantined') AND e.risk_score>=70
             ORDER BY e.risk_score DESC,e.id DESC LIMIT 25");
@@ -113,10 +113,13 @@ function muchoRenderProfileScoreReview(PDO $db, array $input)
     <?php if (!$candidateAvailable): ?><p>Score flags unavailable.</p>
     <?php elseif (!$candidates): ?><p>No flagged records found.</p>
     <?php else: ?>
-        <div class="table-wrap"><table><thead><tr><th>Player</th><th>Level</th><th>Type</th><th>Status</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>Player</th><th>Level</th><th>Type</th><th>Status</th><th>Risk</th><th>Evidence</th></tr></thead><tbody>
         <?php foreach ($candidates as $candidate): ?>
         <tr><td><a href="/admin/?page=securitycenter&amp;review_account=<?=h((string)$candidate['account_id'])?>#profile-score-review"><?=h($candidate['username'])?> (#<?=h((string)$candidate['account_id'])?>)</a></td>
-            <td><?=h((string)$candidate['level_id'])?></td><td><?=h($candidate['score_type'])?></td><td><?=h($candidate['status'])?></td></tr>
+            <td><?=h((string)$candidate['level_id'])?></td><td><?=h($candidate['score_type'])?></td><td><?=h($candidate['status'])?></td><td><?=h((string)$candidate['risk_score'])?> / 100</td>
+            <td><?php $reasons=json_decode((string)$candidate['reasons'],true); ?>
+            <?=h(is_array($reasons)?implode('; ',array_filter($reasons,'is_string')):'Unavailable')?>
+            <br><small><?=h($candidate['updated_at'])?></small></td></tr>
         <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
 </section>
