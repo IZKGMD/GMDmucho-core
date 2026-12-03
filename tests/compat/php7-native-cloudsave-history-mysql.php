@@ -213,6 +213,44 @@ try {
     }
     cloudNativeCheck($repo->load(1) === 'From GD;21;30;a;a',
         'restored original key recovers save');
+    // All failures are injected in an isolated fixture, with real InnoDB writes.
+    $baseline = $repo->load(1);
+    $baselineRevision = $revision(1);
+    $baselineHistory = $history(1);
+    foreach (array(
+        array('BEFORE INSERT ON mucho_cloud_save_revisions', 'new-data', 'archive write'),
+        array('BEFORE UPDATE ON mucho_cloud_saves', 'new-data', 'current write'),
+        array('BEFORE DELETE ON mucho_cloud_save_revisions', 'new-data', 'history pruning'),
+        array('BEFORE UPDATE ON mucho_cloud_saves', $baseline, 'duplicate touch')
+    ) as $fixture) {
+        $db->exec("CREATE TRIGGER fail_cloud_write ".$fixture[0]."
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture cloud failure'");
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        $failed = false;
+        try {
+            $repo->save(1, $fixture[1]);
+        } catch (RuntimeException $e) {
+            $failed = true;
+        } finally {
+            $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $db->exec('DROP TRIGGER fail_cloud_write');
+        }
+        cloudNativeCheck($failed && !$db->inTransaction() && $repo->load(1) === $baseline
+            && $revision(1) === $baselineRevision && $history(1) === $baselineHistory,
+            'silent failure preserves current save and history: '.$fixture[2]);
+    }
+    $db->beginTransaction();
+    $failed = false;
+    try {
+        $repo->save(1, 'caller transaction');
+    } catch (RuntimeException $e) {
+        $failed = true;
+    }
+    cloudNativeCheck($failed && $db->inTransaction(), 'cloud save does not consume caller transaction');
+    $db->rollBack();
+    cloudNativeCheck($repo->load(1) === $baseline && $history(1) === $baselineHistory,
+        'caller transaction refusal leaves previous save intact');
+
     // Match the PHP 8 version suffix contract without modifying opaque payload bytes.
     $modern = array('accountID'=>'1','password'=>'password-one','gameVersion'=>'22',
         'binaryVersion'=>'51','saveData'=>"raw\0modern ");

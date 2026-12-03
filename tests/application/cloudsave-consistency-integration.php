@@ -275,6 +275,44 @@ try {
     $db->exec('UPDATE accounts SET is_active=1 WHERE account_id=1');
     $check($repository->load(1) === $wireSave, 'blocked attempts preserve encrypted cloud save');
 
+    // All failures are injected in an isolated fixture, with real InnoDB writes.
+    $baseline = $repository->load(1);
+    $baselineRevision = $revision(1);
+    $baselineHistory = $history(1);
+    foreach (array(
+        array('BEFORE INSERT ON mucho_cloud_save_revisions', 'new-data', 'archive write'),
+        array('BEFORE UPDATE ON mucho_cloud_saves', 'new-data', 'current write'),
+        array('BEFORE DELETE ON mucho_cloud_save_revisions', 'new-data', 'history pruning'),
+        array('BEFORE UPDATE ON mucho_cloud_saves', $baseline, 'duplicate touch')
+    ) as $fixture) {
+        $db->exec("CREATE TRIGGER fail_cloud_write ".$fixture[0]."
+            FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture cloud failure'");
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        $failed = false;
+        try {
+            $repository->save(1, $fixture[1]);
+        } catch (RuntimeException $e) {
+            $failed = true;
+        } finally {
+            $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $db->exec('DROP TRIGGER fail_cloud_write');
+        }
+        $check($failed && !$db->inTransaction() && $repository->load(1) === $baseline
+            && $revision(1) === $baselineRevision && $history(1) === $baselineHistory,
+            'silent failure preserves current save and history: '.$fixture[2]);
+    }
+    $db->beginTransaction();
+    $failed = false;
+    try {
+        $repository->save(1, 'caller transaction');
+    } catch (RuntimeException $e) {
+        $failed = true;
+    }
+    $check($failed && $db->inTransaction(), 'cloud save does not consume caller transaction');
+    $db->rollBack();
+    $check($repository->load(1) === $baseline && $history(1) === $baselineHistory,
+        'caller transaction refusal leaves previous save intact');
+
     $check($service->backup(array_replace($valid, [
         'saveData' => 'manager;levels',
         'gameVersion' => '22',

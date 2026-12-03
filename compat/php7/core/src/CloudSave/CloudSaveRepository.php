@@ -25,21 +25,26 @@ final class CloudSaveRepository
         $size = strlen($saveData);
         // Only encrypt a new revision. Duplicate backups verify the stored
         // ciphertext first, avoiding another large payload allocation.
-        $this->db->beginTransaction();
+        if ($this->db->inTransaction()) {
+            throw new RuntimeException('Cloud save requires its own transaction.');
+        }
+        if (!$this->db->beginTransaction()) {
+            throw new RuntimeException('Unable to begin cloud save transaction.');
+        }
         try {
             // The first save has no child row to lock. Lock the existing
             // account row to serialize concurrent initial backups and avoid
             // duplicate revision 1 under overlapping PHP-FPM workers.
-            $owner = $this->db->prepare(
+            $owner = $this->prepare(
                 'SELECT account_id FROM accounts WHERE account_id=:account FOR UPDATE'
             );
-            $owner->execute(['account' => $accountId]);
+            $this->execute($owner, ['account' => $accountId]);
             if ($owner->fetchColumn() === false) {
                 throw new RuntimeException('Cloud save account not found.');
             }
 
-            $q = $this->db->prepare("\n                SELECT\n                    account_id,\n                    ciphertext,\n                    nonce,\n                    auth_tag,\n                    sha256,\n                    size_bytes,\n                    revision,\n                    backed_up_at\n\n                FROM mucho_cloud_saves\n\n                WHERE account_id=:account\n\n                FOR UPDATE\n            ");
-            $q->execute(['account' => $accountId]);
+            $q = $this->prepare("\n                SELECT\n                    account_id,\n                    ciphertext,\n                    nonce,\n                    auth_tag,\n                    sha256,\n                    size_bytes,\n                    revision,\n                    backed_up_at\n\n                FROM mucho_cloud_saves\n\n                WHERE account_id=:account\n\n                FOR UPDATE\n            ");
+            $this->execute($q, ['account' => $accountId]);
             $old = $q->fetch(PDO::FETCH_ASSOC);
             /*
              * Identical cloud save:
@@ -55,52 +60,52 @@ final class CloudSaveRepository
                     throw new RuntimeException('Existing cloud save revision failed integrity verification.');
                 }
                 unset($storedPlain);
-                $touch = $this->db->prepare("\n                    UPDATE mucho_cloud_saves\n\n                    SET backed_up_at=CURRENT_TIMESTAMP\n\n                    WHERE account_id=:account\n                ");
-                $touch->execute(['account' => $accountId]);
+                $touch = $this->prepare("\n                    UPDATE mucho_cloud_saves\n\n                    SET backed_up_at=CURRENT_TIMESTAMP\n\n                    WHERE account_id=:account\n                ");
+                $this->execute($touch, ['account' => $accountId]);
                 $revision = (int) $old['revision'];
-                $this->db->commit();
+                $this->commit();
                 return $revision;
             }
             $revision = 1;
             if ($old) {
                 $revision = (int) $old['revision'] + 1;
-                $archive = $this->db->prepare("\n                    INSERT IGNORE INTO\n                    mucho_cloud_save_revisions\n                    (\n                        account_id,\n                        revision,\n                        ciphertext,\n                        nonce,\n                        auth_tag,\n                        sha256,\n                        size_bytes,\n                        original_backed_up_at\n                    )\n                    VALUES\n                    (\n                        :account,\n                        :revision,\n                        :ciphertext,\n                        :nonce,\n                        :tag,\n                        :sha256,\n                        :size,\n                        :backed_up\n                    )\n                ");
-                $archive->execute(['account' => $accountId, 'revision' => (int) $old['revision'], 'ciphertext' => $old['ciphertext'], 'nonce' => $old['nonce'], 'tag' => $old['auth_tag'], 'sha256' => $old['sha256'], 'size' => (int) $old['size_bytes'], 'backed_up' => $old['backed_up_at']]);
+                $archive = $this->prepare("\n                    INSERT INTO\n                    mucho_cloud_save_revisions\n                    (\n                        account_id,\n                        revision,\n                        ciphertext,\n                        nonce,\n                        auth_tag,\n                        sha256,\n                        size_bytes,\n                        original_backed_up_at\n                    )\n                    VALUES\n                    (\n                        :account,\n                        :revision,\n                        :ciphertext,\n                        :nonce,\n                        :tag,\n                        :sha256,\n                        :size,\n                        :backed_up\n                    )\n                ");
+                $this->execute($archive, ['account' => $accountId, 'revision' => (int) $old['revision'], 'ciphertext' => $old['ciphertext'], 'nonce' => $old['nonce'], 'tag' => $old['auth_tag'], 'sha256' => $old['sha256'], 'size' => (int) $old['size_bytes'], 'backed_up' => $old['backed_up_at']]);
             }
             $encrypted = $this->encrypt($saveData);
-            $upsert = $this->db->prepare("\n                INSERT INTO mucho_cloud_saves\n                (\n                    account_id,\n                    ciphertext,\n                    nonce,\n                    auth_tag,\n                    sha256,\n                    size_bytes,\n                    revision,\n                    backed_up_at\n                )\n                VALUES\n                (\n                    :account,\n                    :ciphertext,\n                    :nonce,\n                    :tag,\n                    :sha256,\n                    :size,\n                    :revision,\n                    CURRENT_TIMESTAMP\n                )\n\n                ON DUPLICATE KEY UPDATE\n\n                    ciphertext=VALUES(ciphertext),\n                    nonce=VALUES(nonce),\n                    auth_tag=VALUES(auth_tag),\n                    sha256=VALUES(sha256),\n                    size_bytes=VALUES(size_bytes),\n                    revision=VALUES(revision),\n                    backed_up_at=CURRENT_TIMESTAMP\n            ");
-            $upsert->bindValue(':account', $accountId, PDO::PARAM_INT);
-            $upsert->bindValue(':ciphertext', $encrypted['ciphertext'], PDO::PARAM_LOB);
-            $upsert->bindValue(':nonce', $encrypted['nonce'], PDO::PARAM_LOB);
-            $upsert->bindValue(':tag', $encrypted['tag'], PDO::PARAM_LOB);
-            $upsert->bindValue(':sha256', $hash);
-            $upsert->bindValue(':size', $size, PDO::PARAM_INT);
-            $upsert->bindValue(':revision', $revision, PDO::PARAM_INT);
-            $upsert->execute();
+            $upsert = $this->prepare("\n                INSERT INTO mucho_cloud_saves\n                (\n                    account_id,\n                    ciphertext,\n                    nonce,\n                    auth_tag,\n                    sha256,\n                    size_bytes,\n                    revision,\n                    backed_up_at\n                )\n                VALUES\n                (\n                    :account,\n                    :ciphertext,\n                    :nonce,\n                    :tag,\n                    :sha256,\n                    :size,\n                    :revision,\n                    CURRENT_TIMESTAMP\n                )\n\n                ON DUPLICATE KEY UPDATE\n\n                    ciphertext=VALUES(ciphertext),\n                    nonce=VALUES(nonce),\n                    auth_tag=VALUES(auth_tag),\n                    sha256=VALUES(sha256),\n                    size_bytes=VALUES(size_bytes),\n                    revision=VALUES(revision),\n                    backed_up_at=CURRENT_TIMESTAMP\n            ");
+            $this->bind($upsert, ':account', $accountId, PDO::PARAM_INT);
+            $this->bind($upsert, ':ciphertext', $encrypted['ciphertext'], PDO::PARAM_LOB);
+            $this->bind($upsert, ':nonce', $encrypted['nonce'], PDO::PARAM_LOB);
+            $this->bind($upsert, ':tag', $encrypted['tag'], PDO::PARAM_LOB);
+            $this->bind($upsert, ':sha256', $hash);
+            $this->bind($upsert, ':size', $size, PDO::PARAM_INT);
+            $this->bind($upsert, ':revision', $revision, PDO::PARAM_INT);
+            $this->execute($upsert);
             // Keep exactly the newest five revisions, even after an
             // old import containing hundreds of historical saves. Query
             // only the five newest revision numbers, then prune the rest
             // in one indexed DELETE (account_id, revision).
-            $history = $this->db->prepare(
+            $history = $this->prepare(
                 'SELECT revision
                  FROM mucho_cloud_save_revisions
                  WHERE account_id=:account
                  ORDER BY revision DESC
                  LIMIT 5'
             );
-            $history->execute(['account' => $accountId]);
+            $this->execute($history, ['account' => $accountId]);
             $revisions = array_map('intval', $history->fetchAll(PDO::FETCH_COLUMN));
             if (count($revisions) === self::HISTORY_LIMIT) {
-                $delete = $this->db->prepare(
+                $delete = $this->prepare(
                     'DELETE FROM mucho_cloud_save_revisions
                      WHERE account_id=:account AND revision<:oldest'
                 );
-                $delete->execute([
+                $this->execute($delete, [
                     'account' => $accountId,
                     'oldest' => min($revisions),
                 ]);
             }
-            $this->db->commit();
+            $this->commit();
             return $revision;
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -111,8 +116,8 @@ final class CloudSaveRepository
     }
     public function load(int $accountId)
     {
-        $q = $this->db->prepare("\n            SELECT\n                ciphertext,\n                nonce,\n                auth_tag,\n                sha256,\n                size_bytes\n\n            FROM mucho_cloud_saves\n\n            WHERE account_id=:account\n\n            LIMIT 1\n        ");
-        $q->execute(['account' => $accountId]);
+        $q = $this->prepare("\n            SELECT\n                ciphertext,\n                nonce,\n                auth_tag,\n                sha256,\n                size_bytes\n\n            FROM mucho_cloud_saves\n\n            WHERE account_id=:account\n\n            LIMIT 1\n        ");
+        $this->execute($q, ['account' => $accountId]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
             return null;
@@ -126,6 +131,36 @@ final class CloudSaveRepository
         }
         return $plain;
     }
+    private function prepare(string $sql): \PDOStatement
+    {
+        $stmt = $this->db->prepare($sql);
+        if ($stmt === false) {
+            throw new RuntimeException('Unable to prepare cloud save statement.');
+        }
+        return $stmt;
+    }
+
+    private function execute(\PDOStatement $stmt, array $params = [])
+    {
+        if (!($params === [] ? $stmt->execute() : $stmt->execute($params))) {
+            throw new RuntimeException('Unable to execute cloud save statement.');
+        }
+    }
+
+    private function bind(\PDOStatement $stmt, string $name, $value, int $type = PDO::PARAM_STR)
+    {
+        if (!$stmt->bindValue($name, $value, $type)) {
+            throw new RuntimeException('Unable to bind cloud save value.');
+        }
+    }
+
+    private function commit()
+    {
+        if (!$this->db->commit()) {
+            throw new RuntimeException('Unable to commit cloud save transaction.');
+        }
+    }
+
     private function encrypt(string $plain): array
     {
         $key = $this->key();

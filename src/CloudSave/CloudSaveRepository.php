@@ -35,22 +35,27 @@ final readonly class CloudSaveRepository
 
         // Only encrypt a new revision. Duplicate backups verify the stored
         // ciphertext first, avoiding another large payload allocation.
-        $this->db->beginTransaction();
+        if ($this->db->inTransaction()) {
+            throw new RuntimeException('Cloud save requires its own transaction.');
+        }
+        if (!$this->db->beginTransaction()) {
+            throw new RuntimeException('Unable to begin cloud save transaction.');
+        }
 
         try {
 
             // The cloud-save row does not exist on a first backup.
             // Lock its existing parent account so two concurrent first saves
             // cannot both choose revision 1 and silently overwrite each other.
-            $owner=$this->db->prepare(
+            $owner=$this->prepare(
                 'SELECT account_id FROM accounts WHERE account_id=:account FOR UPDATE'
             );
-            $owner->execute(['account'=>$accountId]);
+            $this->execute($owner, ['account'=>$accountId]);
             if ($owner->fetchColumn() === false) {
                 throw new RuntimeException('Cloud save account not found.');
             }
 
-            $q=$this->db->prepare("
+            $q=$this->prepare("
                 SELECT
                     account_id,
                     ciphertext,
@@ -68,7 +73,7 @@ final readonly class CloudSaveRepository
                 FOR UPDATE
             ");
 
-            $q->execute([
+            $this->execute($q, [
                 'account'=>$accountId
             ]);
 
@@ -108,7 +113,7 @@ final readonly class CloudSaveRepository
                 }
                 unset($storedPlain);
 
-                $touch=$this->db->prepare("
+                $touch=$this->prepare("
                     UPDATE mucho_cloud_saves
 
                     SET backed_up_at=CURRENT_TIMESTAMP
@@ -116,13 +121,13 @@ final readonly class CloudSaveRepository
                     WHERE account_id=:account
                 ");
 
-                $touch->execute([
+                $this->execute($touch, [
                     'account'=>$accountId
                 ]);
 
                 $revision=(int)$old['revision'];
 
-                $this->db->commit();
+                $this->commit();
 
                 return $revision;
             }
@@ -137,8 +142,8 @@ final readonly class CloudSaveRepository
                     (int)$old['revision']+1;
 
 
-                $archive=$this->db->prepare("
-                    INSERT IGNORE INTO
+                $archive=$this->prepare("
+                    INSERT INTO
                     mucho_cloud_save_revisions
                     (
                         account_id,
@@ -164,7 +169,7 @@ final readonly class CloudSaveRepository
                 ");
 
 
-                $archive->execute([
+                $this->execute($archive, [
                     'account'=>$accountId,
                     'revision'=>(int)$old['revision'],
                     'ciphertext'=>$old['ciphertext'],
@@ -179,7 +184,7 @@ final readonly class CloudSaveRepository
 
             $encrypted=$this->encrypt($saveData);
 
-            $upsert=$this->db->prepare("
+            $upsert=$this->prepare("
                 INSERT INTO mucho_cloud_saves
                 (
                     account_id,
@@ -215,48 +220,48 @@ final readonly class CloudSaveRepository
             ");
 
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':account',
                 $accountId,
                 PDO::PARAM_INT
             );
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':ciphertext',
                 $encrypted['ciphertext'],
                 PDO::PARAM_LOB
             );
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':nonce',
                 $encrypted['nonce'],
                 PDO::PARAM_LOB
             );
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':tag',
                 $encrypted['tag'],
                 PDO::PARAM_LOB
             );
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':sha256',
                 $hash
             );
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':size',
                 $size,
                 PDO::PARAM_INT
             );
 
-            $upsert->bindValue(
+            $this->bind($upsert, 
                 ':revision',
                 $revision,
                 PDO::PARAM_INT
             );
 
-            $upsert->execute();
+            $this->execute($upsert);
 
 
             /*
@@ -264,32 +269,32 @@ final readonly class CloudSaveRepository
              * migrating unusually long legacy histories. Only the revision
              * numbers of the newest five rows need to be read.
              */
-            $history=$this->db->prepare("
+            $history=$this->prepare("
                 SELECT revision
                 FROM mucho_cloud_save_revisions
                 WHERE account_id=:account
                 ORDER BY revision DESC
                 LIMIT 5
             ");
-            $history->execute(['account'=>$accountId]);
+            $this->execute($history, ['account'=>$accountId]);
             $revisions=array_map(
                 'intval',
                 $history->fetchAll(PDO::FETCH_COLUMN)
             );
 
             if (count($revisions) === self::HISTORY_LIMIT) {
-                $delete=$this->db->prepare("
+                $delete=$this->prepare("
                     DELETE FROM mucho_cloud_save_revisions
                     WHERE account_id=:account
                       AND revision<:oldest
                 ");
-                $delete->execute([
+                $this->execute($delete, [
                     'account'=>$accountId,
                     'oldest'=>min($revisions),
                 ]);
             }
 
-            $this->db->commit();
+            $this->commit();
 
             return $revision;
 
@@ -308,7 +313,7 @@ final readonly class CloudSaveRepository
         int $accountId
     ): ?string {
 
-        $q=$this->db->prepare("
+        $q=$this->prepare("
             SELECT
                 ciphertext,
                 nonce,
@@ -323,7 +328,7 @@ final readonly class CloudSaveRepository
             LIMIT 1
         ");
 
-        $q->execute([
+        $this->execute($q, [
             'account'=>$accountId
         ]);
 
@@ -365,6 +370,36 @@ final readonly class CloudSaveRepository
         return $plain;
     }
 
+
+    private function prepare(string $sql): \PDOStatement
+    {
+        $stmt = $this->db->prepare($sql);
+        if ($stmt === false) {
+            throw new RuntimeException('Unable to prepare cloud save statement.');
+        }
+        return $stmt;
+    }
+
+    private function execute(\PDOStatement $stmt, array $params = []): void
+    {
+        if (!($params === [] ? $stmt->execute() : $stmt->execute($params))) {
+            throw new RuntimeException('Unable to execute cloud save statement.');
+        }
+    }
+
+    private function bind(\PDOStatement $stmt, string $name, $value, int $type = PDO::PARAM_STR): void
+    {
+        if (!$stmt->bindValue($name, $value, $type)) {
+            throw new RuntimeException('Unable to bind cloud save value.');
+        }
+    }
+
+    private function commit(): void
+    {
+        if (!$this->db->commit()) {
+            throw new RuntimeException('Unable to commit cloud save transaction.');
+        }
+    }
 
     private function encrypt(
         string $plain
