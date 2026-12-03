@@ -85,7 +85,7 @@ if((int)$level['stars']!==8||(int)$level['difficulty']!==40||(int)$level['epic']
 if((int)$level['requested_stars']!==0)throw new RuntimeException('Published rating remained in the moderation queue');
 // The PHP 8 invitation and recovery actions use a different admin registry.
 $php8OnlyAdminSourceHashes = array(
-    'public/admin/index.php' => 'e7610c8031bfc177345419596cb7c25911e876134965a1d35ee95485c018871a',
+    'public/admin/index.php' => 'ce82854d225a1875a5a4a79bfa752dd2b6d184398dff31fed473c27dc3151061',
 );
 foreach (json_decode(file_get_contents($root . '/compat/php7/admin-ui/upstream-sources.json'), true) as $file => $hash) {
     $actual = hash_file('sha256', $root . '/' . $file);

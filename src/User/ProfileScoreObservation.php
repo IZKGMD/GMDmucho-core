@@ -273,7 +273,7 @@ final class ProfileScoreObservation
                         : ((int)$row['is_daily'] === 1 ? 'timely_records' : 'classic_records');
                     $result[$kind]++;
                     $status = $row['integrity_status'];
-                    if ($status === null || !in_array($status, ['trusted','reviewed','suspicious','quarantined'], true)) {
+                    if ($status === null || !in_array($status, ['trusted','suspicious','quarantined'], true)) {
                         $result['unassessed_records']++;
                     } elseif (in_array($status, ['suspicious','quarantined'], true)) {
                         $result['flagged_records']++;
