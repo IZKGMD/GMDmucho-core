@@ -46,4 +46,31 @@ $GLOBALS['release']=true;
 $html=renderReview($db,['review_account'=>'1']);
 reviewCheck(str_contains($html,'score-review-release')&&str_contains($html,'fixture-csrf')
     &&str_contains($html,'evidence_version'),'authorized release form');
+
+$db->exec('CREATE TABLE review_audit_fixture(event_id INTEGER PRIMARY KEY,details TEXT)');
+$event=$db->query('SELECT * FROM mucho_score_integrity_events WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+$review=['event_id'=>'1','evidence_version'=>muchoScoreReviewVersion($event),'review_note'=>'Reviewed manually'];
+$failed=false;
+try{muchoReleaseReviewedScore($db,$review,static function(){throw new RuntimeException('audit unavailable');});}
+catch(RuntimeException $error){$failed=true;}
+reviewCheck($failed&&!$db->inTransaction()
+    &&$db->query('SELECT status FROM mucho_score_integrity_events WHERE id=1')->fetchColumn()==='suspicious',
+    'failed audit rolls back release');
+$stale=$review;$stale['evidence_version']=str_repeat('0',64);$failed=false;
+try{muchoReleaseReviewedScore($db,$stale,static function(){throw new LogicException('unexpected audit');});}
+catch(RuntimeException $error){$failed=true;}
+reviewCheck($failed&&!$db->inTransaction(),'stale evidence rejected');
+$audit=static function($id,$details)use($db){
+    $q=$db->prepare('INSERT INTO review_audit_fixture VALUES(?,?)');
+    $q->execute([$id,json_encode($details)]);
+};
+reviewCheck(muchoReleaseReviewedScore($db,$review,$audit)===1,'authorized record release');
+$after=$db->query('SELECT * FROM mucho_score_integrity_events WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+reviewCheck($after['status']==='trusted' && $after['risk_score']===$event['risk_score']
+    && $after['reasons']===$event['reasons']
+    && (int)$db->query('SELECT COUNT(*) FROM review_audit_fixture')->fetchColumn()===1,
+    'review preserves evidence and records audit');
+$failed=false;
+try{muchoReleaseReviewedScore($db,$review,$audit);}catch(RuntimeException $error){$failed=true;}
+reviewCheck($failed&&!$db->inTransaction(),'duplicate release rejected');
 echo "MUCHOCORE_ADMIN_PROFILE_SCORE_REVIEW_OK\n";

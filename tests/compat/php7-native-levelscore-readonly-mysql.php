@@ -313,7 +313,7 @@ try{
     $audit=function($id,$details)use($db){$db->prepare('INSERT INTO review_audit_fixture VALUES(?,?)')->execute(array($id,$details['note']));};
     scoreReadCheck(muchoReleaseReviewedScore($db,$review,$audit)===1,'authorized record release');
     $after=$db->query("SELECT * FROM mucho_score_integrity_events WHERE id=".(int)$event['id'])->fetch();
-    scoreReadCheck($after['status']==='reviewed' && $after['risk_score']===$event['risk_score'] && $after['reasons']===$event['reasons']
+    scoreReadCheck($after['status']==='trusted' && $after['risk_score']===$event['risk_score'] && $after['reasons']===$event['reasons']
         && (int)$db->query('SELECT COUNT(*) FROM review_audit_fixture')->fetchColumn()===1,
         'review preserves evidence and records audit');
     scoreReadCheck(strpos($plat->handle($platReq(array('type'=>'1','mode'=>'0')))->body,'1:Alice:')!==false,

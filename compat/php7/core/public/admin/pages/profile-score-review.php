@@ -26,8 +26,11 @@ function muchoReleaseReviewedScore(PDO $db, array $input, callable $audit): int
         throw new RuntimeException('Unable to start score review.');
     }
     try {
-        $q = $db->prepare('SELECT id,score_id,account_id,level_id,score_type,status,risk_score,reasons,metrics,updated_at
-            FROM mucho_score_integrity_events WHERE id=? FOR UPDATE');
+        $driver = $db->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $sql = 'SELECT id,score_id,account_id,level_id,score_type,status,risk_score,reasons,metrics,updated_at
+            FROM mucho_score_integrity_events WHERE id=?';
+        if ($driver === 'mysql') $sql .= ' FOR UPDATE';
+        $q = $db->prepare($sql);
         if ($q===false || !$q->execute([$id])) throw new RuntimeException('Unable to read score review.');
         $event=$q->fetch(PDO::FETCH_ASSOC);
         $q->closeCursor();
@@ -35,7 +38,7 @@ function muchoReleaseReviewedScore(PDO $db, array $input, callable $audit): int
             || (int)$event['risk_score']<70 || !hash_equals(muchoScoreReviewVersion($event),$version)) {
             throw new RuntimeException('The evidence changed. Refresh and review it again.');
         }
-        $q=$db->prepare("UPDATE mucho_score_integrity_events SET status='reviewed',updated_at=CURRENT_TIMESTAMP WHERE id=?");
+        $q=$db->prepare("UPDATE mucho_score_integrity_events SET status='trusted',updated_at=CURRENT_TIMESTAMP WHERE id=? AND status IN ('suspicious','quarantined') AND risk_score>=70");
         if ($q===false || !$q->execute([$id]) || $q->rowCount()!==1) throw new RuntimeException('Unable to release score.');
         $audit($id,['account_id'=>(int)$event['account_id'],'score_id'=>(int)$event['score_id'],
             'level_id'=>(int)$event['level_id'],'type'=>$event['score_type'],'previous_status'=>$event['status'],
