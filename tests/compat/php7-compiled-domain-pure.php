@@ -60,7 +60,7 @@ $php8OnlyDiagnosticHashes=array(
     'src/Social/ThreadService.php'=>'6c02aaedea8d04aaa02d78c2d3eff8be4bd39de3b12df8c0fe675cbc798d30ac',
     'tests/application/gd2209-thread-integration.php'=>'b838f85ee261ec00ae5df35898fad8a3c40a0b4bfddcfaf7338d017bd2b8fa32',
     // Public level catalog and its HTTP budget are PHP 8 API v2 features.
-    'src/Level/LevelRepository.php'=>'60cc255614e9f23a33a18631ed1ada19d4c3f214845f22291419fc6200d21862',
+    'src/Level/LevelRepository.php'=>'4fac55f3c550d970ceafb1b3825c4d0fcbae1e74b1e2c9fffef98bd3ce2750c0',
     'src/Security/MuchoProtect.php'=>'5404d2fb13087e7c94425c3744775dd0c1d8893e8968313b2a4507937f60d2ca',
 );
 // A newly added migration must be compiled and tracked before any runtime
