@@ -46,6 +46,39 @@ if ($gameVersion === false) {
     muchoV2Fail('invalid_game_version');
 }
 
+$filters = [];
+$length = $_GET['length'] ?? null;
+if ($length !== null) {
+    if (!is_string($length) || !preg_match('/^[0-5]$/D', $length)) {
+        muchoV2Fail('invalid_length');
+    }
+    $filters['len'] = $length;
+}
+
+$award = $_GET['award'] ?? null;
+if ($award !== null) {
+    if (!is_string($award) || !in_array($award, ['featured', 'epic', 'legendary', 'mythic'], true)) {
+        muchoV2Fail('invalid_award');
+    }
+    $filters[$award] = '1';
+}
+
+$rating = $_GET['rating'] ?? null;
+if ($rating !== null) {
+    if (!is_string($rating) || !in_array($rating, ['rated', 'unrated'], true)) {
+        muchoV2Fail('invalid_rating');
+    }
+    $filters[$rating === 'rated' ? 'star' : 'noStar'] = '1';
+}
+
+foreach (['original' => 'original', 'two_player' => 'twoPlayer', 'verified_coins' => 'coins'] as $parameter => $filter) {
+    $value = $_GET[$parameter] ?? '0';
+    if (!is_string($value) || !in_array($value, ['0', '1'], true)) {
+        muchoV2Fail('invalid_' . $parameter);
+    }
+    $filters[$filter] = $value;
+}
+
 try {
     $limit = 10;
     $offset = $page * $limit;
@@ -56,6 +89,7 @@ try {
         gameVersion: $gameVersion ?: PHP_INT_MAX,
         offset: $offset,
         limit: $limit,
+        input: $filters,
         literalSearch: true,
     );
 
@@ -72,6 +106,15 @@ try {
             'game_version' => (int)$row['game_version'],
             'level_version' => (int)$row['level_version'],
             'length' => (int)$row['length'],
+            'difficulty' => (int)$row['difficulty'],
+            'demon' => (bool)$row['demon'],
+            'demon_difficulty' => (int)$row['demon_difficulty'],
+            'auto' => (bool)$row['auto_level'],
+            'coins' => (int)$row['coins'],
+            'coins_verified' => (bool)$row['coins_verified'],
+            'two_player' => (bool)$row['two_player'],
+            'original_level_id' => (int)$row['original_level_id'],
+            'object_count' => (int)$row['object_count'],
             'downloads' => (int)$row['downloads'],
             'likes' => (int)$row['likes'],
             'stars' => (int)$row['stars'],
