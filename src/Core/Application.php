@@ -1,408 +1,311 @@
 <?php
+
 declare(strict_types=1);
 
 namespace MuchoCore\Core;
 
 use Closure;
-use MuchoCore\Account\AccountAuthenticator;
-use MuchoCore\Account\AccountController;
-use MuchoCore\Account\AccountManagementController;
-use MuchoCore\Account\AccountManagementService;
-use MuchoCore\Account\AccountRepository;
-use MuchoCore\Account\AccountService;
-use MuchoCore\Account\UserInfoController;
-use MuchoCore\Account\UserInfoSubmissionService;
-use MuchoCore\Cache\CacheManager;
 use MuchoCore\Client\ClientBridgeController;
-use MuchoCore\Artist\TopArtistController;
-use MuchoCore\Artist\TopArtistRepository;
-use MuchoCore\Artist\TopArtistService;
-use MuchoCore\Comment\CommentHistoryController;
-use MuchoCore\Comment\CommentHistoryRepository;
-use MuchoCore\Comment\CommentHistoryService;
-use MuchoCore\LevelList\LevelListController;
-use MuchoCore\LevelList\LevelListRepository;
-use MuchoCore\LevelList\LevelListService;
-use MuchoCore\Url\UrlController;
-use MuchoCore\Compatibility\DiscoveryController;
-use MuchoCore\Compatibility\Legacy10IdentityController;
-use MuchoCore\Compatibility\Legacy10IdentityService;
-use MuchoCore\Compatibility\Gd2209UtilityController;
-use MuchoCore\Compatibility\Gd2209UtilityService;
-use MuchoCore\CloudSave\CloudSaveService;
-use MuchoCore\Clan\ClanController;
-use MuchoCore\Clan\ClanRepository;
-use MuchoCore\Clan\ClanService;
-use MuchoCore\Appearance\AppearanceController;
-use MuchoCore\Appearance\AppearanceService;
 use MuchoCore\Compatibility\CompatibilityProfile;
-use MuchoCore\CloudSave\CloudSaveRepository;
-use MuchoCore\CloudSave\CloudSaveController;
 use MuchoCore\Database\Database;
 use MuchoCore\Diagnostics\ClientTrace;
 use MuchoCore\Diagnostics\RequestProfiler;
 use MuchoCore\Http\Request;
 use MuchoCore\Http\Response;
-use MuchoCore\Interaction\CommentController;
-use MuchoCore\Job\JobQueue;
-use MuchoCore\Interaction\CommentRepository;
-use MuchoCore\Interaction\CommentService;
-use MuchoCore\Interaction\LikeController;
-use MuchoCore\Interaction\LikeRepository;
-use MuchoCore\Interaction\LikeService;
-use MuchoCore\Interaction\RewardsController;
-use MuchoCore\Level\LevelController;
-use MuchoCore\Level\LevelDownloadTracker;
-use MuchoCore\Level\LevelRepository;
-use MuchoCore\Level\LevelService;
-use MuchoCore\Level\LevelTransferController;
-use MuchoCore\Level\LevelTransferRepository;
-use MuchoCore\Level\LevelTransferService;
-use MuchoCore\Level\LevelTelemetryController;
-use MuchoCore\Level\LevelTelemetryService;
-use MuchoCore\Level\LevelRevisionService;
-use MuchoCore\Level\LevelValidator;
-use MuchoCore\Moderation\ModerationController;
-use MuchoCore\Search\LevelSearchIndexer;
-use MuchoCore\Moderation\ModerationRepository;
-use MuchoCore\Moderation\ModerationService;
-use MuchoCore\Moderation\ReportQueueController;
-use MuchoCore\Moderation\ReportQueueRepository;
-use MuchoCore\Moderation\ReportQueueService;
-use MuchoCore\Moderation\Gd2209CaseController;
-use MuchoCore\Moderation\Gd2209CaseService;
-use MuchoCore\Moderation\Gd2209ContentActionController;
-use MuchoCore\Moderation\Gd2209ContentActionService;
-use MuchoCore\Moderation\Gd2209SanctionController;
-use MuchoCore\Moderation\Gd2209SanctionService;
-use MuchoCore\Music\SongController;
-use MuchoCore\Music\SongRepository;
-use MuchoCore\Music\SongService;
-use MuchoCore\Music\SongUsageController;
-use MuchoCore\Music\SongUsageService;
-use MuchoCore\Music\EditorSoundController;
-use MuchoCore\Music\EditorSoundService;
-use MuchoCore\Protocol\GdCommentEncoder;
-use MuchoCore\Protocol\GdLevelDownloadEncoder;
-use MuchoCore\Protocol\GdLevelListEncoder;
-use MuchoCore\Protocol\GdMessageEncoder;
-use MuchoCore\Protocol\GdRelationshipEncoder;
-use MuchoCore\Protocol\GdSongEncoder;
-use MuchoCore\Protocol\GdUserEncoder;
+use MuchoCore\News\NativeNewsFormat;
+use MuchoCore\News\NewsService;
 use MuchoCore\Plugin\PluginManager;
 use MuchoCore\Routing\Router;
-use MuchoCore\News\NewsService;
-use MuchoCore\News\NativeNewsFormat;
-use MuchoCore\Score\LevelScoreController;
-use MuchoCore\Score\PlatformerScoreController;
 use MuchoCore\Security\MuchoProtect;
-use MuchoCore\Security\RateLimiter;
-use MuchoCore\Social\MessageController;
-use MuchoCore\Social\MessageRepository;
-use MuchoCore\Social\MessageService;
-use MuchoCore\Social\RelationshipController;
-use MuchoCore\Social\RelationshipRepository;
-use MuchoCore\Social\RelationshipService;
-use MuchoCore\Social\FollowingController;
-use MuchoCore\Social\FollowingService;
-use MuchoCore\Social\NotificationController;
-use MuchoCore\Social\NotificationService;
-use MuchoCore\Social\ThreadController;
-use MuchoCore\Social\ThreadService;
-use MuchoCore\Social\Gd2209NativeThreadOperations;
-use MuchoCore\Social\Gd2209ThreadActionService;
-use MuchoCore\User\UserController;
-use MuchoCore\User\UserRepository;
-use MuchoCore\User\UserService;
-use MuchoCore\V71\AuthService;
 use PDO;
 use Throwable;
 
 final readonly class Application
 {
     private Router $router;
-    private PDO $pdo;
     private PluginManager $plugins;
 
     public function __construct(?PDO $requestDatabase = null, ?Request $knownRequest = null)
     {
-        $this->pdo = $requestDatabase ?? (new Database())->connection();
+        $pdo = $requestDatabase ?? (new Database())->connection();
         $this->router = new Router();
         $this->plugins = PluginManager::fromEnvironment(
-            $this->pdo,
+            $pdo,
             $this->router,
             dirname(__DIR__, 2)
         );
 
-        // Experimental, opt-in reduced bootstrap for public level discovery.
-        // Only the already-protected front-controller request may take this
-        // branch. Authenticated level-list types still use LevelController's
-        // unchanged credential and moderator checks. Plugin hooks run as
-        // usual; all other routes follow the complete application boot.
-        if (
-            $knownRequest !== null
-            && ($_SERVER['MUCHO_PROTECT_PRECHECKED'] ?? '') === '1'
-            && Environment::get('MUCHO_FAST_LEVEL_BOOT', '0') === '1'
-            && $this->router->normalizePath($knownRequest->path) === '/getgjlevels21'
-        ) {
-            $levelController = new LevelController(
-                new LevelService(
-                    new LevelRepository($this->pdo),
-                    new GdLevelListEncoder(),
-                    CacheManager::fromEnvironment($this->pdo)
-                ),
-                new AccountAuthenticator($this->pdo),
-                new ModerationRepository($this->pdo)
-            );
-            $this->router->add('ANY', '/getGJLevels21', [$levelController, 'list']);
-            $this->plugins->load();
-            $this->plugins->boot();
-            RequestProfiler::phase('app_init');
-            return;
+        if (!$this->registerFastRoutes($pdo, $knownRequest)) {
+            $this->registerCoreRoutes($pdo, new ControllerFactory($pdo));
         }
 
-        // Optional reduced route graph for commonly requested, public GD
-        // discovery endpoints. The full MuchoProtect precheck, plugins and
-        // compatibility gating are preserved, as for level-list fast boot.
-        if (
-            $knownRequest !== null
-            && ($_SERVER['MUCHO_PROTECT_PRECHECKED'] ?? '') === '1'
-            && Environment::get('MUCHO_FAST_DISCOVERY_BOOT', '0') === '1'
-            && FastDiscoveryRoutes::supports(
-                $this->router->normalizePath($knownRequest->path)
-            )
-        ) {
-            FastDiscoveryRoutes::register(
-                $this->router,
-                $this->pdo,
-                $this->router->normalizePath($knownRequest->path)
-            );
-            $this->plugins->load();
-            $this->plugins->boot();
-            RequestProfiler::phase('app_init');
-            return;
+        // Reserve every route in the selected graph before loading plugins.
+        $this->plugins->load();
+        $this->plugins->boot();
+        RequestProfiler::phase('app_init');
+    }
+
+    private function registerFastRoutes(PDO $pdo, ?Request $request): bool
+    {
+        if ($request === null || ($_SERVER['MUCHO_PROTECT_PRECHECKED'] ?? '') !== '1') {
+            return false;
         }
 
-        // Instantiate only the controller graph selected by the router.
-        $cache = fn() => CacheManager::fromEnvironment($this->pdo);
-        $jobs = fn() => new JobQueue($this->pdo);
-        $accountRepo = fn() => new AccountRepository($this->pdo);
-        $accountService = fn() => new AccountService(
-            $this->pdo,
-            $accountRepo(),
-            $jobs()
-        );
-        $accountController = fn() => new AccountController($accountService());
-        $auth = fn() => new AccountAuthenticator($this->pdo);
+        // Both reduced graphs are opt-in. Even on the level-only path,
+        // LevelController checks access to moderator and friends-only lists.
+        if (
+            Environment::get('MUCHO_FAST_LEVEL_BOOT', '0') === '1'
+            && $this->router->normalizePath($request->path) === '/getgjlevels21'
+        ) {
+            $controller = (new ControllerFactory($pdo))->level();
+            $this->router->add('ANY', '/getGJLevels21', [$controller, 'list']);
+            return true;
+        }
 
-        $userInfoController = fn() => new UserInfoController(
-            new UserInfoSubmissionService($this->pdo, $auth())
-        );
+        if (Environment::get('MUCHO_FAST_DISCOVERY_BOOT', '0') !== '1') {
+            return false;
+        }
 
-        $v71Auth = fn() => new AuthService($this->pdo);
-        $topArtistController = fn() => new TopArtistController(
-            new TopArtistService(
-                new TopArtistRepository($this->pdo)
-            )
-        );
-        $levelListController = fn() => new LevelListController(
-            new LevelListService(
-                new LevelListRepository($this->pdo),
-                $v71Auth()
-            )
-        );
-        $commentHistoryController = fn() => new CommentHistoryController(
-            new CommentHistoryService(
-                new CommentHistoryRepository($this->pdo)
-            )
-        );
-        $urlController = fn() => new UrlController();
+        $path = $this->router->normalizePath($request->path);
+        if (!FastDiscoveryRoutes::supports($path)) {
+            return false;
+        }
 
-        $cloudSaveController = fn() => new CloudSaveController(
-            new CloudSaveService(
-                $this->pdo,
-                $auth(),
-                new CloudSaveRepository($this->pdo)
-            )
-        );
+        FastDiscoveryRoutes::register($this->router, $pdo, $path);
+        return true;
+    }
 
-        $legacy10Identity = fn() => new Legacy10IdentityService($this->pdo);
-
-        $levelRepo = fn() => new LevelRepository($this->pdo);
-        $levelService = fn() => new LevelService(
-            $levelRepo(),
-            new GdLevelListEncoder(),
-            $cache()
-        );
-        $modRepo = fn() => new ModerationRepository($this->pdo);
-        $levelController = fn() => new LevelController($levelService(), $auth(), $modRepo());
-
-        $transferRepo = fn() => new LevelTransferRepository($this->pdo);
-        $transferService = fn() => new LevelTransferService(
-            $this->pdo,
-            $auth(),
-            $legacy10Identity(),
-            $transferRepo(),
-            new LevelDownloadTracker($this->pdo),
-            new GdLevelDownloadEncoder(),
-            new LevelValidator(),
-            new LevelRevisionService($this->pdo),
-            new LevelSearchIndexer($this->pdo),
-            $cache(),
-            $jobs()
-        );
-        $transferController =
-            fn() => new LevelTransferController($transferService());
-
-        $levelTelemetry = fn() => new LevelTelemetryController(
-            new LevelTelemetryService($this->pdo, $auth())
-        );
-
-        $legacy10IdentityController =
-            fn() => new Legacy10IdentityController($legacy10Identity());
-
-        $editorSounds = fn() => new EditorSoundController(
-            new EditorSoundService($this->pdo, $auth())
-        );
-
-        $songRepo = fn() => new SongRepository($this->pdo);
-        $songController = fn() => new SongController(
-            new SongService($songRepo(), new GdSongEncoder())
-        );
-        $songUsageController = fn() => new SongUsageController(new SongUsageService($this->pdo));
-
-        $modController = fn() => new ModerationController(
-            new ModerationService($auth(), $modRepo(), $cache())
-        );
-        $reportQueueController = fn() => new ReportQueueController(
-            new ReportQueueService($auth(), $modRepo(),
-                new ReportQueueRepository($this->pdo))
-        );
-
-        $gd2209Cases = fn() => new Gd2209CaseController(
-            new Gd2209CaseService($this->pdo, $auth(), $modRepo(),
-                new ReportQueueRepository($this->pdo))
-        );
-
-        $gd2209ContentActions = fn() => new Gd2209ContentActionController(
-            new Gd2209ContentActionService($this->pdo, $auth(), $modRepo())
-        );
-
-        $gd2209Sanctions = fn() => new Gd2209SanctionController(
-            new Gd2209SanctionService($this->pdo, $auth(), $modRepo())
-        );
-
-        $gd2209Utilities = fn() => new Gd2209UtilityController(
-            new Gd2209UtilityService($this->pdo, $auth())
-        );
-
-        $userRepo = fn() => new UserRepository($this->pdo);
-        $userController = fn() => new UserController(
-            new UserService(
-                $this->pdo,
-                $auth(),
-                $accountRepo(),
-                $userRepo(),
-                new GdUserEncoder(),
-                $legacy10Identity(),
-                new \MuchoCore\Clan\ClanQuestRepository($this->pdo)
-            )
-        );
-
-        $commentRepo = fn() => new CommentRepository($this->pdo);
-        $commentController = fn() => new CommentController(
-            new CommentService(
-                $commentRepo(),
-                $auth(),
-                new GdCommentEncoder(),
-                $this->pdo,
-                $legacy10Identity()
-            )
-        );
-
-        $likeController = fn() => new LikeController(
-            new LikeService(
-                new LikeRepository($this->pdo),
-                $auth()
-            )
-        );
-
-        $relationshipRepo =
-            fn() => new RelationshipRepository($this->pdo);
-
-        $relationshipController = fn() => new RelationshipController(
-            new RelationshipService(
-                $relationshipRepo(),
-                $auth(),
-                new GdRelationshipEncoder()
-            )
-        );
-
-        $threadController = fn() => new ThreadController(
-            new ThreadService($this->pdo, $auth()),
-            new GdRelationshipEncoder(),
-            new Gd2209NativeThreadOperations($this->pdo, $auth(), $relationshipRepo()),
-            new Gd2209ThreadActionService($this->pdo, $auth())
-        );
-
-        $notificationController = fn() => new NotificationController(
-            new NotificationService($this->pdo, $auth())
-        );
-
-        $followingController = fn() => new FollowingController(
-            new FollowingService(
-                $this->pdo,
-                $auth(),
-                new GdRelationshipEncoder()
-            )
-        );
-
-        $messageController = fn() => new MessageController(
-            new MessageService(
-                new MessageRepository($this->pdo),
-                $auth(),
-                new GdMessageEncoder(),
-                $relationshipRepo()
-            )
-        );
-
-        $rewardsController =
-            fn() => new RewardsController(
-                new \MuchoCore\Interaction\RewardsService(
-                    new \MuchoCore\Interaction\RewardsRepository(
-                        $this->pdo
-                    ),
-                    $auth()
-                )
-            );
-
-        $clanController = fn() => new ClanController(
-            new ClanService(
-                $this->pdo,
-                $auth(),
-                new ClanRepository($this->pdo)
-            )
-        );
-
-        $appearanceController = fn() => new AppearanceController(new AppearanceService($this->pdo,$auth()));
-        $profileMediaController = fn() => new \MuchoCore\Appearance\ProfileMediaController(new \MuchoCore\Appearance\ProfileMediaService($this->pdo,$auth()));
-        $questController = fn() => new \MuchoCore\Clan\ClanQuestController($this->pdo,$auth(),new \MuchoCore\Clan\ClanQuestRepository($this->pdo));
-        $discoveryController = fn() => new DiscoveryController($this->pdo);
-
-        $levelScoreController = fn() => new LevelScoreController($this->pdo, $auth());
-        $platformerScoreController = fn() => new PlatformerScoreController($this->pdo, $auth());
-
-        $route = function (
-            string $path,
-            Closure|array $handler
-        ): void {
+    private function registerCoreRoutes(PDO $pdo, ControllerFactory $controllers): void
+    {
+        $route = function (string $path, Closure|array $handler): void {
             if (is_array($handler)) {
                 [$factory, $method] = $handler;
-                $handler = static fn(Request $r): Response => $factory()->$method($r);
+                $handler = static fn(Request $request): Response => $factory()->$method($request);
             }
             $this->router->add('ANY', $path, $handler);
         };
 
+        $this->registerPublicRoutes($pdo, $route);
+
+        // Accounts and Cloud Save.
+        $account = $controllers->account(...);
+        $route('/loginGJAccount', [$account, 'login']);
+        $route('/registerGJAccount', [$account, 'register']);
+        $accountManagement = $controllers->accountManagement(...);
+        $route('/accountManagement', [$accountManagement, 'handle']);
+        $legacyUsername = $controllers->legacyUsername(...);
+        $route('/updateGJUserName', [$legacyUsername, 'updateUsername']);
+        $cloudSave = $controllers->cloudSave(...);
+        $route('/backupGJAccount', [$cloudSave, 'backup']);
+        $route('/backupGJAccount20', [$cloudSave, 'backup']);
+        $route('/syncGJAccount', [$cloudSave, 'sync']);
+        $route('/syncGJAccount20', [$cloudSave, 'sync']);
+
+        // Profiles and scores.
+        $user = $controllers->user(...);
+        $route('/requestUserAccess', [$user, 'requestAccess']);
+        $route('/getGJUserInfo20', [$user, 'profile']);
+        $route('/getGJUsers20', [$user, 'search']);
+        $route('/getGJUserSearch', [$user, 'search209']);
+        $route('/getGJScores20', [$user, 'scores']);
+        $route('/updateGJAccSettings20', [$user, 'updateSettings']);
+        $route('/updateGJUserScore', [$user, 'updateScore']);
+        $route('/updateGJUserScore22', [$user, 'updateScore']);
+        $userInfo = $controllers->userInfo(...);
+        $route('/submitGJUserInfo', [$userInfo, 'submit']);
+        $levelScores = $controllers->levelScores(...);
+        $route('/getGJLevelScores', [$levelScores, 'regular']);
+        $route('/getGJLevelScores211', [$levelScores, 'regular']);
+        $platformerScores = $controllers->platformerScores(...);
+        $route('/getGJLevelScoresPlat', [$platformerScores, 'handle']);
+
+        // Levels and discovery.
+        $level = $controllers->level(...);
+        $route('/getGJLevels21', [$level, 'list']);
+        $levelTransfer = $controllers->levelTransfer(...);
+        $route('/updateGJLevel', [$levelTransfer, 'checkUpdate']);
+        $route('/uploadGJLevel21', [$levelTransfer, 'upload']);
+        $route('/uploadGJLevel22', [$levelTransfer, 'upload']);
+        $route('/downloadGJLevel21', [$levelTransfer, 'download']);
+        $route('/downloadGJLevel22', [$levelTransfer, 'download']);
+        $route('/deleteGJLevelUser20', [$levelTransfer, 'delete']);
+        $route('/updateGJLevelDesc20', [$levelTransfer, 'updateDescription']);
+        $route('/getGJLevelLists', static fn(Request $r): Response => Response::text($controllers->levelList()->get()));
+        $route('/uploadGJLevelList', static fn(Request $r): Response => Response::text($controllers->levelList()->upload()));
+        $route('/deleteGJLevelList', static fn(Request $r): Response => Response::text($controllers->levelList()->delete()));
+        $discovery = $controllers->discovery(...);
+        $route('/getGJCreators', [$discovery, 'creators']);
+        $route('/getGJCreators19', [$discovery, 'creators']);
+        $route('/getGJDailyLevel', [$discovery, 'daily']);
+        $route('/getGJGauntlets', [$discovery, 'gauntlets']);
+        $route('/getGJGauntlets21', [$discovery, 'gauntlets']);
+        $route('/getGJMapPacks', [$discovery, 'mapPacks']);
+        $route('/getGJMapPacks20', [$discovery, 'mapPacks']);
+        $route('/getGJMapPacks21', [$discovery, 'mapPacks']);
+        $levelTelemetry = $controllers->levelTelemetry(...);
+        $route('/getGJDeathData', [$levelTelemetry, 'getDeaths']);
+        $route('/uploadGJDeathData', [$levelTelemetry, 'uploadDeath']);
+        $route('/getGJLevelControls', [$levelTelemetry, 'getControls']);
+        $route('/uploadGJLevelControls', [$levelTelemetry, 'uploadControls']);
+        $route('/deleteGJLevelControls', [$levelTelemetry, 'deleteControls']);
+
+        // Music and editor audio.
+        $song = $controllers->song(...);
+        $route('/getGJSongInfo', [$song, 'info']);
+        $songUsage = $controllers->songUsage(...);
+        $route('/getGJSongUsage', [$songUsage, 'get']);
+        $route('/getGJTopArtists', static fn(Request $r): Response => Response::text($controllers->topArtist()->get()));
+        $editorSounds = $controllers->editorSounds(...);
+        $route('/getGJEditorSounds', [$editorSounds, 'get']);
+        $route('/uploadGJEditorSound', [$editorSounds, 'upload']);
+        $route('/downloadGJEditorSound', [$editorSounds, 'download']);
+        $route('/deleteGJEditorSound', [$editorSounds, 'delete']);
+        $route('/updateGJSoundDesc', [$editorSounds, 'updateDescription']);
+
+        // Comments and reactions.
+        $comment = $controllers->comment(...);
+        $route('/getGJComments21', [$comment, 'getLevelComments']);
+        $route('/uploadGJComment20', [$comment, 'uploadLevelComment']);
+        $route('/uploadGJComment21', [$comment, 'uploadLevelComment']);
+        $route('/deleteGJComment20', [$comment, 'deleteComment']);
+        $route('/getGJAccountComments20', [$comment, 'getAccountComments']);
+        $route('/uploadGJAccComment20', [$comment, 'uploadAccountComment']);
+        $route('/deleteGJAccComment20', [$comment, 'deleteAccountComment']);
+        $route('/getGJCommentHistory', static fn(Request $r): Response => Response::text($controllers->commentHistory()->get()));
+        $like = $controllers->like(...);
+        $route('/likeGJItem21', [$like, 'like']);
+        $route('/likeGJItem211', [$like, 'like']);
+
+        // Friends, messages and notifications.
+        $relationship = $controllers->relationship(...);
+        $route('/uploadFriendRequest20', [$relationship, 'send']);
+        $route('/getGJFriendRequests20', [$relationship, 'get']);
+        $route('/readGJFriendRequest20', [$relationship, 'read']);
+        $route('/acceptGJFriendRequest20', [$relationship, 'accept']);
+        $route('/deleteGJFriendRequests20', [$relationship, 'delete']);
+        $route('/removeGJFriend20', [$relationship, 'remove']);
+        $route('/blockGJUser20', [$relationship, 'block']);
+        $route('/unblockGJUser20', [$relationship, 'unblock']);
+        $route('/getGJUserList20', [$relationship, 'userList']);
+        $message = $controllers->message(...);
+        $route('/getGJMessages20', [$message, 'getMessages']);
+        $route('/downloadGJMessage20', [$message, 'readMessage']);
+        $route('/uploadGJMessage20', [$message, 'sendMessage']);
+        $route('/deleteGJMessages20', [$message, 'deleteMessage']);
+        $thread = $controllers->thread(...);
+        $route('/getGJThreads', [$thread, 'getThreads']);
+        $route('/getGJThreadMessages', [$thread, 'getMessages']);
+        $route('/getGJThreadMembers', [$thread, 'getMembers']);
+        $route('/getGJThreadInvites', [$thread, 'getInvites']);
+        $route('/sendGJThreadMessage', [$thread, 'send']);
+        $route('/searchGJThreadMessages', [$thread, 'search']);
+        $route('/updateGJThread', [$thread, 'update']);
+        $notification = $controllers->notification(...);
+        $route('/getGJNotifications', [$notification, 'get']);
+        $route('/claimGJNotificationReward', [$notification, 'claim']);
+        $following = $controllers->following(...);
+        $route('/getGJFollowing', [$following, 'get']);
+        $route('/syncGJFollowing', [$following, 'sync']);
+        $route('/followGJUser', [$following, 'follow']);
+        $route('/unfollowGJUser', [$following, 'unfollow']);
+        $route('/muteGJUser', [$following, 'mute']);
+
+        // Ratings, reports and moderation.
+        $moderation = $controllers->moderation(...);
+        $route('/suggestGJStars20', [$moderation, 'suggest']);
+        $route('/rateGJStars20', [$moderation, 'rateStars']);
+        $route('/rateGJStars211', [$moderation, 'rateStars']);
+        $route('/rateGJDemon21', [$moderation, 'rateDemon']);
+        $route('/reportGJLevel', [$moderation, 'report']);
+        $reportQueue = $controllers->reportQueue(...);
+        $route('/adminGetReportQueue', [$reportQueue, 'queue']);
+        // Native abuse case response shapes are provisional pending captures.
+        $cases = $controllers->cases(...);
+        $route('/reportGJContent', [$cases, 'reportContent']);
+        $route('/adminGetUserHistory', [$cases, 'userHistory']);
+        $route('/adminGetReportedContent', [$cases, 'reportedContent']);
+        $route('/adminGetAbuseInfo', [$cases, 'abuseInfo']);
+        $route('/adminGetAccountReview', [$cases, 'accountReview']);
+        $route('/adminClearReportedContent', [$cases, 'clearReportedContent']);
+        $route('/adminCloseCase', [$cases, 'closeCase']);
+        $contentActions = $controllers->contentActions(...);
+        $route('/deleteGJComments', [$contentActions, 'deleteOwn']);
+        $route('/adminDeleteUserComments', [$contentActions, 'deleteUser']);
+        $route('/adminThreadAction', [$contentActions, 'threadAction']);
+        // Sanction authorization is enforced by the controller and its service.
+        $route('/adminQueueMute', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'queue', true));
+        $route('/adminQueueUnmute', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'queue', false));
+        $route('/adminCommentBan', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'comment', true));
+        $route('/adminCommentUnban', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'comment', false));
+        $route('/adminUploadBan', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'upload', true));
+        $route('/adminUploadUnban', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'upload', false));
+        $route('/adminMessageBan', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'message', true));
+        $route('/adminMessageUnban', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'message', false));
+        $route('/adminFreezeAccount', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'freeze', true));
+        $route('/adminUnfreezeAccount', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'freeze', false));
+        $route('/adminTrendingBan', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'trending', true));
+        $route('/adminTrendingUnban', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'trending', false));
+        $route('/adminNameLock', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'name', true));
+        $route('/adminNameUnlock', static fn(Request $r): Response => $controllers->sanctions()->apply($r, 'name', false));
+
+        // Clans and player customization.
+        $clan = $controllers->clan(...);
+        $route('/api/clans/create', [$clan, 'create']);
+        $route('/api/clans/my', [$clan, 'myClan']);
+        $route('/api/clans/get', [$clan, 'get']);
+        $route('/api/clans/search', [$clan, 'search']);
+        $route('/api/clans/leaderboard', [$clan, 'leaderboard']);
+        $route('/api/clans/join', [$clan, 'join']);
+        $route('/api/clans/leave', [$clan, 'leave']);
+        $route('/api/clans/invite', [$clan, 'invite']);
+        $route('/api/clans/invite/accept', [$clan, 'acceptInvite']);
+        $route('/api/clans/invite/decline', [$clan, 'declineInvite']);
+        $route('/api/clans/kick', [$clan, 'kick']);
+        $route('/api/clans/role', [$clan, 'setRole']);
+        $route('/api/clans/invites', [$clan, 'invites']);
+        $route('/api/clans/invites/sent', [$clan, 'sentInvites']);
+        $route('/api/clans/settings', [$clan, 'updateSettings']);
+        $route('/api/clans/transfer', [$clan, 'transferOwnership']);
+        $route('/api/clans/disband', [$clan, 'disband']);
+        $route('/api/clans/invite/revoke', [$clan, 'revokeInvite']);
+        $route('/api/clans/ban', [$clan, 'ban']);
+        $route('/api/clans/unban', [$clan, 'unban']);
+        $route('/api/clans/bans', [$clan, 'bans']);
+        $clanQuests = $controllers->clanQuests(...);
+        $route('/api/clans/quests', [$clanQuests, 'quests']);
+        $route('/api/clans/quests/create', [$clanQuests, 'create']);
+        $route('/api/clans/quests/cancel', [$clanQuests, 'cancel']);
+        $route('/api/clans/quests/contributions', [$clanQuests, 'contributions']);
+        $route('/api/clans/activity', [$clanQuests, 'activity']);
+        $appearance = $controllers->appearance(...);
+        $route('/api/appearance/batch', [$appearance, 'batch']);
+        $route('/api/appearance/my', [$appearance, 'mine']);
+        $route('/api/appearance/save', [$appearance, 'save']);
+        $profileMedia = $controllers->profileMedia(...);
+        $route('/api/profile/get', [$profileMedia, 'profile']);
+        $route('/api/profile/upload', [$profileMedia, 'upload']);
+        $route('/api/profile/remove', [$profileMedia, 'remove']);
+        $route('/api/profile/image', [$profileMedia, 'image']);
+
+        // Client URLs, compatibility and rewards.
+        $route('/getAccountURL', static fn(Request $r): Response => Response::text($controllers->url()->accountUrl()));
+        $route('/getCustomContentURL', static fn(Request $r): Response => Response::text($controllers->url()->customContentUrl()));
+        // Some GD 2.209 utility payloads are provisional pending captures.
+        $clientUtilities = $controllers->clientUtilities(...);
+        $route('/getLevelRateInfo', [$clientUtilities, 'levelRateInfo']);
+        $route('/getSaveData', [$clientUtilities, 'savedLevelRatings']);
+        $route('/getGJAudioFilesize', [$clientUtilities, 'audioSize']);
+        $route('/getGJContentStatus', [$clientUtilities, 'contentStatus']);
+        $route('/openedRegister', [$clientUtilities, 'openedRegister']);
+        $route('/accounts/openedRegister', [$clientUtilities, 'openedRegister']);
+        $rewards = $controllers->rewards(...);
+        $route('/getGJRewards', [$rewards, 'getRewards']);
+        $route('/getGJSecretReward', [$rewards, 'getSecretReward']);
+        $route('/getGJChallenges', [$rewards, 'getChallenges']);
+    }
+
+    private function registerPublicRoutes(PDO $pdo, Closure $route): void
+    {
         $bridge = fn() => new ClientBridgeController(
             $this->plugins->clientFeatures(),
             trim((string)@file_get_contents(dirname(__DIR__, 2) . '/VERSION'))
@@ -414,19 +317,15 @@ final readonly class Application
             static fn(Request $r): Response =>
                 Response::text('1'));
 
-        // JSON feed for custom clients and the web news board. This is NOT
-        // the undocumented native GD 2.209 /news/news.dat format.
-        $news = new NewsService($this->pdo);
+        // JSON feed for custom clients and the web news board.
+        $news = new NewsService($pdo);
         $route('/muchocore/news',
             static fn(Request $r): Response =>
                 strtoupper((string)$r->method) === 'GET'
                     ? Response::json(['version' => 1, 'posts' => $news->published()])
                     : Response::json(['error' => 'Method not allowed'], 405));
 
-        // GD 2.209 native news fallback. Ordinary Caddy/PHP installations
-        // may route unknown non-PHP extensions to public/index.php before a
-        // custom Caddyfile reload. Serve the *same* news payload here, too,
-        // rather than returning the generic "-1" API not-found marker.
+        // Apache and Caddy can send native news requests to the front controller.
         $nativeNewsData = static function (Request $r) use ($news): Response {
             if (strtoupper((string)$r->method) !== 'GET') {
                 return Response::text('', 405);
@@ -458,350 +357,6 @@ final readonly class Application
         // Direct diagnostic aliases, also handled in the Caddyfile.
         $route('/news/news.dat', $nativeNewsData);
         $route('/news/news_version.txt', $nativeNewsVersion);
-
-        // Legacy/compatibility endpoints implemented by dedicated services.
-        $route('/updateGJUserName',
-            [$legacy10IdentityController, 'updateUsername']);
-
-        $route('/getAccountURL',
-            fn(Request $r): Response =>
-                Response::text($urlController()->accountUrl()));
-        $route('/getCustomContentURL',
-            fn(Request $r): Response =>
-                Response::text($urlController()->customContentUrl()));
-        $route('/getGJCommentHistory',
-            fn(Request $r): Response =>
-                Response::text($commentHistoryController()->get()));
-        $route('/getGJLevelLists',
-            fn(Request $r): Response =>
-                Response::text($levelListController()->get()));
-        $route('/uploadGJLevelList',
-            fn(Request $r): Response =>
-                Response::text($levelListController()->upload()));
-        $route('/deleteGJLevelList',
-            fn(Request $r): Response =>
-                Response::text($levelListController()->delete()));
-        $route('/getGJTopArtists',
-            fn(Request $r): Response =>
-                Response::text($topArtistController()->get()));
-
-        $route('/loginGJAccount',
-            [$accountController,'login']);
-        $route('/registerGJAccount',
-            [$accountController,'register']);
-        $accountManagement = fn() => new AccountManagementController(
-            new AccountManagementService($this->pdo,
-                new RateLimiter(Environment::get('MUCHO_ACCOUNT_RATE_DIR', dirname(__DIR__, 2) . '/storage/control/account-rate')))
-        );
-        $route('/accountManagement', [$accountManagement, 'handle']);
-
-        /*
-         * MuchoCore Secure Cloud Save v7
-         * Copyright (C) 2026 IZK
-         */
-
-        $route('/backupGJAccount',
-            [$cloudSaveController,'backup']);
-
-        $route('/backupGJAccount20',
-            [$cloudSaveController,'backup']);
-
-        $route('/syncGJAccount',
-            [$cloudSaveController,'sync']);
-
-        $route('/syncGJAccount20',
-            [$cloudSaveController,'sync']);
-
-        $route('/getGJLevels21',
-            [$levelController,'list']);
-        $route('/updateGJLevel',
-            [$transferController,'checkUpdate']);
-        $route('/uploadGJLevel21',
-            [$transferController,'upload']);
-        $route('/uploadGJLevel22',
-            [$transferController,'upload']);
-        $route('/downloadGJLevel21',
-            [$transferController,'download']);
-        $route('/downloadGJLevel22',
-            [$transferController,'download']);
-        $route('/deleteGJLevelUser20',
-            [$transferController,'delete']);
-
-        $route('/updateGJLevelDesc20',
-            [$transferController,'updateDescription']);
-
-        $route('/getGJSongInfo',
-            [$songController,'info']);
-        // 2.209 documented comma/hash/pipe song-usage statistics.
-        $route('/getGJSongUsage', [$songUsageController, 'get']);
-
-        $route('/suggestGJStars20',
-            [$modController,'suggest']);
-
-        $route('/rateGJStars20',
-            [$modController,'rateStars']);
-
-        $route('/rateGJStars211',
-            [$modController,'rateStars']);
-
-        $route('/rateGJDemon21',
-            [$modController,'rateDemon']);
-
-        $route('/reportGJLevel',
-            [$modController,'report']);
-        // GD 2.209 moderator abuse report queue. Native reply framing TBD.
-        $route('/adminGetReportQueue', [$reportQueueController, 'queue']);
-        $route('/adminQueueMute', fn(Request $r): Response =>
-            $gd2209Sanctions()->apply($r, 'queue', true));
-        $route('/adminQueueUnmute', fn(Request $r): Response =>
-            $gd2209Sanctions()->apply($r, 'queue', false));
-        $route('/getLevelRateInfo', [$gd2209Utilities, 'levelRateInfo']);
-        $route('/getSaveData', [$gd2209Utilities, 'savedLevelRatings']);
-        // GD 2.209 staged account-abuse service: authenticated and persisted;
-        // wire formats other than queue remain provisional until native captures.
-        $route('/reportGJContent', [$gd2209Cases, 'reportContent']);
-        $route('/adminGetUserHistory', [$gd2209Cases, 'userHistory']);
-        $route('/adminGetReportedContent', [$gd2209Cases, 'reportedContent']);
-        $route('/adminGetAbuseInfo', [$gd2209Cases, 'abuseInfo']);
-        $route('/adminGetAccountReview', [$gd2209Cases, 'accountReview']);
-        $route('/adminClearReportedContent', [$gd2209Cases, 'clearReportedContent']);
-        $route('/adminCloseCase', [$gd2209Cases, 'closeCase']);
-        $route('/deleteGJComments', [$gd2209ContentActions, 'deleteOwn']);
-        $route('/adminDeleteUserComments', [$gd2209ContentActions, 'deleteUser']);
-        $route('/adminThreadAction', [$gd2209ContentActions, 'threadAction']);
-
-        // 2.209 account restrictions: only roles from the database authorize
-        // actions. The enforcement is shared with legacy upload/send endpoints.
-        $route('/adminCommentBan', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'comment', true));
-        $route('/adminCommentUnban', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'comment', false));
-        $route('/adminUploadBan', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'upload', true));
-        $route('/adminUploadUnban', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'upload', false));
-        $route('/adminMessageBan', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'message', true));
-        $route('/adminMessageUnban', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'message', false));
-        $route('/adminFreezeAccount', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'freeze', true));
-        $route('/adminUnfreezeAccount', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'freeze', false));
-        $route('/adminTrendingBan', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'trending', true));
-        $route('/adminTrendingUnban', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'trending', false));
-        $route('/adminNameLock', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'name', true));
-        $route('/adminNameUnlock', fn(Request $r): Response => $gd2209Sanctions()->apply($r, 'name', false));
-        // Remaining native 2.209 URLs; payload parsers are provisional.
-        $route('/getGJAudioFilesize', [$gd2209Utilities, 'audioSize']);
-        $route('/getGJContentStatus', [$gd2209Utilities, 'contentStatus']);
-        $route('/openedRegister', [$gd2209Utilities, 'openedRegister']);
-        $route('/accounts/openedRegister', [$gd2209Utilities, 'openedRegister']);
-        $route('/requestUserAccess',
-            [$userController,'requestAccess']);
-
-        $route('/getGJUserInfo20',
-            [$userController,'profile']);
-        $route('/submitGJUserInfo', [$userInfoController, 'submit']);
-        $route('/getGJUsers20',
-            [$userController,'search']);
-        // GD 2.209: provisional alias to the existing read-only user search.
-        $route('/getGJUserSearch',
-            [$userController,'search209']);
-        $route('/getGJScores20',
-            [$userController,'scores']);
-        $route('/updateGJAccSettings20',
-            [$userController,'updateSettings']);
-        $route('/updateGJUserScore',
-            [$userController,'updateScore']);
-        $route('/updateGJUserScore22',
-            [$userController,'updateScore']);
-
-        $route('/getGJComments21',
-            [$commentController,'getLevelComments']);
-        $route('/uploadGJComment20',
-            [$commentController,'uploadLevelComment']);
-        $route('/uploadGJComment21',
-            [$commentController,'uploadLevelComment']);
-        $route('/deleteGJComment20',
-            [$commentController,'deleteComment']);
-        $route('/getGJAccountComments20',
-            [$commentController,'getAccountComments']);
-        $route('/uploadGJAccComment20',
-            [$commentController,'uploadAccountComment']);
-        $route('/deleteGJAccComment20',
-            [$commentController,'deleteAccountComment']);
-
-        $route('/likeGJItem21',
-            [$likeController,'like']);
-        $route('/likeGJItem211',
-            [$likeController,'like']);
-
-        $route('/getGJMessages20',
-            [$messageController,'getMessages']);
-        $route('/downloadGJMessage20',
-            [$messageController,'readMessage']);
-        $route('/uploadGJMessage20',
-            [$messageController,'sendMessage']);
-        $route('/deleteGJMessages20',
-            [$messageController,'deleteMessage']);
-
-        $route('/uploadFriendRequest20',
-            [$relationshipController,'send']);
-        $route('/getGJFriendRequests20',
-            [$relationshipController,'get']);
-        $route('/readGJFriendRequest20',
-            [$relationshipController,'read']);
-        $route('/acceptGJFriendRequest20',
-            [$relationshipController,'accept']);
-        $route('/deleteGJFriendRequests20',
-            [$relationshipController,'delete']);
-        $route('/removeGJFriend20',
-            [$relationshipController,'remove']);
-        $route('/blockGJUser20',
-            [$relationshipController,'block']);
-        $route('/unblockGJUser20',
-            [$relationshipController,'unblock']);
-        $route('/getGJUserList20',
-            [$relationshipController,'userList']);
-
-        /*
-         * MuchoCore Compatibility v6
-         * Copyright (C) 2026 IZK
-         */
-
-        /*
-         * MuchoCore Clans
-         * Custom JSON API for clan management. Clan membership is also
-         * reflected in standard Geometry Dash user-name response fields.
-         */
-        $route('/api/clans/create',
-            [$clanController,'create']);
-        $route('/api/clans/my',
-            [$clanController,'myClan']);
-        $route('/api/clans/get',
-            [$clanController,'get']);
-        $route('/api/clans/search',
-            [$clanController,'search']);
-        $route('/api/clans/leaderboard',
-            [$clanController,'leaderboard']);
-        $route('/api/clans/join',
-            [$clanController,'join']);
-        $route('/api/clans/leave',
-            [$clanController,'leave']);
-        $route('/api/clans/invite',
-            [$clanController,'invite']);
-        $route('/api/clans/invite/accept',
-            [$clanController,'acceptInvite']);
-        $route('/api/clans/invite/decline',
-            [$clanController,'declineInvite']);
-        $route('/api/clans/kick',
-            [$clanController,'kick']);
-        $route('/api/clans/role',
-            [$clanController,'setRole']);
-        $route('/api/clans/invites',
-            [$clanController,'invites']);
-        $route('/api/clans/invites/sent',
-            [$clanController,'sentInvites']);
-
-        $route('/api/clans/settings',
-            [$clanController,'updateSettings']);
-        $route('/api/clans/transfer',
-            [$clanController,'transferOwnership']);
-        $route('/api/clans/disband',
-            [$clanController,'disband']);
-        $route('/api/clans/invite/revoke',
-            [$clanController,'revokeInvite']);
-        $route('/api/clans/ban',
-            [$clanController,'ban']);
-        $route('/api/clans/unban',
-            [$clanController,'unban']);
-        $route('/api/clans/bans',
-            [$clanController,'bans']);
-
-        $route('/api/appearance/batch',[$appearanceController,'batch']);
-        $route('/api/clans/quests',[$questController,'quests']);
-        $route('/api/clans/quests/create',[$questController,'create']);
-        $route('/api/clans/quests/cancel',[$questController,'cancel']);
-        $route('/api/clans/quests/contributions',[$questController,'contributions']);
-        $route('/api/clans/activity',[$questController,'activity']);
-        $route('/api/appearance/my',[$appearanceController,'mine']);
-        $route('/api/appearance/save',[$appearanceController,'save']);
-        $route('/api/profile/get',[$profileMediaController,'profile']);
-        $route('/api/profile/upload',[$profileMediaController,'upload']);
-        $route('/api/profile/remove',[$profileMediaController,'remove']);
-        $route('/api/profile/image',[$profileMediaController,'image']);
-
-        // GD 2.209: editor audio content with authenticated uploader ownership.
-        $route('/getGJEditorSounds', [$editorSounds, 'get']);
-        $route('/uploadGJEditorSound', [$editorSounds, 'upload']);
-        $route('/downloadGJEditorSound', [$editorSounds, 'download']);
-        $route('/deleteGJEditorSound', [$editorSounds, 'delete']);
-        $route('/updateGJSoundDesc', [$editorSounds, 'updateDescription']);
-
-        // GD 2.209: per-level death-marker positions and custom controls.
-        $route('/getGJDeathData', [$levelTelemetry, 'getDeaths']);
-        $route('/uploadGJDeathData', [$levelTelemetry, 'uploadDeath']);
-        $route('/getGJLevelControls', [$levelTelemetry, 'getControls']);
-        $route('/uploadGJLevelControls', [$levelTelemetry, 'uploadControls']);
-        $route('/deleteGJLevelControls', [$levelTelemetry, 'deleteControls']);
-
-        // GD 2.209: private group threads, messages and invitations.
-        $route('/getGJThreads', [$threadController, 'getThreads']);
-        $route('/getGJThreadMessages', [$threadController, 'getMessages']);
-        $route('/getGJThreadMembers', [$threadController, 'getMembers']);
-        $route('/getGJThreadInvites', [$threadController, 'getInvites']);
-        $route('/sendGJThreadMessage', [$threadController, 'send']);
-        $route('/searchGJThreadMessages', [$threadController, 'search']);
-        $route('/updateGJThread', [$threadController, 'update']);
-
-        // GD 2.209: authenticated following and mute operations.
-        $route('/getGJNotifications', [$notificationController, 'get']);
-        $route('/claimGJNotificationReward', [$notificationController, 'claim']);
-        $route('/getGJFollowing', [$followingController, 'get']);
-        $route('/syncGJFollowing', [$followingController, 'sync']);
-        $route('/followGJUser', [$followingController, 'follow']);
-        $route('/unfollowGJUser', [$followingController, 'unfollow']);
-        $route('/muteGJUser', [$followingController, 'mute']);
-
-        $route('/getGJCreators',
-            [$discoveryController,'creators']);
-        $route('/getGJCreators19',
-            [$discoveryController,'creators']);
-
-        $route('/getGJDailyLevel',
-            [$discoveryController,'daily']);
-
-        $route('/getGJGauntlets',
-            [$discoveryController,'gauntlets']);
-        $route('/getGJGauntlets21',
-            [$discoveryController,'gauntlets']);
-
-        $route('/getGJMapPacks',
-            [$discoveryController,'mapPacks']);
-        $route('/getGJMapPacks20',
-            [$discoveryController,'mapPacks']);
-        $route('/getGJMapPacks21',
-            [$discoveryController,'mapPacks']);
-
-        /*
-         * MuchoCore Level Scores v6.1
-         * Copyright (C) 2026 IZK
-         */
-
-        $route('/getGJLevelScores',
-            [$levelScoreController,'regular']);
-
-        $route('/getGJLevelScores211',
-            [$levelScoreController,'regular']);
-
-        $route('/getGJLevelScoresPlat',
-            [$platformerScoreController,'handle']);
-
-        $route('/getGJRewards',
-            [$rewardsController,'getRewards']);
-        $route('/getGJSecretReward',
-            [$rewardsController,'getSecretReward']);
-        $route('/getGJChallenges',
-            [$rewardsController,'getChallenges']);
-
-        // Core routes are registered before third-party plugins so plugin
-        // routes can never shadow a core protocol endpoint.
-        $this->plugins->load();
-        $this->plugins->boot();
-        RequestProfiler::phase('app_init');
     }
 
     public function handle(Request $request): Response

@@ -4,16 +4,8 @@ declare(strict_types=1);
 
 namespace MuchoCore\Core;
 
-use MuchoCore\Artist\TopArtistController;
-use MuchoCore\Artist\TopArtistRepository;
-use MuchoCore\Artist\TopArtistService;
-use MuchoCore\Compatibility\DiscoveryController;
 use MuchoCore\Http\Request;
 use MuchoCore\Http\Response;
-use MuchoCore\Music\SongController;
-use MuchoCore\Music\SongRepository;
-use MuchoCore\Music\SongService;
-use MuchoCore\Protocol\GdSongEncoder;
 use MuchoCore\Routing\Router;
 use PDO;
 
@@ -48,24 +40,21 @@ final class FastDiscoveryRoutes
             throw new \InvalidArgumentException('Unsupported fast discovery route');
         }
 
+        $controllers = new ControllerFactory($pdo);
         if ($path === '/getgjsonginfo') {
-            $controller = new SongController(
-                new SongService(new SongRepository($pdo), new GdSongEncoder())
-            );
+            $controller = $controllers->song();
             $router->add('ANY', $path, [$controller, 'info']);
             return;
         }
 
         if ($path === '/getgjtopartists') {
-            $controller = new TopArtistController(
-                new TopArtistService(new TopArtistRepository($pdo))
-            );
+            $controller = $controllers->topArtist();
             $router->add('ANY', $path,
                 static fn(Request $request): Response => Response::text($controller->get()));
             return;
         }
 
-        $controller = new DiscoveryController($pdo);
+        $controller = $controllers->discovery();
         $method = match ($path) {
             '/getgjcreators', '/getgjcreators19' => 'creators',
             '/getgjdailylevel' => 'daily',

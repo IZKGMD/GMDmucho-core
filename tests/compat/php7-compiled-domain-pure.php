@@ -43,7 +43,9 @@ $php8OnlyDiagnosticHashes=array(
     'public/dashboard/index.php'=>'74180be8794903b7715d6b6a2acad659507040e64abb3c52655f4e1661b4f3b9',
     // PHP 8 request bootstrap and authentication optimizations.
     'src/Account/AccountAuthenticator.php'=>'244ff480c0a2c4a8ce0aa0f54e2b36a67aad5c10d89680b23ce48ddf5ca56eeb',
-    'src/Core/Application.php'=>'44e8139178cc22edb7936c77b707d6256c69c9d6baac967656188527c3600998',
+    // PHP 8 assembles its controllers through typed factories.
+    'src/Core/Application.php'=>'f0aa24e0e75db4a8c997a86830585d5dac9a70e8dd0eb17895c2331f06a3200e',
+    'src/Core/FastDiscoveryRoutes.php'=>'800f05e91a4c72bde595c7fb45bb1a46420a71b6b1c59ff0c88919bc5b04948d',
     'src/Level/LevelTransferRepository.php'=>'717e2704281d4eaa46246e9f682883c6dbe1ce30741f5983fc1a2a4ce6c9a193',
     'src/Level/LevelTransferService.php'=>'7ebd2ae68cfc4883ae8136f81da16a58de8581610ad6b0f94855d39479b1436c',
     'src/Routing/Router.php'=>'d67bce97a1168d7682f2a9010b05f2a4ef4c0e54f170a2204817f6e011e85751',

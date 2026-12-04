@@ -67,6 +67,8 @@ The source version is recorded in [VERSION](VERSION). A source version is not pr
 
 [Changelog](CHANGELOG.md) · [Local patchers](patchers/README.md) · [Plugins](docs/CUSTOM_PLUGINS.md) · [Advanced networking](docs/ADVANCED.md) · [API and public level catalog](docs/openapi.yaml)
 
-Source code is in `src/`, HTTP entry points in `public/`, and checks in `tests/`. See [tests/README.md](tests/README.md) for development validation.
+For changes to the PHP 8 game API, find the route by feature in [Application.php](src/Core/Application.php). The route points to a controller, and [ControllerFactory.php](src/Core/ControllerFactory.php) shows which service and repository it uses. For example, `/getGJLevels21` uses [LevelController.php](src/Level/LevelController.php) and the code in `src/Level/`. The HTTP entry point is [public/index.php](public/index.php), and the test commands are in [tests/README.md](tests/README.md).
+
+The PHP 7 shared build uses [public/php7.php](public/php7.php) and the compiled sources in [compat/php7/](compat/php7/).
 
 MuchoCore and MuchoProtect are developed by **IZK © 2026**, with contributor and third-party rights respected. Source code: [MIT](LICENSE). Geometry Dash and its assets belong to their respective owners. [Website terms](https://muchogdps.space/legal/terms/) do not override the source-code license.

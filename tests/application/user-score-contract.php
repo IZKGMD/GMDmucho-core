@@ -15,12 +15,12 @@ function assertUserScoreContract(bool $condition, string $name): void
 $clientVersionFile = __DIR__ . '/../../src/Compatibility/ClientVersion.php';
 $controllerFile = __DIR__ . '/../../src/User/UserController.php';
 $serviceFile = __DIR__ . '/../../src/User/UserService.php';
-$applicationFile = __DIR__ . '/../../src/Core/Application.php';
+$factoryFile = __DIR__ . '/../../src/Core/ControllerFactory.php';
 
 $clientVersion = (string)file_get_contents($clientVersionFile);
 $controller = (string)file_get_contents($controllerFile);
 $service = (string)file_get_contents($serviceFile);
-$application = (string)file_get_contents($applicationFile);
+$factory = (string)file_get_contents($factoryFile);
 
 assertUserScoreContract(
     str_contains($clientVersion, 'updategjuserscore'),
@@ -30,7 +30,7 @@ assertUserScoreContract(
 assertUserScoreContract(
     str_contains($controller, '$legacyUdidUpdate') &&
     str_contains($controller, '$version->effectiveGameVersion() < 19') &&
-    str_contains($controller, "trim(\\$udid) !== ''"),
+    str_contains($controller, "trim(\$udid) !== ''"),
     'legacy updateGJUserScore accepts UDID without accountID/GJP'
 );
 
@@ -40,7 +40,7 @@ assertUserScoreContract(
 );
 
 assertUserScoreContract(
-    str_contains($controller, "'update_user_score_failed'") &&
+    str_contains($controller, ' update_user_score_failed ') &&
     str_contains($controller, 'has_udid=%d') &&
     str_contains($controller, 'has_gjp=%d'),
     'legacy score failures are traced without credential values'
@@ -64,9 +64,11 @@ assertUserScoreContract(
     'legacy updateGJUserScore returns userID'
 );
 
+$userFactory = explode('    public function userInfo()', $factory, 2)[0] ?? '';
+$userFactory = explode('    public function user(): UserController', $userFactory, 2)[1] ?? '';
 assertUserScoreContract(
-    str_contains($application, '$legacy10Identity') &&
-    str_contains("new UserService("),
+    str_contains($userFactory, 'new UserService(') &&
+    str_contains($userFactory, '$this->legacyIdentity()'),
     'legacy identity service is injected into UserService'
 );
 
