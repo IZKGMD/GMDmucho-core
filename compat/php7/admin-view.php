@@ -43,7 +43,7 @@ if(!$user || !adminIsPlain()):
 <?php if($hasOwner):?><p id="otpLoginField" class="admin-auth-field"><label for="adminOtp">2FA or recovery code</label><br><input id="adminOtp" name="otp" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" maxlength="32" aria-describedby="adminOtpHelp"><br><small id="adminOtpHelp">Leave empty if two-factor authentication is disabled.</small></p><?php endif ?>
 <?php if($freshInstall):?><input type="hidden" name="enable_features" value="1"><p class="admin-auth-field"><label for="setup-domain">GDPS website address</label><input id="setup-domain" name="site_url" type="url" required value="<?=h(isset($settings['site_url']) && (string)$settings['site_url']!=='' ? $settings['site_url'] : 'https://'.(isset($_SERVER['HTTP_HOST'])?preg_replace('/[^A-Za-z0-9.:-]/','',(string)$_SERVER['HTTP_HOST']):''))?>"><small>Already filled in from your website address.</small></p><?php endif ?>
 <button id="normalSignInButton" type="submit"><?=$hasOwner?'Sign in':'Create owner'?></button></form>
-<?php if($hasOwner):?><p><a href="?email_recovery=1">Forgot administrator password?</a> · <a href="?emergency_recovery=1">Emergency recovery via FTP code</a></p><?php endif ?>
+<?php if($hasOwner):?><p><a href="?email_recovery=1">Forgot administrator password?</a> · <a href="?file_recovery=reset">Recover with a file</a> · <a href="?emergency_recovery=1">Emergency recovery via FTP code</a></p><?php endif ?>
 <?php endif ?>
 <?php if($hasOwner&&$pdo&&tableExists($pdo,'php7_admin_passkeys'))require __DIR__.'/admin-ui/passkeys.php'; ?>
 <?php adminFooter($branding);?></main></body></html>
@@ -87,7 +87,10 @@ if($schemaReady && canAdminPage($page)){
     elseif($page==='rating')require __DIR__.'/admin-ui/rating.php';
     elseif(in_array($page,array('songs','comments','messages','audit','settings','news','admins','roles'),true)){
         if($page!=='admins'||canPermission('self.security'))require __DIR__.'/admin-ui/'.$page.'.php';
-        if($page==='admins'){require __DIR__.'/admin-ui/admin-management.php';require __DIR__.'/admin-ui/passkeys.php';}
+        if($page==='admins'){
+            echo '<p><a href="?file_recovery=setup">Create an encrypted recovery file</a></p>';
+            require __DIR__.'/admin-ui/admin-management.php';require __DIR__.'/admin-ui/passkeys.php';
+        }
         if($page==='settings'){$titles=$pages;require __DIR__.'/admin-ui/native-pages.php';require __DIR__.'/admin-ui/webhooks.php';}
     }
     elseif($page==='dbbackups'){require_once __DIR__.'/admin-backups.php';renderDbBackupCenter($db);}

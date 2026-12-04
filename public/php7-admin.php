@@ -85,6 +85,22 @@ try {
         $tables=$pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
         $schemaReady=count(array_diff(mucho7_admin_tables(),$tables))===0;
     }
+    if (isset($_GET['file_recovery']) && !$freshInstall) {
+        require_once $root.'/compat/php7/admin-file-recovery-page.php';
+        $recoveryIp = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+        muchoAdminFileRecoveryPage(
+            $pdo, true, (int)($user['account_id'] ?? 0), true, csrf(),
+            $script, $publicBase.'/assets/admin-file-recovery.js',
+            static function (string $mode, int $id) use ($pdo, $settings, $recoveryIp): bool {
+                $identity = $mode === 'setup' ? (string)$id : $recoveryIp;
+                return mucho7_admin_mail_rate($pdo, 'admin-file-'.$mode, $identity, $recoveryIp, $settings);
+            },
+            static function (int $id, string $password, string $otp) use ($pdo, $settings): bool {
+                mucho7_admin_mail_reauthenticate($pdo, $id, $password, trim($otp), $settings);
+                return true;
+            }
+        );
+    }
     $setupToken=isset($_GET['setup'])&&is_string($_GET['setup'])?$_GET['setup']:(isset($_POST['setup'])&&is_string($_POST['setup'])?$_POST['setup']:'');
     $setupMode=$setupToken!=='' || (isset($_POST['action'])&&$_POST['action']==='admin-password-setup');
     $setupSuccess=false;

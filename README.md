@@ -50,6 +50,16 @@ sudo mucho doctor
 
 For other hosting: [PHP 8 shared updates](docs/SHARED_HOSTING.md) · [5v.pl updates](docs/PHP7_NATIVE_PHASE1.md).
 
+## Recover administrator access
+
+The encrypted recovery file works on PHP 8 and PHP 7 shared hosting without email. Open the panel over HTTPS.
+
+1. While signed in, open **Administrators → Create an encrypted recovery file**. Confirm your current password and, if enabled, your authenticator or 2FA backup code.
+2. Choose a separate file passphrase of at least 14 characters. Download `muchocore-recovery.key` and store it offline. Keep the passphrase separately. Creating a new file replaces the old recovery key.
+3. If you forget your password, select **Recover with a file** on the admin sign-in page. Choose the file, enter its passphrase and set a new password. The old file is consumed and existing admin sessions are invalidated. Sign in with your new password and 2FA, then create a fresh file.
+
+The browser encrypts and opens the file locally using AES-GCM with a PBKDF2-SHA-256 key. The file and its passphrase stay in the browser. MuchoCore stores a hash of the recovery secret and checks the secret when resetting the password. The file is tied to the same HTTPS origin and needs the matching account and recovery record in the database. Back up the database separately. On PHP 7, resetting a linked GD administrator also changes that game account's password.
+
 ## Need help?
 
 | Problem | First step |

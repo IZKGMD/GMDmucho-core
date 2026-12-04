@@ -49,7 +49,7 @@ done
 cp -a "$ROOT/public/admin/assets/gd" "$STAGE/mc/public/admin/assets/"
 cp "$ROOT/public/admin/assets/qrcode.min.js" "$STAGE/mc/public/admin/assets/"
 cp "$ROOT/public/muchocore-theme.css" "$ROOT/public/muchocore-theme.js" "$STAGE/mc/public/"
-for asset in creator-events.css demonlist.css product-ui.css product-ui.js php7-admin-base.css php7-admin-login.css php7-admin-product.js php7-admin-dashboard.js php7-admin-host.js php7-shared-patcher.js php7-passkeys.js; do
+for asset in creator-events.css demonlist.css product-ui.css product-ui.js php7-admin-base.css php7-admin-login.css php7-admin-product.js php7-admin-dashboard.js php7-admin-host.js php7-shared-patcher.js php7-passkeys.js admin-file-recovery.js; do
   cp "$ROOT/public/assets/$asset" "$STAGE/mc/public/assets/"
 done
 printf '%s\n' '<?php require __DIR__ . "/public/php7-admin.php";' > "$STAGE/mc/admin.php"
@@ -255,6 +255,8 @@ unzip -Z1 "$OUTPUT" > "$LIST"
 for item in mc/admin.php mc/public/php7-admin.php mc/public/assets/php7-admin-base.css mc/public/assets/php7-admin-host.js \
   mc/public/php7.php mc/public/php7-setup.php \
   mc/compat/php7/users.php mc/compat/php7/runtime.php \
+  mc/compat/php7/admin-file-recovery.php mc/compat/php7/admin-file-recovery-page.php \
+  mc/public/assets/admin-file-recovery.js \
   mc/compat/php7/news.php mc/compat/php7/schema.php \
   mc/compat/php7/features.sql mc/compat/php7/interactions.php \
   mc/compat/php7/cloudsave.php mc/compat/php7/profile.php mc/compat/php7/readiness.php \

@@ -1321,6 +1321,29 @@ if (
 require_once __DIR__.'/email-recovery.php';
 muchoAdminEmailRoute($db);
 
+if (isset($_GET['file_recovery'])) {
+    require_once dirname(__DIR__, 2).'/compat/php7/admin-file-recovery-page.php';
+    $recoveryIp = \MuchoCore\Http\ClientIp::resolve($_SERVER);
+    $recoveryLimiter = new \MuchoCore\Security\RateLimiter();
+    muchoAdminFileRecoveryPage(
+        $db, false, (int)(admin()['id'] ?? 0), $__muchoIsHttps, csrf(),
+        '/admin/', '/assets/admin-file-recovery.js',
+        static function (string $mode, int $id) use ($recoveryIp, $recoveryLimiter): bool {
+            return $recoveryLimiter->allowStrict('admin-file-' . $mode . '-ip|' . $recoveryIp, 10, 900)
+                && ($mode !== 'setup' || $recoveryLimiter->allowStrict('admin-file-issue|' . $id, 5, 900));
+        },
+        static function (int $id, string $password, string $otp) use ($db): bool {
+            $query = $db->prepare('SELECT password_hash,totp_secret FROM admin_users
+                WHERE id=? AND is_active=1 AND password_must_set=0');
+            $query->execute([$id]);
+            $account = $query->fetch(PDO::FETCH_ASSOC);
+            return $account && password_verify($password, $account['password_hash'])
+                && (empty($account['totp_secret']) || verifyTotp($account['totp_secret'], trim($otp))
+                    || verifyAdminRecoveryCode($db, $id, trim($otp)));
+        }
+    );
+}
+
 /* =========================================================
    LOGIN
 ========================================================= */
@@ -2576,6 +2599,7 @@ max-width:100%
 </div>
 <button id="normalSignInButton" name="login" value="1">Sign in</button>
 <p style="text-align:center;margin:13px 0 0"><a href="/admin/?email_recovery=1" style="color:#ba9cee;font-size:13px">Forgot your password?</a></p>
+<p style="text-align:center"><a href="/admin/?file_recovery=reset">Recover with a file</a></p>
 <noscript><p>Password sign-in works without JavaScript. Passkeys require JavaScript.</p></noscript>
 <script>
 (() => {
@@ -6495,6 +6519,7 @@ $pendingRecoveryEmail = (string) ($myRecovery['pending_email'] ?? '');
 ?>
 <div class="card" style="margin-bottom:15px">
 <h2>Recovery email</h2>
+<p><a href="/admin/?file_recovery=setup">Create an encrypted recovery file</a></p>
 <p style="color:#b8adc7;line-height:1.5">Use a verified email address to reset your administrator password without server-console access. Two-factor authentication stays enabled.</p>
 <?php if($verifiedRecoveryEmail!==''): ?>
 <p><b>Verified:</b> <?=h($verifiedRecoveryEmail)?></p>

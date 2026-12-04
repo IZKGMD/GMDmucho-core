@@ -86,6 +86,7 @@
   "database/migrations/20261201_001_profile_score_observations.php": "d699979ac7584e6a3ca294f2570cc855377eff33dc4ff3ed7a8af987ecf13847",
   "database/migrations/20261201_001_thread_sender_created_index.php": "472f650e40c6cf933fab4535c219e3ab32a803a4382ea63013522f33d0ad76b7",
   "database/migrations/20261202_001_timely_score_identity.php": "4c29e0249972a59df7024c7bc05844fcd7e9d4e359580f87feed0a606b7ab847",
+  "database/migrations/20261204_001_admin_file_recovery.php": "a37663e861d191127efffc851f314e76ecc4333ceab6d38ab48a085906c0eda4",
   "public/admin/actions/clans.php": "a73eaede2bdc75f7f257f050bd62c3123e9f2498f628d6b62573121cfb226f5b",
   "public/admin/actions/contentpacks.php": "172ffad60f5344a3c574e679b1195914628543056d62ec6f2d25fa6811146cb4",
   "public/admin/actions/demonlist.php": "b168489acb1b6244594defdb94a46327560a4f21802fc9586ff99b8c054311d3",
