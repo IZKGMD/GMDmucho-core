@@ -124,7 +124,10 @@ final class AccountService
             return '-1';
         }
         $accountId = (int) $account['account_id'];
-        $userId = $this->accounts->ensureProfile($accountId);
+        $userId = (int) ($account['user_id'] ?? 0);
+        if ($userId <= 0) {
+            $userId = $this->accounts->ensureProfile($accountId);
+        }
         /*
          * Everything below this point is post-login bookkeeping.
          *
