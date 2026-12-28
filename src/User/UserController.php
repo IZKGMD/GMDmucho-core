@@ -129,11 +129,11 @@ final readonly class UserController
 
     public function search(Request $request): Response
     {
-        $query = (string)($request->postString("str") ?: ($_POST["str"] ?? ""));
-        $page = (int)($request->postInt("page", 0) ?: ($_POST["page"] ?? 0));
+        $query = $request->postString('str');
+        $page = $request->postInt('page', 0);
 
-        if ($query === "") {
-            return Response::text("-1");
+        if ($query === '' || strlen($query) > 100 || $page < 0 || $page > 1000) {
+            return Response::text('-1');
         }
 
         try {
@@ -150,9 +150,13 @@ final readonly class UserController
      */
     public function search209(Request $request): Response
     {
-        $query = $request->postString('str')
-            ?: $request->postString('search')
-            ?: $request->postString('query');
+        $query = $request->postString('str');
+        if ($query === '') {
+            $query = $request->postString('search');
+        }
+        if ($query === '') {
+            $query = $request->postString('query');
+        }
         $page = $request->postInt('page', 0);
 
         if ($query === '' || strlen($query) > 100 || $page < 0 || $page > 1000) {
