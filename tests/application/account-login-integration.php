@@ -337,6 +337,14 @@ SQL);
         && (int)$db->query('SELECT COUNT(*) FROM mucho_legacy_19_sessions WHERE account_id=8')->fetchColumn() === 1,
         'fresh login after rotation issues a new grant');
 
+    $db->exec("CREATE TRIGGER reject_existing_profile_insert BEFORE INSERT ON profiles FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='unexpected profile insert during login'");
+    try {
+        $check($login('SpaceUser', $spacedPassword)->body === $plain->body,
+            'existing profile login does not attempt a profile insert');
+    } finally {
+        $db->exec('DROP TRIGGER reject_existing_profile_insert');
+    }
+
     // Post-authentication bookkeeping is best-effort. Removing these optional
     // stores must not turn a valid credential into a client-visible login error.
     $db->exec('ALTER TABLE accounts DROP COLUMN last_login_at');
