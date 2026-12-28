@@ -29,6 +29,14 @@ final readonly class MuchoProtect
      */
     private const NETWORK_FACTOR = 3;
 
+    /** Conservative budget for routes missing an explicit policy. */
+    private const DEFAULT_POLICY = [
+        'limit' => 60,
+        'window' => 60,
+        'burst' => 15,
+        'burstWindow' => 10,
+    ];
+
     /** @var array<string, array{limit:int, window:int, burst:int, burstWindow:int, identityLimit?:int, identityWindow?:int, deviceLimit?:int, deviceWindow?:int, accountOnly?:bool}> */
     private const POLICIES = [
         '/logingjaccount' => ['limit' => 12, 'window' => 60, 'burst' => 5, 'burstWindow' => 10],
@@ -242,7 +250,7 @@ final readonly class MuchoProtect
             return ['decision' => 'allow', 'reason' => 'disabled_or_exempt'];
         }
 
-        $ip = $request->clientIp();
+        $ip = $this->normalizeClientIp($request->clientIp());
         $identityKeys = $this->identityKeys($request);
         $natReads = $this->sharedNatReadEnabled($endpoint);
         // These authenticated routes do not need global quotas keyed by
@@ -320,11 +328,7 @@ final readonly class MuchoProtect
             return ['decision' => 'block', 'reason' => 'global_burst_limit'];
         }
 
-        $policy = self::POLICIES[$endpoint] ?? null;
-
-        if ($policy === null) {
-            return ['decision' => 'allow', 'reason' => 'no_policy'];
-        }
+        $policy = self::POLICIES[$endpoint] ?? self::DEFAULT_POLICY;
 
         // A credential fingerprint is NOT proof of authentication. Even in
         // NAT mode every admitted request must pass the shared IP and subnet
@@ -485,6 +489,20 @@ final readonly class MuchoProtect
         return max($limit + 1, $limit * self::NETWORK_FACTOR);
     }
 
+    private function normalizeClientIp(string $ip): string
+    {
+        $packed = @inet_pton($ip);
+        if (is_string($packed) && strlen($packed) === 16
+            && substr($packed, 0, 12) === "\0\0\0\0\0\0\0\0\0\0\xff\xff") {
+            $mapped = inet_ntop(substr($packed, 12, 4));
+            if (is_string($mapped)) {
+                return $mapped;
+            }
+        }
+
+        return $ip;
+    }
+
     private function networkKey(string $ip): ?string
     {
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
@@ -623,7 +641,7 @@ final readonly class MuchoProtect
         if ($udid !== '') {
             $keys['device'] = hash(
                 'sha256',
-                'udid:' . trim($udid)
+                'udid:' . strtolower(trim($udid))
             );
         }
 
@@ -758,3 +776,4 @@ final readonly class MuchoProtect
         }
     }
 }
+
