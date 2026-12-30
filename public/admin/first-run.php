@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use MuchoCore\Admin\AdminEmailRecovery;
 use MuchoCore\Admin\FirstRunSetup;
 use MuchoCore\Core\Environment;
 use MuchoCore\Http\ClientIp;
@@ -23,6 +24,7 @@ function muchoAdminFirstRunCopy(string $language): array
         'expired' => 'This page has expired. Refresh it and try again.',
         'rate_limited' => 'Too many attempts. Please try again later.',
         'username_invalid' => 'Username: 1–32 characters, using Latin letters, digits, _ or -.',
+        'email_invalid' => 'Enter a valid email address so you can verify it and recover administrator access.',
         'password_invalid' => 'Password must contain 12–256 characters without control characters.',
         'password_mismatch' => 'Passwords do not match.',
         'secret_invalid' => 'This activation link is invalid. Generate a new owner link on the server.',
@@ -145,10 +147,13 @@ function muchoAdminFirstRun(PDO $db, string $rootDir, bool $https, bool $already
                 $error = $copy['activation_required'];
             } else {
                 $username = trim((string)($_POST['username'] ?? ''));
+                $email = trim((string)($_POST['email'] ?? ''));
                 $password = (string)($_POST['password'] ?? '');
                 $confirm = (string)($_POST['password_confirm'] ?? '');
 
-                if (!preg_match('/^[A-Za-z_][A-Za-z0-9_-]{0,31}$/D', $username)) {
+                if (AdminEmailRecovery::normalEmail($email) === null) {
+                    $error = $copy['email_invalid'];
+                } elseif (!preg_match('/^[A-Za-z_][A-Za-z0-9_-]{0,31}$/D', $username)) {
                     $error = $copy['username_invalid'];
                 } elseif (strlen($password) < 12 || strlen($password) > 256 ||
                           preg_match('/[\x00-\x1F\x7F]/', $password)) {
@@ -158,6 +163,14 @@ function muchoAdminFirstRun(PDO $db, string $rootDir, bool $https, bool $already
                 } else {
                     $created = FirstRunSetup::createOwner($db, $username, $password);
                     if ($created !== null) {
+                        try {
+                            AdminEmailRecovery::ensureSchema($db);
+                            AdminEmailRecovery::requestVerification(
+                                $db, (int)$created['id'], $email, ClientIp::resolve($_SERVER)
+                            );
+                        } catch (\Throwable $mailError) {
+                            error_log('[MuchoCore FirstRun] Email verification could not be queued.');
+                        }
                         unset(
                             $_SESSION['mucho_first_owner_authorized_until'],
                             $_SESSION['mucho_first_owner_csrf']
@@ -249,6 +262,8 @@ a:hover{color:#fff}
 <?php if ($error !== ''): ?><p class="alert" role="alert"><?= $escape($error) ?></p><?php endif; ?>
 <form method="post" action="/admin/?lang=<?= $escape($language) ?>" autocomplete="off">
 <input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
+<label for="email">Email address</label>
+<input id="email" name="email" type="email" maxlength="254" value="<?= $escape($email ?? (string)($_POST['email'] ?? '')) ?>" autocomplete="email" inputmode="email" required>
 <label for="username"><?= $escape($copy['username']) ?></label>
 <input id="username" name="username" maxlength="32" pattern="[A-Za-z_][A-Za-z0-9_-]{0,31}" value="<?= $escape($username) ?>" autocomplete="username" required>
 <label for="password"><?= $escape($copy['password']) ?></label>
