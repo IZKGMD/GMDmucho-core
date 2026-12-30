@@ -113,17 +113,19 @@ $h = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUO
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/assets/muchocore-icon.png?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $selected ? $h($selected['name']) . ' · ' : '' ?>Demonlist</title>
-<link rel="stylesheet" href="/assets/demonlist.css?v=2.1">
+<link rel="stylesheet" href="/assets/demonlist.css?v=2.2">
 <link rel="stylesheet" href="/assets/player-navigation.css?v=1">
 <script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body>
 <header class="site-header">
     <div class="shell header-inner">
-        <a class="brand" href="/demonlist.php"><span class="brand-mark" aria-hidden="true">M</span><span>Mucho<span class="brand-accent">List</span></span></a>
+        <a class="brand" href="/demonlist.php"><img class="brand-mark mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="40" height="40" decoding="async"><span class="brand-copy"><strong>MuchoCore</strong><small>Demonlist</small></span></a>
         <nav class="main-nav" aria-label="Demonlist navigation">
             <?php foreach (['list'=>'Demonlist','players'=>'Leaderboard','history'=>'Changelog','rules'=>'Rules'] as $key=>$label): ?>
             <a href="?view=<?= $key ?>" <?= $view === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>

@@ -11,7 +11,7 @@ body.mc-discovery-page{margin:0;background:var(--bg);color:var(--ink);font:400 1
 .mc-discovery-page .wrap{width:min(930px,calc(100% - 50px));margin-inline:auto}
 .mc-discovery-page .site-header{position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:none}
 .mc-discovery-page .site-header .wrap{min-height:73px;display:flex;align-items:center;justify-content:space-between;gap:20px}
-.mc-discovery-page .site-header .brand{font-size:18px;font-weight:750;letter-spacing:-.05em;color:var(--ink);text-decoration:none}
+.mc-discovery-page .site-header .brand{display:inline-flex;align-items:center;gap:8px;font-size:18px;font-weight:750;letter-spacing:-.05em;color:var(--ink);text-decoration:none}
 .mc-discovery-page .site-nav{display:flex;flex-wrap:wrap;gap:22px}
 .mc-discovery-page .site-nav a{color:var(--muted);font-size:12px;font-weight:570;text-decoration:none}
 .mc-discovery-page .site-nav a:hover,.mc-discovery-page .site-nav a[aria-current=page]{color:var(--accent)}
@@ -55,3 +55,5 @@ body.mc-discovery-page{margin:0;background:var(--bg);color:var(--ink);font:400 1
 .mc-discovery-page .callout{background:#21192e;color:#cbc3d8;border-left-color:#ba9cee}
 .mc-discovery-page .site-footer{background:#17141e}
 .mc-discovery-page :is(a,summary,button):focus-visible{outline-color:#ba9cee}
+
+.mc-discovery-page .site-header .brand img{width:34px;height:34px;object-fit:contain;flex:none}

@@ -14,3 +14,6 @@ html body .topbar .mc-portal-account{display:flex;align-items:center;justify-con
     .mc-player-navigation{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:thin;padding-bottom:3px}
     .mc-player-navigation a{flex:none;padding:9px 10px}
 }
+
+.mc-download-brand{display:inline-flex;align-items:center;gap:8px;margin:0 0 8px;color:inherit;text-decoration:none;font:750 17px/1.2 system-ui,sans-serif}
+.mc-download-brand img{width:36px;height:36px;object-fit:contain;flex:none}

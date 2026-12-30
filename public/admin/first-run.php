@@ -198,6 +198,8 @@ function muchoAdminFirstRun(PDO $db, string $rootDir, bool $https, bool $already
 <!doctype html>
 <html lang="<?= $escape($language) ?>">
 <head>
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/assets/muchocore-icon.png?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -208,7 +210,7 @@ function muchoAdminFirstRun(PDO $db, string $rootDir, bool $https, bool $already
 html{min-height:100%;background:#090c14}
 body{position:relative;isolation:isolate;min-height:100vh;margin:0;padding:24px;display:grid;place-items:center;overflow-x:hidden;background:linear-gradient(125deg,#090c14 0%,#17152f 24%,#102535 49%,#211635 74%,#090c14 100%);background-size:320% 320%;animation:backgroundFlow 22s ease-in-out infinite;color:#edf2ff}
 main{position:relative;width:min(480px,100%);padding:clamp(22px,6vw,32px);border:1px solid #53618b88;border-radius:22px;background:linear-gradient(145deg,#141b2bef,#101624ef 55%,#17172bef);box-shadow:0 24px 70px #0007,0 0 42px #8177ff18;animation:cardEnter .65s cubic-bezier(.2,.8,.2,1) both}
-mark{display:inline-flex;align-items:center;min-height:32px;padding:7px 12px;border-radius:9px;background:#252d52;color:#d4dcff;font-size:11px;font-weight:850;letter-spacing:.11em;animation:badgeGlow 4s ease-in-out infinite}
+mark{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:7px 12px;border-radius:9px;background:#252d52;color:#d4dcff;font-size:11px;font-weight:850;letter-spacing:.11em;animation:badgeGlow 4s ease-in-out infinite}
 h1{margin:16px 0 9px;font-size:26px;line-height:1.2;letter-spacing:-.02em}
 p{color:#aebbd2;line-height:1.55;font-size:14px}
 label{display:block;margin:19px 0 7px;color:#cbd6e9;font-size:13px;font-weight:650;cursor:text}
@@ -241,7 +243,7 @@ a:hover{color:#fff}
 <div class="mc-sky" aria-hidden="true"></div>
 <main>
 <div class="mc-landscape" aria-hidden="true"></div>
-<mark>MUCHOCORE / FIRST RUN</mark>
+<mark><img class="mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="32" height="32" decoding="async"><span>MUCHOCORE / FIRST RUN</span></mark>
 <h1><?= $escape($heading) ?></h1>
 <input type="hidden" id="mucho-first-run-csrf" name="csrf" value="<?= $escape($csrf) ?>">
 <?php if ($notice !== ''): ?>

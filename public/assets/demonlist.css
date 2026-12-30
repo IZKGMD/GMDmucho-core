@@ -18,8 +18,10 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .site-header { border-bottom: 1px solid var(--line); background: #15161d; }
 .header-inner { min-height: 4.65rem; display: flex; align-items: center; gap: 2.5rem; }
 .brand { display: inline-flex; align-items: center; gap: .65rem; color: #f6f5f7; font-size: 1.4rem; font-weight: 800; letter-spacing: -.055em; text-decoration: none; white-space: nowrap; }
-.brand-mark { display: grid; place-items: center; width: 2rem; height: 2rem; background: var(--accent); color: #141218; font-size: 1.15rem; font-weight: 900; border-radius: .35rem; letter-spacing: 0; }
-.brand-accent { color: var(--accent); }
+.brand-mark { display: block; flex: 0 0 40px; width: 40px; height: 40px; object-fit: contain; }
+.brand-copy { display: flex; flex-direction: column; gap: .14rem; letter-spacing: -.025em; line-height: 1.15; }
+.brand-copy strong { font-size: 1.1rem; }
+.brand-copy small { color: var(--muted); font-size: .73rem; font-weight: 600; letter-spacing: 0; }
 .main-nav { display: flex; align-self: stretch; gap: 1.65rem; }
 .main-nav a { display: grid; align-items: center; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; font-size: .94rem; font-weight: 650; padding-top: 2px; white-space: nowrap; }
 .main-nav a[aria-current="page"] { color: #fff; border-bottom-color: var(--accent); }

@@ -20,6 +20,8 @@ try {
     echo '<!doctype html>
 <html lang="ru">
 <head>
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/assets/muchocore-icon.png?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MuchoCore — ошибка</title>
@@ -28,7 +30,7 @@ try {
 <body>
 <main class="shell">
 <section class="card">
-<div class="brand">Mucho<span>Core</span></div>
+<div class="brand"><img class="mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="44" height="44" decoding="async"><span>MuchoCore</span></div>
 <div class="eyebrow">MUCHOCORE</div>
 <h1>Временная ошибка</h1>
 <p class="lead">Сервис восстановления сейчас недоступен. Попробуйте немного позже.</p>

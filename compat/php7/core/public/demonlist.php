@@ -75,6 +75,8 @@ $h = static function ($value): string {
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/assets/muchocore-icon.png?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?php
@@ -84,7 +86,7 @@ echo $selected ? $h($selected['name']) . ' · ' : '';
 </head>
 <body>
 <main>
-<nav><a href="/dashboard">Player dashboard</a><?php
+<nav><a class="brand" href="/demonlist.php"><img class="brand-mark mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="40" height="40" decoding="async"><span>MuchoCore</span></a> <a href="/dashboard">Player dashboard</a><?php
 if ($selected) {
     ?><a href="/demonlist.php">All Demons</a><?php
 }
