@@ -156,6 +156,35 @@ final readonly class RecoveryService
         return true;
     }
 
+    public function resetPasswordWithCode(
+        string $username,
+        string $code,
+        string $password,
+        string $confirmation,
+        string $ip
+    ): bool {
+        $username = trim($username);
+        $code = strtoupper(trim($code));
+        if (!preg_match('/^[A-Za-z0-9_-]{1,20}$/D', $username)
+            || !preg_match('/^[A-F0-9]{32}$/D', $code)
+            || strlen($password) < 8
+            || !Gjp2Credential::canHashNewPassword($password)
+            || !hash_equals($password, $confirmation)) {
+            return false;
+        }
+        if (!$this->rateLimiter->allowStrict('recovery-code-ip|' . $ip, 10, 900)
+            || !$this->rateLimiter->allowStrict('recovery-code-user|' . hash('sha256', strtolower($username)), 5, 900)) {
+            return false;
+        }
+
+        return $this->repository->resetPasswordWithCode(
+            $username,
+            hash('sha256', $code),
+            password_hash($password, PASSWORD_DEFAULT),
+            password_hash(Gjp2Credential::derive($password), PASSWORD_DEFAULT)
+        );
+    }
+
     private function sendMail(
         string $email,
         string $username,
