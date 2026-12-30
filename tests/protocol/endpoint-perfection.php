@@ -268,6 +268,12 @@ $reference = json_decode(
     (string)file_get_contents(__DIR__ . '/megasa1nt-route-reference.json'),
     true, 512, JSON_THROW_ON_ERROR
 );
+$php7Source = (string)file_get_contents($root . '/compat/php7/core/src/Core/Application.php');
+preg_match_all('~\$route\(\s*[\x27\x22](/[^\x27\x22]+)[\x27\x22]~', $php7Source, $php7Matches);
+$php7Declared = [];
+foreach ($php7Matches[1] ?? [] as $rawRoute) {
+    $php7Declared[$router->normalizePath($rawRoute)] = true;
+}
 $referencePaths = [];
 $routed = 0;
 foreach ($reference['routes'] as $entry) {
@@ -279,6 +285,9 @@ foreach ($reference['routes'] as $entry) {
     $referencePaths[$path] = true;
     $registered = isset($declaredCanonical[$canonical]);
     if ($entry['status'] === 'routed' && $registered) {
+        if (!isset($php7Declared[$canonical])) {
+            endpointGateFail("PHP7 reference route missing: {$path}");
+        }
         $routed++;
     } elseif ($registered || !in_array($entry['status'], ['pending-native-fixture', 'intentionally-unsupported'], true)) {
         endpointGateFail("reference route status changed for {$path}; review compatibility snapshot");
@@ -287,7 +296,7 @@ foreach ($reference['routes'] as $entry) {
 if ($routed !== 127 || count($referencePaths) !== 127) {
     endpointGateFail('stable reference requires all 127 pinned routes');
 }
-endpointGatePass($routed . '/' . count($referencePaths) . ' pinned MegaSa1nt paths mapped (route presence only)');
+endpointGatePass($routed . '/' . count($referencePaths) . ' pinned MegaSa1nt paths mapped in PHP8 and PHP7 (route presence only)');
 
 endpointGatePass(count($contracts) . ' endpoint contracts validated');
 endpointGatePass(count($fixtureFiles) . ' real-client fixture registries linked');

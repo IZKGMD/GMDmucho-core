@@ -58,8 +58,8 @@ checkRecovery(str_contains($admin, 'admin_password_fingerprint') &&
                   "hash_equals(hash('sha256', \$passwordHash), \$passwordFingerprint)"
               ),
     'browser sessions are invalidated after credential or role changes');
-checkRecovery(str_contains($admin, 'Forgot your password?') &&
-              str_contains($admin, 'admin-email-bind'),
+checkRecovery(str_contains($admin, 'href="/admin/?email_recovery=1"') &&
+              str_contains($admin, 'name="action" value="admin-email-bind"'),
     'login and self-service settings expose recovery');
 checkRecovery(str_contains($route, 'checkCsrf();') &&
               str_contains($route, "isset(\$_GET['email_recovery'])") &&
