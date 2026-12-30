@@ -182,7 +182,8 @@ final readonly class RecoveryService
             $username,
             hash('sha256', $code),
             password_hash($password, PASSWORD_DEFAULT),
-            password_hash(Gjp2Credential::derive($password), PASSWORD_DEFAULT)
+            password_hash(Gjp2Credential::derive($password), PASSWORD_DEFAULT),
+            $ip
         );
     }
 
