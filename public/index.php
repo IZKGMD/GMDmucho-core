@@ -82,6 +82,12 @@ if (
     exit;
 }
 
+if ($__muchoLivenessPath === '/clients') {
+    $query = http_build_query($_GET);
+    header('Location: /clients.php' . ($query !== '' ? '?' . $query : ''), true, 302);
+    exit;
+}
+
 $root = dirname(__DIR__);
 
 try {

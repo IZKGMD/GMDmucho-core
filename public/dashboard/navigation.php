@@ -9,7 +9,7 @@ function playerNavigation(string $active): string
         'clans' => ['/dashboard/clans.php', 'Clans'],
         'demonlist' => ['/demonlist.php', 'Demonlist'],
         'music' => ['/dashboard#music', 'Music'],
-        'downloads' => ['/clients/', 'Downloads'],
+        'downloads' => ['/clients.php', 'Downloads'],
     ];
     $html = '<nav class="mc-player-navigation" aria-label="Player portal">';
     foreach ($links as $key => $link) {
