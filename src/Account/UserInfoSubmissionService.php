@@ -57,4 +57,25 @@ final readonly class UserInfoSubmissionService
 
         return true;
     }
+
+    public function restore(int $accountId, string $credential): ?string
+    {
+        $this->auth->authenticate($accountId, $credential);
+        $stmt = $this->db->prepare(
+            'SELECT levels_info, payload_sha256
+             FROM mucho_account_user_info
+             WHERE account_id = :account_id'
+        );
+        $stmt->execute(['account_id' => $accountId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row) || !is_string($row['levels_info'] ?? null)) {
+            return null;
+        }
+        $payload = $row['levels_info'];
+        if ($payload === '' || strlen($payload) > self::MAX_PAYLOAD_BYTES ||
+            !hash_equals((string)$row['payload_sha256'], hash('sha256', $payload))) {
+            return null;
+        }
+        return $payload;
+    }
 }

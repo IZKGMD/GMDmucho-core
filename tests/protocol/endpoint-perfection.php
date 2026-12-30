@@ -264,6 +264,28 @@ foreach ($fixtureFiles as $fixtureFile) {
     }
 }
 
+$reference = json_decode(
+    (string)file_get_contents(__DIR__ . '/megasa1nt-route-reference.json'),
+    true, 512, JSON_THROW_ON_ERROR
+);
+$referencePaths = [];
+$routed = 0;
+foreach ($reference['routes'] as $entry) {
+    $path = $entry['path'];
+    $canonical = $entry['canonical'];
+    if (isset($referencePaths[$path]) || $router->normalizePath($path) !== $canonical) {
+        endpointGateFail("invalid reference mapping for {$path}");
+    }
+    $referencePaths[$path] = true;
+    $registered = isset($declaredCanonical[$canonical]);
+    if ($entry['status'] === 'routed' && $registered) {
+        $routed++;
+    } elseif ($registered || !in_array($entry['status'], ['pending-native-fixture', 'intentionally-unsupported'], true)) {
+        endpointGateFail("reference route status changed for {$path}; review compatibility snapshot");
+    }
+}
+endpointGatePass($routed . '/' . count($referencePaths) . ' pinned MegaSa1nt paths mapped (route presence only)');
+
 endpointGatePass(count($contracts) . ' endpoint contracts validated');
 endpointGatePass(count($fixtureFiles) . ' real-client fixture registries linked');
 echo "MUCHOCORE_ENDPOINT_PERFECTION_OK\n";

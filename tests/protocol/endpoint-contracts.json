@@ -6480,37 +6480,47 @@
     },
     {
       "id": "route.gd2209.getgjsongusage",
-      "priority": "untriaged",
-      "method": "ANY",
+      "priority": "P1",
+      "method": "POST",
       "canonical_path": "/getgjsongusage",
       "aliases": [
         "/getGJSongUsage",
         "/database/getGJSongUsage.php"
       ],
       "families": [
-        "unverified"
+        "2.209"
       ],
       "release_gate": false,
-      "inventory_only": true,
+      "inventory_only": false,
       "request_contract": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/gd2209-song-usage-integration.php"
+        ]
       },
       "wire_contract": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/gd2209-song-usage-integration.php"
+        ]
       },
       "auth_contract": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/gd2209-song-usage-integration.php"
+        ]
       },
       "negative_cases": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/gd2209-song-usage-integration.php"
+        ]
       },
       "db_integrity": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/gd2209-song-usage-integration.php"
+        ]
       },
       "concurrency": {
         "status": "pending",
@@ -6518,7 +6528,7 @@
       },
       "performance_budget": {
         "status": "pending",
-        "p95_ms": null,
+        "p95_ms": 200,
         "evidence": []
       },
       "real_client": {
@@ -8020,37 +8030,47 @@
     },
     {
       "id": "route.submitgjuserinfo",
-      "priority": "untriaged",
-      "method": "ANY",
+      "priority": "P1",
+      "method": "POST",
       "canonical_path": "/submitgjuserinfo",
       "aliases": [
         "/submitGJUserInfo",
         "/database/submitGJUserInfo.php"
       ],
       "families": [
-        "unverified"
+        "2.209"
       ],
       "release_gate": false,
-      "inventory_only": true,
+      "inventory_only": false,
       "request_contract": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
       },
       "wire_contract": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
       },
       "auth_contract": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
       },
       "negative_cases": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
       },
       "db_integrity": {
-        "status": "pending",
-        "evidence": []
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
       },
       "concurrency": {
         "status": "pending",
@@ -8058,7 +8078,67 @@
       },
       "performance_budget": {
         "status": "pending",
-        "p95_ms": null,
+        "p95_ms": 200,
+        "evidence": []
+      },
+      "real_client": {
+        "status": "pending",
+        "evidence": []
+      }
+    },
+    {
+      "id": "route.restoregjitems",
+      "canonical_path": "/restoregjitems",
+      "aliases": [
+        "/restoreGJItems",
+        "/restoreGJItems.php",
+        "/database/restoreGJItems.php",
+        "/a/database/restoreGJItems.php"
+      ],
+      "priority": "P1",
+      "method": "POST",
+      "families": [
+        "2.209"
+      ],
+      "release_gate": false,
+      "inventory_only": false,
+      "request_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
+      },
+      "wire_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
+      },
+      "auth_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
+      },
+      "negative_cases": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
+      },
+      "db_integrity": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/user-info-submission-integration.php"
+        ]
+      },
+      "concurrency": {
+        "status": "pending",
+        "evidence": []
+      },
+      "performance_budget": {
+        "status": "pending",
+        "p95_ms": 200,
         "evidence": []
       },
       "real_client": {

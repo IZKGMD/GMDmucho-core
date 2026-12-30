@@ -4,71 +4,86 @@ declare(strict_types=1);
 
 namespace MuchoCore\Music;
 
+use MuchoCore\Account\AccountAuthenticator;
 use PDO;
 
 /**
  * GD 2.209 getGJSongUsage response.
- *
  * Wire: allLevels,ratedLevels,downloadsOnRated#tier:difficulty:count|...
- * Tiers: 0=Rated 1=Featured 2=Epic 3=Legendary 4=Mythic.
- * Difficulty: 0=Auto 1=Easy 2=Normal 3=Hard 4=Harder 5=Insane 6=Demon.
  */
 final readonly class SongUsageService
 {
     public function __construct(private PDO $pdo) {}
 
-    public function usage(int $songId): string
+    public function usage(int $songId, ?int $accountId = null, string $credential = ''): string
     {
         if ($songId <= 0) {
             return '-1';
         }
 
-        $summary = $this->pdo->prepare(
-            'SELECT
-                COUNT(*) AS total,
-                COALESCE(SUM(CASE WHEN stars > 0 THEN 1 ELSE 0 END), 0) AS rated,
-                COALESCE(SUM(CASE WHEN stars > 0 THEN downloads ELSE 0 END), 0) AS rated_downloads
-             FROM levels
-             WHERE song_id = :song AND is_deleted = 0 AND is_unlisted = 0'
-        );
-        $summary->execute(['song' => $songId]);
-        $stats = $summary->fetch(PDO::FETCH_ASSOC) ?: [];
+        $visibility = '(l.is_unlisted = 0 AND l.unlisted2 = 0)';
+        $params = ['song' => $songId];
 
-        $grouped = $this->pdo->prepare(
+        if ($accountId !== null || $credential !== '') {
+            if ($accountId === null || $accountId <= 0 || $credential === '') {
+                return '-1';
+            }
+            (new AccountAuthenticator($this->pdo))->authenticate($accountId, $credential);
+            // Directly unlisted levels are not discoverable by friends.
+            // Friends-only levels follow the same relationship rules as LevelAccess.
+            $visibility .= ' OR l.account_id = :owner
+                OR (l.unlisted2 <> 0 AND EXISTS (
+                    SELECT 1 FROM friends f
+                    WHERE (f.account_id = :viewer AND f.friend_account_id = l.account_id)
+                       OR (f.friend_account_id = :reverse_viewer AND f.account_id = l.account_id)
+                ))';
+            $params += ['owner' => $accountId, 'viewer' => $accountId, 'reverse_viewer' => $accountId];
+        }
+
+        // One grouped query produces the summary and breakdown from the same
+        // database snapshot, including rated tiers without a star award.
+        $query = $this->pdo->prepare(
             'SELECT
                 CASE
-                  WHEN epic = 3 THEN 4
-                  WHEN epic = 2 THEN 3
-                  WHEN epic = 1 THEN 2
-                  WHEN featured > 0 THEN 1
-                  ELSE 0
+                  WHEN l.epic >= 3 THEN 4
+                  WHEN l.epic = 2 THEN 3
+                  WHEN l.epic = 1 THEN 2
+                  WHEN l.featured > 0 THEN 1
+                  WHEN l.stars > 0 THEN 0
+                  ELSE -1
                 END AS tier,
                 CASE
-                  WHEN auto_level > 0 THEN 0
-                  WHEN demon > 0 THEN 6
-                  WHEN difficulty >= 10 AND difficulty <= 60
-                       AND MOD(difficulty, 10) = 0 THEN LEAST(5, difficulty DIV 10)
-                  ELSE LEAST(5, GREATEST(0, difficulty))
+                  WHEN l.demon > 0 THEN 6
+                  WHEN l.auto_level > 0 THEN 0
+                  WHEN l.difficulty >= 10 AND l.difficulty <= 60
+                       AND MOD(l.difficulty, 10) = 0 THEN LEAST(5, l.difficulty DIV 10)
+                  ELSE LEAST(5, GREATEST(0, l.difficulty))
                 END AS difficulty_bucket,
-                COUNT(*) AS amount
-             FROM levels
-             WHERE song_id = :song AND is_deleted = 0
-               AND is_unlisted = 0 AND stars > 0
+                COUNT(*) AS amount,
+                COALESCE(SUM(l.downloads), 0) AS downloads
+             FROM levels l
+             WHERE l.song_id = :song AND l.is_deleted = 0 AND (' . $visibility . ')
              GROUP BY tier, difficulty_bucket
              ORDER BY tier ASC, difficulty_bucket ASC'
         );
-        $grouped->execute(['song' => $songId]);
+        $query->execute($params);
 
+        $total = 0;
+        $rated = 0;
+        $ratedDownloads = 0;
         $groups = [];
-        foreach ($grouped->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $groups[] = (int)$row['tier']
-                . ':' . (int)$row['difficulty_bucket']
-                . ':' . (int)$row['amount'];
+        while ($row = $query->fetch(PDO::FETCH_ASSOC)) {
+            $amount = (int)$row['amount'];
+            $total += $amount;
+            $tier = (int)$row['tier'];
+            if ($tier < 0) {
+                continue;
+            }
+            $rated += $amount;
+            $ratedDownloads += (int)$row['downloads'];
+            $groups[] = $tier . ':' . (int)$row['difficulty_bucket'] . ':' . $amount;
         }
 
-        return (int)($stats['total'] ?? 0)
-            . ',' . (int)($stats['rated'] ?? 0)
-            . ',' . (int)($stats['rated_downloads'] ?? 0)
-            . '#' . implode('|', $groups);
+        return $total . ',' . $rated . ',' . $ratedDownloads . '#' . implode('|', $groups);
     }
 }

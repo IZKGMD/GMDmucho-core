@@ -78,3 +78,16 @@ The target state for the stable 1.1 release is:
 > Every supported Geometry Dash endpoint is registered, version-aware and backed by protocol evidence. Release-gated endpoints have no pending quality dimension.
 
 The registry is intentionally stricter than the existing protocol-area matrix. The matrix says whether a feature exists; Endpoint Perfection says whether its behavior is proven.
+
+## MegaSa1nt compatibility checkpoint
+
+Pinned reference: [MegaSa1nt/GMDprivateServer@bc126348](https://github.com/MegaSa1nt/GMDprivateServer/tree/bc1263488c9e8c30c6ea248717c9d453b92db5f5).
+The 127 root/account PHP paths are tracked in `tests/protocol/megasa1nt-route-reference.json`.
+125 map to registered MuchoCore routes; this measures path presence, not wire parity.
+
+- `restoreGJItems`: authenticated, owner-only opaque snapshot read, with SHA-256 integrity verification and native failure sentinel.
+- `getGJSongUsage`: consistent grouped statistics, rated feature/epic tiers, optional authenticated visibility with owner/friend checks.
+- `rateGJLevel`: pending a native legacy difficulty-rating fixture; the reference calls an undefined mapping helper. Do not silently alias to star rating.
+- `accounts/activate.php`: intentionally unsupported email-only activation, which would bypass ownership verification.
+
+The three user-info/song-usage contracts have partial server-side evidence only. Their 200 ms p95 values are proposed budgets, not measured results; native client, concurrency and performance certification remain pending.

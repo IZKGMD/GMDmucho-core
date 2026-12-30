@@ -1,0 +1,642 @@
+{
+  "repository": "MegaSa1nt/GMDprivateServer",
+  "commit": "bc1263488c9e8c30c6ea248717c9d453b92db5f5",
+  "scope": "Root PHP files and account PHP paths; route presence only, not wire or real-client certification.",
+  "routes": [
+    {
+      "path": "/acceptGJFriendRequest20.php",
+      "canonical": "/acceptgjfriendrequest20",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/accountManagement.php",
+      "canonical": "/accountmanagement",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/activate.php",
+      "canonical": "/activate",
+      "status": "intentionally-unsupported"
+    },
+    {
+      "path": "/accounts/backupGJAccount.php",
+      "canonical": "/backupgjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/loginGJAccount.php",
+      "canonical": "/logingjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/openedRegister.php",
+      "canonical": "/openedregister",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/registerGJAccount.php",
+      "canonical": "/registergjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/syncGJAccount.php",
+      "canonical": "/syncgjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/accounts/syncGJAccount20.php",
+      "canonical": "/syncgjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/adminDeleteUserComments.php",
+      "canonical": "/admindeleteusercomments",
+      "status": "routed"
+    },
+    {
+      "path": "/blockGJUser20.php",
+      "canonical": "/blockgjuser20",
+      "status": "routed"
+    },
+    {
+      "path": "/database/accounts/backupGJAccountNew.php",
+      "canonical": "/backupgjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/database/accounts/syncGJAccountNew.php",
+      "canonical": "/syncgjaccount",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJAccComment20.php",
+      "canonical": "/deletegjacccomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJComment.php",
+      "canonical": "/deletegjcomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJComment19.php",
+      "canonical": "/deletegjcomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJComment20.php",
+      "canonical": "/deletegjcomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJComments.php",
+      "canonical": "/deletegjcomments",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJEditorSound.php",
+      "canonical": "/deletegjeditorsound",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJFriendRequests20.php",
+      "canonical": "/deletegjfriendrequests20",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJLevelList.php",
+      "canonical": "/deletegjlevellist",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJLevelUser20.php",
+      "canonical": "/deletegjleveluser20",
+      "status": "routed"
+    },
+    {
+      "path": "/deleteGJMessages20.php",
+      "canonical": "/deletegjmessages20",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJEditorSound.php",
+      "canonical": "/downloadgjeditorsound",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJLevel.php",
+      "canonical": "/downloadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJLevel19.php",
+      "canonical": "/downloadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJLevel20.php",
+      "canonical": "/downloadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJLevel21.php",
+      "canonical": "/downloadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJLevel22.php",
+      "canonical": "/downloadgjlevel22",
+      "status": "routed"
+    },
+    {
+      "path": "/downloadGJMessage20.php",
+      "canonical": "/downloadgjmessage20",
+      "status": "routed"
+    },
+    {
+      "path": "/followGJUser.php",
+      "canonical": "/followgjuser",
+      "status": "routed"
+    },
+    {
+      "path": "/getAccountURL.php",
+      "canonical": "/getaccounturl",
+      "status": "routed"
+    },
+    {
+      "path": "/getCustomContentURL.php",
+      "canonical": "/getcustomcontenturl",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJAccountComments20.php",
+      "canonical": "/getgjaccountcomments20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJAudioFilesize.php",
+      "canonical": "/getgjaudiofilesize",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJChallenges.php",
+      "canonical": "/getgjchallenges",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJCommentHistory.php",
+      "canonical": "/getgjcommenthistory",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJComments.php",
+      "canonical": "/getgjcomments21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJComments19.php",
+      "canonical": "/getgjcomments21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJComments20.php",
+      "canonical": "/getgjcomments21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJComments21.php",
+      "canonical": "/getgjcomments21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJContentStatus.php",
+      "canonical": "/getgjcontentstatus",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJCreators.php",
+      "canonical": "/getgjcreators",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJCreators19.php",
+      "canonical": "/getgjcreators19",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJDailyLevel.php",
+      "canonical": "/getgjdailylevel",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJDeathData.php",
+      "canonical": "/getgjdeathdata",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJEditorSounds.php",
+      "canonical": "/getgjeditorsounds",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJFollowing.php",
+      "canonical": "/getgjfollowing",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJFriendRequests20.php",
+      "canonical": "/getgjfriendrequests20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJGauntlets.php",
+      "canonical": "/getgjgauntlets",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJGauntlets21.php",
+      "canonical": "/getgjgauntlets21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevelLists.php",
+      "canonical": "/getgjlevellists",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevelScores.php",
+      "canonical": "/getgjlevelscores",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevelScores211.php",
+      "canonical": "/getgjlevelscores211",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevelScoresPlat.php",
+      "canonical": "/getgjlevelscoresplat",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevels.php",
+      "canonical": "/getgjlevels21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevels19.php",
+      "canonical": "/getgjlevels21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevels20.php",
+      "canonical": "/getgjlevels21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJLevels21.php",
+      "canonical": "/getgjlevels21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJMapPacks.php",
+      "canonical": "/getgjmappacks",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJMapPacks20.php",
+      "canonical": "/getgjmappacks21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJMapPacks21.php",
+      "canonical": "/getgjmappacks21",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJMessages20.php",
+      "canonical": "/getgjmessages20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJNotifications.php",
+      "canonical": "/getgjnotifications",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJRewards.php",
+      "canonical": "/getgjrewards",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJScores.php",
+      "canonical": "/getgjscores20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJScores19.php",
+      "canonical": "/getgjscores20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJScores20.php",
+      "canonical": "/getgjscores20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJSecretReward.php",
+      "canonical": "/getgjsecretreward",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJSongInfo.php",
+      "canonical": "/getgjsonginfo",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJSongUsage.php",
+      "canonical": "/getgjsongusage",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJThreadInvites.php",
+      "canonical": "/getgjthreadinvites",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJThreadMembers.php",
+      "canonical": "/getgjthreadmembers",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJThreadMessages.php",
+      "canonical": "/getgjthreadmessages",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJThreads.php",
+      "canonical": "/getgjthreads",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJTopArtists.php",
+      "canonical": "/getgjtopartists",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJUserInfo20.php",
+      "canonical": "/getgjuserinfo20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJUserList20.php",
+      "canonical": "/getgjuserlist20",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJUserSearch.php",
+      "canonical": "/getgjusersearch",
+      "status": "routed"
+    },
+    {
+      "path": "/getGJUsers20.php",
+      "canonical": "/getgjusers20",
+      "status": "routed"
+    },
+    {
+      "path": "/likeGJItem.php",
+      "canonical": "/likegjitem21",
+      "status": "routed"
+    },
+    {
+      "path": "/likeGJItem19.php",
+      "canonical": "/likegjitem21",
+      "status": "routed"
+    },
+    {
+      "path": "/likeGJItem20.php",
+      "canonical": "/likegjitem21",
+      "status": "routed"
+    },
+    {
+      "path": "/likeGJItem21.php",
+      "canonical": "/likegjitem21",
+      "status": "routed"
+    },
+    {
+      "path": "/likeGJItem211.php",
+      "canonical": "/likegjitem211",
+      "status": "routed"
+    },
+    {
+      "path": "/likeGJLevel.php",
+      "canonical": "/likegjitem21",
+      "status": "routed"
+    },
+    {
+      "path": "/muteGJUser.php",
+      "canonical": "/mutegjuser",
+      "status": "routed"
+    },
+    {
+      "path": "/rateGJDemon21.php",
+      "canonical": "/rategjdemon21",
+      "status": "routed"
+    },
+    {
+      "path": "/rateGJLevel.php",
+      "canonical": "/rategjlevel",
+      "status": "pending-native-fixture"
+    },
+    {
+      "path": "/rateGJStars20.php",
+      "canonical": "/rategjstars20",
+      "status": "routed"
+    },
+    {
+      "path": "/rateGJStars211.php",
+      "canonical": "/rategjstars211",
+      "status": "routed"
+    },
+    {
+      "path": "/readGJFriendRequest20.php",
+      "canonical": "/readgjfriendrequest20",
+      "status": "routed"
+    },
+    {
+      "path": "/removeGJFriend20.php",
+      "canonical": "/removegjfriend20",
+      "status": "routed"
+    },
+    {
+      "path": "/reportGJContent.php",
+      "canonical": "/reportgjcontent",
+      "status": "routed"
+    },
+    {
+      "path": "/reportGJLevel.php",
+      "canonical": "/reportgjlevel",
+      "status": "routed"
+    },
+    {
+      "path": "/requestUserAccess.php",
+      "canonical": "/requestuseraccess",
+      "status": "routed"
+    },
+    {
+      "path": "/restoreGJItems.php",
+      "canonical": "/restoregjitems",
+      "status": "routed"
+    },
+    {
+      "path": "/searchGJThreadMessages.php",
+      "canonical": "/searchgjthreadmessages",
+      "status": "routed"
+    },
+    {
+      "path": "/sendGJThreadMessage.php",
+      "canonical": "/sendgjthreadmessage",
+      "status": "routed"
+    },
+    {
+      "path": "/submitGJUserInfo.php",
+      "canonical": "/submitgjuserinfo",
+      "status": "routed"
+    },
+    {
+      "path": "/suggestGJStars20.php",
+      "canonical": "/suggestgjstars20",
+      "status": "routed"
+    },
+    {
+      "path": "/syncGJFollowing.php",
+      "canonical": "/syncgjfollowing",
+      "status": "routed"
+    },
+    {
+      "path": "/unblockGJUser20.php",
+      "canonical": "/unblockgjuser20",
+      "status": "routed"
+    },
+    {
+      "path": "/unfollowGJUser.php",
+      "canonical": "/unfollowgjuser",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJAccSettings20.php",
+      "canonical": "/updategjaccsettings20",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJDesc20.php",
+      "canonical": "/updategjleveldesc20",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJSoundDesc.php",
+      "canonical": "/updategjsounddesc",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJThread.php",
+      "canonical": "/updategjthread",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJUserScore.php",
+      "canonical": "/updategjuserscore",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJUserScore19.php",
+      "canonical": "/updategjuserscore",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJUserScore20.php",
+      "canonical": "/updategjuserscore",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJUserScore21.php",
+      "canonical": "/updategjuserscore",
+      "status": "routed"
+    },
+    {
+      "path": "/updateGJUserScore22.php",
+      "canonical": "/updategjuserscore22",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadFriendRequest20.php",
+      "canonical": "/uploadfriendrequest20",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJAccComment20.php",
+      "canonical": "/uploadgjacccomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJComment.php",
+      "canonical": "/uploadgjcomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJComment19.php",
+      "canonical": "/uploadgjcomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJComment20.php",
+      "canonical": "/uploadgjcomment20",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJComment21.php",
+      "canonical": "/uploadgjcomment21",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJDeathData.php",
+      "canonical": "/uploadgjdeathdata",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJEditorSound.php",
+      "canonical": "/uploadgjeditorsound",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJLevel.php",
+      "canonical": "/uploadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJLevel19.php",
+      "canonical": "/uploadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJLevel20.php",
+      "canonical": "/uploadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJLevel21.php",
+      "canonical": "/uploadgjlevel21",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJLevelList.php",
+      "canonical": "/uploadgjlevellist",
+      "status": "routed"
+    },
+    {
+      "path": "/uploadGJMessage20.php",
+      "canonical": "/uploadgjmessage20",
+      "status": "routed"
+    }
+  ]
+}

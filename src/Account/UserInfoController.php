@@ -19,6 +19,9 @@ final readonly class UserInfoController
 
     public function submit(Request $request): Response
     {
+        if (strtoupper($request->method) !== 'POST') {
+            return Response::text('-1');
+        }
         $levelsInfo = $request->postString('levelsInfo');
 
         try {
@@ -30,6 +33,22 @@ final readonly class UserInfoController
 
             return Response::text($accepted ? '1' : '-2');
         } catch (Throwable) {
+            return Response::text('-1');
+        }
+    }
+
+    public function restore(Request $request): Response
+    {
+        if (strtoupper($request->method) !== 'POST') {
+            return Response::text('-1');
+        }
+        try {
+            $payload = $this->service->restore(
+                $request->postInt('accountID'),
+                $request->gdCredential()
+            );
+            return Response::text($payload ?? '-1');
+        } catch (Throwable $error) {
             return Response::text('-1');
         }
     }

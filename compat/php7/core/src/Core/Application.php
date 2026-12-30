@@ -366,6 +366,7 @@ final class Application
         $route('/requestUserAccess', [$userController, 'requestAccess']);
         $route('/getGJUserInfo20', [$userController, 'profile']);
         $route('/submitGJUserInfo', [$userInfoController, 'submit']);
+        $route('/restoreGJItems', [$userInfoController, 'restore']);
         $route('/getGJUsers20', [$userController, 'search']);
         // GD 2.209: provisional alias to the existing read-only user search.
         $route('/getGJUserSearch', [$userController, 'search209']);

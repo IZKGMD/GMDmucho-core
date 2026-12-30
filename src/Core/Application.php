@@ -113,6 +113,7 @@ final readonly class Application
         $route('/updateGJUserScore22', [$user, 'updateScore']);
         $userInfo = $controllers->userInfo(...);
         $route('/submitGJUserInfo', [$userInfo, 'submit']);
+        $route('/restoreGJItems', [$userInfo, 'restore']);
         $levelScores = $controllers->levelScores(...);
         $route('/getGJLevelScores', [$levelScores, 'regular']);
         $route('/getGJLevelScores211', [$levelScores, 'regular']);
