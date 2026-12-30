@@ -235,7 +235,7 @@ a:hover{color:#fff}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 @media(max-width:520px){body{padding:16px}main{border-radius:18px}h1{font-size:24px}}
 </style>
-<link rel="stylesheet" href="/admin/silk.css?v=2">
+<link rel="stylesheet" href="/admin/silk.css?v=3">
 </head>
 <body class="mc-setup">
 <div class="mc-sky" aria-hidden="true"></div>
