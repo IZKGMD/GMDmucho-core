@@ -227,7 +227,8 @@ final readonly class RecoveryRepository
         string $username,
         string $codeHash,
         string $passwordHash,
-        string $gjp2Hash
+        string $gjp2Hash,
+        string $ip
     ): bool {
         $lookup = $this->pdo->prepare(
             'SELECT id,account_id FROM account_recovery_codes
@@ -282,7 +283,7 @@ final readonly class RecoveryRepository
                 ->execute([(int)$row['account_id']]);
             $this->pdo->prepare('DELETE FROM mucho_legacy_19_sessions WHERE account_id=?')
                 ->execute([(int)$row['account_id']]);
-            $this->audit((int)$row['account_id'], 'account.recovery.code_used', '');
+            $this->audit((int)$row['account_id'], 'account.recovery.code_used', $ip);
             $this->pdo->commit();
             return true;
         } catch (\Throwable $e) {
