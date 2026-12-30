@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MuchoCore\Account;
 
+use MuchoCore\Admin\AdminSmtp;
 use MuchoCore\Security\RateLimiter;
 
 final readonly class RecoveryService
@@ -190,104 +191,19 @@ final readonly class RecoveryService
         string $username,
         string $link
     ): void {
-        if (!function_exists('mail')) {
-            error_log(
-                '[MuchoCore Recovery] PHP mail() is unavailable.'
-            );
-            return;
-        }
-
-        $from = trim(
-            (string)(
-                $_ENV['MUCHO_RECOVERY_FROM']
-                ?? getenv('MUCHO_RECOVERY_FROM')
-                ?? ''
-            )
-        );
-
-        if (
-            filter_var($from, FILTER_VALIDATE_EMAIL) === false
-        ) {
-            $host = trim(
-                (string)(
-                    $_SERVER['HTTP_HOST'] ?? 'localhost'
-                )
-            );
-
-            $host = preg_replace(
-                '/[^A-Za-z0-9.-]/',
-                '',
-                $host
-            ) ?: 'localhost';
-
-            $from = 'no-reply@' . $host;
-        }
-
-        $subject = 'MuchoCore — Account recovery';
-
-        $safeUsername = htmlspecialchars(
-            $username,
-            ENT_QUOTES |
-            ENT_SUBSTITUTE,
-            'UTF-8'
-        );
-
-        $safeLink = htmlspecialchars(
-            $link,
-            ENT_QUOTES |
-            ENT_SUBSTITUTE,
-            'UTF-8'
-        );
-
-        $boundary = '=_MuchoCore_' . bin2hex(random_bytes(8));
-
-        $text = "Hello, {$username}!\n\n"
-            . "To recover your MuchoCore account, open this link:\n"
-            . $link . "\n\n"
-            . "This link is valid for 30 minutes and can only be used once.\n"
-            . "If you did not request this recovery email, you can safely ignore it.\n";
-
-        $html = '<!doctype html><html lang="en"><body>'
-            . '<h2>MuchoCore Account Recovery</h2>'
-            . '<p>Hello, ' . $safeUsername . '.</p>'
-            . '<p>To recover your account, use the button below:</p>'
-            . '<p><a href="' . $safeLink . '">Recover account</a></p>'
-            . '<p>This link is valid for 30 minutes and can only be used once.</p>'
-            . '<p>If you did not request this recovery email, you can safely ignore it.</p>'
-            . '</body></html>';
-
-        $headers = [
-            'From: MuchoCore <' . $from . '>',
-            'MIME-Version: 1.0',
-            'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
-            'X-Auto-Response-Suppress: All',
-        ];
-
-        $body = '--' . $boundary . "\r\n"
-            . "Content-Type: text/plain; charset=UTF-8\r\n"
-            . "Content-Transfer-Encoding: 8bit\r\n\r\n"
-            . $text
-            . "\r\n\r\n"
-            . '--' . $boundary . "\r\n"
-            . "Content-Type: text/html; charset=UTF-8\r\n"
-            . "Content-Transfer-Encoding: 8bit\r\n\r\n"
-            . $html
-            . "\r\n\r\n"
-            . '--' . $boundary . "--\r\n";
-
-        $ok = @mail(
+        $safeUsername = preg_replace('/[\\r\\n\\x00-\\x1F\\x7F]/', '', $username) ?? '';
+        $sent = AdminSmtp::send(
             $email,
-            '=?UTF-8?B?' .
-                base64_encode($subject) .
-                '?=',
-            $body,
-            implode("\r\n", $headers)
+            'MuchoCore account recovery',
+            "Hello, {$safeUsername}!\\n\\n"
+                . "To recover your MuchoCore account, open this link:\\n"
+                . $link . "\\n\\n"
+                . "This link is valid for 30 minutes and can only be used once.\\n"
+                . "If you did not request this recovery email, you can safely ignore it.\\n"
         );
 
-        if (!$ok) {
-            error_log(
-                '[MuchoCore Recovery] mail() failed.'
-            );
+        if (!$sent) {
+            error_log('[MuchoCore Recovery] SMTP delivery failed.');
         }
     }
-}
+}\n
