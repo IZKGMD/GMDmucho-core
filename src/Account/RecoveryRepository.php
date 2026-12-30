@@ -223,6 +223,74 @@ final readonly class RecoveryRepository
         }
     }
 
+    public function resetPasswordWithCode(
+        string $username,
+        string $codeHash,
+        string $passwordHash,
+        string $gjp2Hash
+    ): bool {
+        $lookup = $this->pdo->prepare(
+            'SELECT id,account_id FROM account_recovery_codes
+             WHERE code_hash=:hash AND used_at IS NULL LIMIT 1'
+        );
+        $lookup->execute(['hash' => $codeHash]);
+        $row = $lookup->fetch(PDO::FETCH_ASSOC);
+        if (!$row) return false;
+
+        $this->pdo->beginTransaction();
+        try {
+            $account = $this->pdo->prepare(
+                'SELECT account_id FROM accounts
+                 WHERE account_id=:id AND username=:username
+                   AND is_active=1 AND is_banned=0 FOR UPDATE'
+            );
+            $account->execute(['id' => (int)$row['account_id'], 'username' => $username]);
+            if ($account->fetchColumn() === false) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $code = $this->pdo->prepare(
+                'SELECT id FROM account_recovery_codes
+                 WHERE id=:id AND account_id=:account_id
+                   AND code_hash=:hash AND used_at IS NULL FOR UPDATE'
+            );
+            $code->execute([
+                'id' => (int)$row['id'], 'account_id' => (int)$row['account_id'], 'hash' => $codeHash,
+            ]);
+            if ($code->fetchColumn() === false) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $update = $this->pdo->prepare(
+                'UPDATE accounts SET password_hash=:password,gjp2_hash=:gjp2
+                 WHERE account_id=:id AND is_active=1 AND is_banned=0'
+            );
+            $update->execute([
+                'password' => $passwordHash, 'gjp2' => $gjp2Hash, 'id' => (int)$row['account_id'],
+            ]);
+            if ($update->rowCount() !== 1) {
+                $this->pdo->rollBack();
+                return false;
+            }
+
+            $this->pdo->prepare(
+                'UPDATE account_recovery_codes SET used_at=NOW() WHERE id=:id AND used_at IS NULL'
+            )->execute(['id' => (int)$row['id']]);
+            $this->pdo->prepare('DELETE FROM account_recovery_tokens WHERE account_id=?')
+                ->execute([(int)$row['account_id']]);
+            $this->pdo->prepare('DELETE FROM mucho_legacy_19_sessions WHERE account_id=?')
+                ->execute([(int)$row['account_id']]);
+            $this->audit((int)$row['account_id'], 'account.recovery.code_used', '');
+            $this->pdo->commit();
+            return true;
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
     public function audit(
         int $accountId,
         string $action,
