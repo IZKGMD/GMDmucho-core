@@ -207,4 +207,5 @@ final readonly class RecoveryService
             error_log('[MuchoCore Recovery] SMTP delivery failed.');
         }
     }
-}}
+}
+}
