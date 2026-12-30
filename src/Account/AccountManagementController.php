@@ -37,24 +37,35 @@ final readonly class AccountManagementController
         $message = '';
         $status = 200;
         $success = false;
+        $recoveryCodes = [];
         if ($request->method === 'POST') {
             if (!hash_equals($_SESSION['account_management_csrf'], $request->postString('csrf'))) {
                 $message = 'This page has expired. Refresh the page and try again.';
                 $status = 403;
             } else {
                 try {
-                    $success = $this->service->changePassword(
-                        $request->postString('username'), $request->postString('current_password'),
-                        $request->postString('password'), $request->postString('password_confirmation'), $request->clientIp()
-                    );
+                    if ($request->postString('action') === 'generate_recovery_codes') {
+                        $recoveryCodes = $this->service->createRecoveryCodes(
+                            $request->postString('username'), $request->postString('current_password'), $request->clientIp()
+                        ) ?? [];
+                        $success = $recoveryCodes !== [];
+                        $message = $success
+                            ? 'Save these codes now. They are shown only once; generating another set disables this one.'
+                            : 'Unable to create recovery codes. Check your username and current password.';
+                    } else {
+                        $success = $this->service->changePassword(
+                            $request->postString('username'), $request->postString('current_password'),
+                            $request->postString('password'), $request->postString('password_confirmation'), $request->clientIp()
+                        );
+                        $message = $success
+                            ? 'Password changed. Return to Geometry Dash and sign in with your new password.'
+                            : 'Unable to change the password. Check your details or try again later.';
+                    }
                 } catch (Throwable) {
                     // Never log a password, token, database error or request body.
                     $status = 503;
+                    $message = 'Account management is temporarily unavailable. Try again later.';
                 }
-                $message = $success
-                    ? 'Password changed. Return to Geometry Dash and sign in with your new password.'
-                    : ($status === 503 ? 'Account management is temporarily unavailable. Try again later.'
-                        : 'Unable to change the password. Check your details or try again later.');
                 if ($success) $_SESSION['account_management_csrf'] = bin2hex(random_bytes(32));
             }
         }
@@ -65,6 +76,12 @@ final readonly class AccountManagementController
         $base = htmlspecialchars((string)Environment::get('MUCHO_PUBLIC_ASSET_BASE', ''), ENT_QUOTES, 'UTF-8');
         $recovery = htmlspecialchars((string)Environment::get('MUCHO_ACCOUNT_RECOVERY_PATH', '/api/api/accounts/lostusername.php'), ENT_QUOTES, 'UTF-8');
         $flash = $message === '' ? '' : '<div role="status" class="flash ' . ($success ? 'success' : 'error') . '">' . htmlspecialchars($message, ENT_QUOTES, 'UTF-8') . '</div>';
+        $codesHtml = '';
+        if ($recoveryCodes !== []) {
+            $codesHtml = '<div class="flash success"><strong>Save these codes now:</strong><ul>'
+                . implode('', array_map(static fn(string $code): string => '<li><code>' . htmlspecialchars($code, ENT_QUOTES, 'UTF-8') . '</code></li>', $recoveryCodes))
+                . '</ul>Each code works once. Keep them private and offline.</div>';
+        }
         return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">'
             . '<title>MuchoCore — account management</title><link rel="icon" href="' . $base . '/assets/muchocore-favicon-v4.png">'
             . '<link rel="stylesheet" href="' . $base . '/recovery/recovery.css"><link rel="stylesheet" href="' . $base . '/muchocore-theme.css?v=3">'
@@ -77,6 +94,11 @@ final readonly class AccountManagementController
             . '<label for="password">New password</label><input id="password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>'
             . '<label for="password_confirmation">Confirm new password</label><input id="password_confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>'
             . '<p class="hint">Use a strong password with at least 8 characters. Your old password and recovery links will stop working.</p><button type="submit">Change password</button></form>'
+            . '<h2>Backup recovery codes</h2><p class="hint">Create 8 one-time codes while you still know your password. Store them somewhere private. Each code can reset your password once.</p>' . $codesHtml
+            . '<form method="post"><input type="hidden" name="csrf" value="' . $csrf . '"><input type="hidden" name="action" value="generate_recovery_codes">'
+            . '<label for="recovery_username">Username</label><input id="recovery_username" name="username" maxlength="20" autocomplete="username" required>'
+            . '<label for="recovery_current_password">Current password</label><input id="recovery_current_password" name="current_password" type="password" maxlength="256" autocomplete="current-password" required>'
+            . '<button type="submit">Generate new recovery codes</button></form>'
             . '<p><a href="' . $recovery . '">Forgot your password?</a></p></section><footer>Account management · Powered by MuchoCore</footer></main></body></html>', $status, 'text/html; charset=utf-8');
     }
 }
