@@ -129,19 +129,7 @@ final readonly class UserController
 
     public function search(Request $request): Response
     {
-        $query = $request->postString('str');
-        $page = $request->postInt('page', 0);
-
-        if ($query === '' || strlen($query) > 100 || $page < 0 || $page > 1000) {
-            return Response::text('-1');
-        }
-
-        try {
-            $result = $this->service->search($query, $page);
-            return Response::text($result);
-        } catch (Throwable) {
-            return Response::text("-1");
-        }
+        return $this->searchResponse($request, $request->postString('str'));
     }
 
     /**
@@ -157,7 +145,12 @@ final readonly class UserController
         if ($query === '') {
             $query = $request->postString('query');
         }
-        $page = $request->postInt('page', 0);
+        return $this->searchResponse($request, $query);
+    }
+
+    private function searchResponse(Request $request, string $query): Response
+    {
+        $page = array_key_exists('page', $request->post) ? $request->postInt('page', -1) : 0;
 
         if ($query === '' || strlen($query) > 100 || $page < 0 || $page > 1000) {
             return Response::text('-1');
