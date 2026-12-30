@@ -3,6 +3,17 @@ declare(strict_types=1);
 
 $list = new \MuchoCore\Demonlist\DemonlistService($db);
 $csrf = h(csrf());
+$catalog = new \MuchoCore\Demonlist\DemonlistCatalog($db);
+$ranked = $list->levels(false);
+$editId = (int)(filter_var($_GET['edit'] ?? '', FILTER_VALIDATE_INT) ?: 0);
+$edit = null;
+foreach ($ranked as $row) {
+    if ((int)$row['level_id'] === $editId) {
+        $edit = $row;
+        break;
+    }
+}
+$metadata = $edit ? $catalog->metadata($editId) : [];
 $approvedLevel = max(0, (int)(filter_var($_GET['filter'] ?? '', FILTER_VALIDATE_INT) ?: 0));
 $after = max(0, (int)(filter_var($_GET['p'] ?? '', FILTER_VALIDATE_INT) ?: 0));
 $approved = $approvedLevel > 0 ? $list->approvedForReview($approvedLevel, $after) : [];
@@ -18,14 +29,22 @@ if ($hasMore) {
     <input type="hidden" name="csrf" value="<?= $csrf ?>">
     <input type="hidden" name="action" value="demonlist-level">
     <input type="hidden" name="return" value="demonlist">
-    <label>Level ID <input name="level_id" type="number" min="1" required></label>
-    <label>Position <input name="position" type="number" min="1" max="500" required></label>
-    <label><input type="checkbox" name="published" value="1" checked> Published</label>
+    <label>Level ID <input name="level_id" type="number" min="1" value="<?= $edit ? $editId : '' ?>" <?= $edit ? 'readonly' : '' ?> required></label>
+    <label>Position <input name="position" type="number" min="1" max="500" value="<?= $edit ? (int)($edit['position'] ?? 1) : '' ?>" required></label>
+    <label><input type="checkbox" name="published" value="1" <?= !$edit || $edit['is_published'] ? 'checked' : '' ?>> Published</label>
+    <?php if ($edit): ?>
+    <input type="hidden" name="edit_metadata" value="1">
+    <label>Verifier account ID <input name="verifier_id" type="number" min="1" value="<?= h((string)($metadata['verifier_account_id'] ?? '')) ?>"></label>
+    <label>Verification video <input name="verification" type="url" maxlength="512" value="<?= isset($metadata['verification_video_id']) ? 'https://www.youtube.com/watch?v=' . h($metadata['verification_video_id']) : '' ?>"></label>
+    <label>Co-creator account IDs (comma-separated) <input name="creator_ids" maxlength="512" value="<?= h(implode(',', array_column($metadata['creators'] ?? [], 'account_id'))) ?>"></label>
+    <label>Description <textarea name="description" maxlength="4000"><?= h($metadata['description'] ?? '') ?></textarea></label>
+    <a href="?page=demonlist">Cancel edit</a>
+    <?php endif ?>
     <button>Save level</button>
 </form>
-<?php foreach ($list->levels(false) as $level): ?>
+<?php foreach ($ranked as $level): ?>
 <p><?= $level['is_published'] ? '#' . (int)$level['position'] : 'Hidden' ?> · <?= h($level['name']) ?>
-· <a href="?page=demonlist&amp;filter=<?= (int)$level['level_id'] ?>">Review records for level <?= (int)$level['level_id'] ?></a></p>
+· <a href="?page=demonlist&amp;edit=<?= (int)$level['level_id'] ?>">Edit</a> · <a href="?page=demonlist&amp;filter=<?= (int)$level['level_id'] ?>">Review records for level <?= (int)$level['level_id'] ?></a></p>
 <?php endforeach ?>
 </section>
 

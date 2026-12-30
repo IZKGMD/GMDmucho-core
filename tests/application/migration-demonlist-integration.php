@@ -127,6 +127,40 @@ try {
     verifyContent($list->review($id,$latest,1,'approve',''), 'Current record could not be approved.');
     $target->exec('UPDATE levels SET is_unlisted=1 WHERE level_id=103');
     verifyContent($list->levels() === [] && $list->records(103) === [] && !$list->submit(33,103,$proof), 'Hidden level remained public.');
+    if (!$compiled) {
+        foreach (require $root.'/database/migrations/20261231_001_demonlist_metadata.php' as $sql) {
+            $target->exec($sql);
+        }
+        $target->exec('UPDATE levels SET is_unlisted=0 WHERE level_id=103');
+        $catalog = new \MuchoCore\Demonlist\DemonlistCatalog($target);
+        verifyContent((int)$catalog->leaderboard()[0]['points'] === 150, 'Existing approved record did not earn points.');
+        $target->beginTransaction();
+        $catalog->saveLevel(103,76,true,1);
+        $catalog->saveMetadata(103,34,$newProof,'Test description','33,34');
+        $target->commit();
+        verifyContent((int)$catalog->leaderboard()[0]['points'] === 75, 'Rank change did not recalculate points.');
+        $metadata = $catalog->metadata(103);
+        verifyContent($metadata['verifier'] === 'Runner' && count($metadata['creators']) === 2 &&
+            $metadata['verification_video_id'] === '12345678901', 'Metadata did not round-trip.');
+        $event = $catalog->history()[0];
+        verifyContent((int)$event['previous_position'] === 1 && (int)$event['new_position'] === 76, 'Position history missing.');
+        $target->beginTransaction();
+        $catalog->saveLevel(103,151,true,1);
+        $target->rollBack();
+        verifyContent((int)$catalog->levels()[0]['position'] === 76 && count($catalog->history()) === 1, 'Position and history were not rolled back together.');
+        $target->beginTransaction();
+        $catalog->saveLevel(103,151,true,1);
+        $target->commit();
+        verifyContent($catalog->leaderboard() === [], 'Legacy completion earned points.');
+        $target->beginTransaction();
+        $catalog->saveLevel(103,1,true,1);
+        $target->commit();
+        $target->exec('UPDATE accounts SET is_banned=1 WHERE account_id=34');
+        verifyContent($catalog->leaderboard() === [], 'Banned account remained in player ranking.');
+        $target->exec('UPDATE accounts SET is_banned=0 WHERE account_id=34');
+        $target->exec('UPDATE levels SET is_unlisted=1 WHERE level_id=103');
+        verifyContent($catalog->levels() === [] && $catalog->leaderboard() === [] && $catalog->history() === [], 'Private level exposed in catalog.');
+    }
     echo "MUCHOCORE_CVOLTON_CONTENT_AND_DEMONLIST_OK\n";
 } finally {
     $server->exec('DROP DATABASE IF EXISTS '.$sourceName);
