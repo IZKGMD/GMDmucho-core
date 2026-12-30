@@ -1569,13 +1569,16 @@ else ob_start();
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?=h($branding['server_name'])?> Control</title>
+<?php if (!adminIsPlain()): ?>
 <script src="/admin/admin-theme-bootstrap.js?v=1"></script>
 <link rel="stylesheet" href="/muchocore-theme.css?v=3">
 <link rel="stylesheet" href="/admin/access.css?v=5">
 <script src="/muchocore-theme.js?v=5" defer></script>
+<?php endif; ?>
 </head>
 <body class="admin-login mc-workspace" id="access" data-page="">
 <main class="admin-auth-card">
+  <?php if (!adminIsPlain()): ?>
   <script src="/admin/core-model.js?v=1" defer></script>
   <section class="prism" aria-label="MuchoCore features">
   <div class="orbit">
@@ -1655,14 +1658,17 @@ else ob_start();
     });
 })();
 </script>
+  <?php endif; ?>
   <div class="entry">
   <header><?php adminBrand($branding['server_name']); ?></header>
   <h1>Sign in</h1>
 <?php if (!empty($loginError)): ?><p class="err" role="alert"><?=h($loginError)?></p><?php endif ?>
 <form method="post" id="adminLoginForm">
 <div class="admin-login-methods" hidden>
+<?php if (adminIsPlain()): ?><p>Sign in with<?php endif; ?>
 <button type="button" class="gray" id="passwordMode" aria-controls="passwordLoginFields" aria-pressed="true">Password</button>
 <button type="button" class="gray" id="passkeyMode" aria-controls="passkeyLoginFields" aria-pressed="false">Passkey</button>
+<?php if (adminIsPlain()): ?></p><?php endif; ?>
 </div>
 <div id="passwordLoginFields">
 <p class="admin-auth-field"><label for="adminUsername">Username</label><br>
@@ -1684,7 +1690,11 @@ else ob_start();
 <button type="button" id="passkeyTotpButton">Complete passkey sign-in</button>
 </div>
 <button id="normalSignInButton" name="login" value="1">Sign in <span aria-hidden="true">→</span></button>
-<div class="help"><a href="/admin/?email_recovery=1">Forgot password?</a><a href="/admin/?file_recovery=reset">Use recovery file</a></div>
+<div class="help">
+    <a href="/admin/?email_recovery=1">Forgot password?</a>
+    <?php if (adminIsPlain()): ?> · <?php endif; ?>
+    <a href="/admin/?file_recovery=reset">Use recovery file</a>
+</div>
 <noscript><p>Password sign-in works without JavaScript. Passkeys require JavaScript.</p></noscript>
 <script>
 (() => {
@@ -1702,6 +1712,7 @@ else ob_start();
     const status=document.getElementById('passkeyStatus');
 
     document.querySelector('.admin-login-methods').hidden=false;
+    const plain = <?=adminIsPlain() ? 'true' : 'false'?>;
 
     function setMode(mode){
         const passkey=mode==='passkey';
@@ -1718,6 +1729,10 @@ else ob_start();
 
         passwordMode.setAttribute('aria-pressed',String(!passkey));
         passkeyMode.setAttribute('aria-pressed',String(passkey));
+        if (plain) {
+            passwordMode.disabled = !passkey;
+            passkeyMode.disabled = passkey;
+        }
         passwordMode.classList.toggle('green',mode==='password');
         passkeyMode.classList.toggle('green',passkey);
 
@@ -1850,7 +1865,12 @@ else ob_start();
 })();
 </script>
 </form>
+<?php if (adminIsPlain()): ?>
+<hr>
+<?php adminInterfaceSwitch(); ?>
+<?php else: ?>
 <details class="interface"><summary>Interface options</summary><?php adminInterfaceSwitch(); ?></details>
+<?php endif; ?>
 <?php adminFooter($branding) ?>
 </div>
 </main>

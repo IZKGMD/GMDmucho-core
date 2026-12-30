@@ -68,7 +68,24 @@ if ($other) $groups['Other tools']=$other;
 ?>
 <nav class="admin-nav" aria-label="Main">
 <?php if(!adminIsPlain()): ?><span class="mc-nav-caption">Workspace</span><?php endif; ?>
+<?php if (adminIsPlain()): ?>
+<p>
+<?php $first = true; ?>
+<?php foreach ($primary as $key): ?>
+    <?php if (!canAdminPage($key)) continue; ?>
+    <?php if (!$first): ?> · <?php endif; ?>
+    <?php if ($page === $key): ?>
+        <strong aria-current="page"><?=h($pages[$key])?></strong>
+    <?php else: ?>
+        <a href="/admin/?page=<?=h($key)?>"><?=h($pages[$key])?></a>
+    <?php endif; ?>
+    <?php $first = false; ?>
+<?php endforeach; ?>
+    <?= $first ? '' : ' · ' ?><a href="/admin/?logout=1">Logout</a>
+</p>
+<?php else: ?>
 <ul><?php foreach($primary as $key) $navLink($key); ?></ul>
+<?php endif; ?>
 <?php if($groups): ?>
 <details class="admin-nav-extra" <?=in_array($page,$extra,true)?'open':''?>>
 <summary>More tools</summary>
@@ -80,5 +97,7 @@ if ($other) $groups['Other tools']=$other;
 <?php endforeach ?>
 </details>
 <?php endif ?>
+<?php if (!adminIsPlain()): ?>
 <a class="logout" href="/admin/?logout=1"><?=$menuIcon('logout')?><span>Logout</span></a>
+<?php endif; ?>
 </nav>

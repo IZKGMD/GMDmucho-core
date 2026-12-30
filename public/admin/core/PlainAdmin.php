@@ -57,6 +57,13 @@ function adminPlainHtml(string $html): string
         $img->setAttribute('width', '48');
         $img->setAttribute('height', '48');
     }
+    // Separate adjacent values in compact record summaries without changing their markup.
+    foreach ($xpath->query('//summary/*[contains(concat(" ",@class," ")," record-stat ") or contains(concat(" ",@class," ")," badge ") or contains(concat(" ",@class," ")," record-open ")]') as $item) {
+        $item->parentNode->insertBefore($doc->createTextNode(' · '), $item);
+    }
+    foreach ($xpath->query('//nav[contains(concat(" ",@class," ")," admin-pagination ")]') as $nav) {
+        $nav->parentNode->insertBefore($doc->createElement('br'), $nav);
+    }
     // These scripts create styled controls or inject CSS. Functional page scripts stay.
     foreach ($xpath->query('//script[@src]') as $node) {
         $path = parse_url($node->getAttribute('src'), PHP_URL_PATH);
