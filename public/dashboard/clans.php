@@ -466,6 +466,8 @@ body{margin:0;background:#07090f;color:#f4f7ff;font-family:Inter,ui-sans-serif,s
 <script src="/assets/product-ui.js?v=1" defer></script>
 <link rel="stylesheet" href="/assets/mucho-design-system.css?v=2">
 <link rel="stylesheet" href="/assets/mucho-portal-v3.css?v=2">
+<link rel="stylesheet" href="/assets/player-navigation.css?v=1">
+<script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body class="mc-workspace mc-clans-page">
 <div class="shell">
@@ -477,19 +479,20 @@ body{margin:0;background:#07090f;color:#f4f7ff;font-family:Inter,ui-sans-serif,s
             <small>MUCHOCORE PLAYER DASHBOARD</small>
         </span>
     </a>
-    <nav class="nav">
-        <a href="/dashboard">Dashboard</a>
-        <a href="/dashboard/clans.php">Clans</a>
-        <a href="/dashboard#players">Players</a>
-        <a href="/clients/">Downloads</a>
+    <?php require_once __DIR__.'/navigation.php'; echo playerNavigation('clans'); ?>
+    <div class="nav mc-portal-account" aria-label="Account">
         <?php if ($account): ?>
+        <a href="/dashboard?cloudsave=1">Cloud Save</a>
+        <a href="/dashboard#upload">Upload</a>
         <form method="post" style="margin:0">
             <input type="hidden" name="csrf" value="<?=pcH(pcCsrf())?>">
             <input type="hidden" name="action" value="logout">
             <button type="submit">Log out</button>
         </form>
+        <?php else: ?>
+        <a class="btn" href="/dashboard#upload">Sign in</a>
         <?php endif; ?>
-    </nav>
+    </div>
 </header>
 
 <?php if ($flash): ?>

@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+require_once __DIR__.'/dashboard/navigation.php';
 
 $root = dirname(__DIR__);
 $clientDir = $root . '/storage/clients';
@@ -26,7 +27,7 @@ if (!is_array($manifest)) {
         exit('Client downloads are not ready yet.');
     }
     echo '<!doctype html><html lang="en"><head>
-<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client Downloads — MuchoGDPS</title><link rel="stylesheet" href="/assets/product-ui.css?v=2"><script src="/muchocore-theme.js?v=4" defer></script></head><body class="mc-workspace"><main class="mc-empty-download"><span>MUCHO / DOWNLOADS</span><h1>The next adventure is getting ready.</h1><p>The server owner has not published a client pack yet. Explore the community while the downloads are being prepared.</p><a href="/dashboard">Open player portal →</a><a href="/dashboard/clans.php">Explore clans →</a></main></body></html>';
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client Downloads — MuchoGDPS</title><link rel="stylesheet" href="/assets/product-ui.css?v=2"><script src="/muchocore-theme.js?v=4" defer></script><link rel="stylesheet" href="/assets/player-navigation.css?v=1"></head><body class="mc-workspace"><div class="mc-portal-wide-nav">'.playerNavigation('downloads').'</div><main class="mc-empty-download"><span>MUCHO / DOWNLOADS</span><h1>The next adventure is getting ready.</h1><p>The server owner has not published a client pack yet. Explore the community while the downloads are being prepared.</p><a href="/dashboard">Open player portal →</a><a href="/dashboard/clans.php">Explore clans →</a></main></body></html>';
     exit;
 }
 
@@ -163,10 +164,12 @@ function size_label(mixed $value): string
 <link rel="stylesheet" href="/assets/product-ui.css?v=2">
 <script src="/assets/product-ui.js?v=1" defer></script>
 <script src="/muchocore-theme.js?v=4" defer></script>
+<link rel="stylesheet" href="/assets/player-navigation.css?v=1">
+<script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body class="mc-workspace">
 <main class="wrap">
-<nav class="mc-crumbs" aria-label="Navigation"><a href="/dashboard">Player portal</a><span>/</span><span>Client downloads</span></nav>
+<?= playerNavigation('downloads') ?>
 <div class="eyebrow">MuchoGDPS · Player Downloads</div>
 <section class="hero">
 <h1><?= e($serverName) ?> clients.</h1>

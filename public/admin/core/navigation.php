@@ -3,11 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__.'/AdminUi.php';
 
-$primary=adminPrimaryPages();
-$extra=array_values(array_filter(
-    array_diff(array_keys($pages),$primary),
-    'canAdminPage'
-));
 $menuIcon=static function(string $key): string {
     if (adminIsPlain()) return '';
     $paths = [
@@ -49,55 +44,33 @@ $menuIcon=static function(string $key): string {
 };
 $navLink=static function(string $key) use ($page,$pages,$menuIcon): void {
     if (!canAdminPage($key)) return;
-    echo '<li><a href="/admin/?page='.h($key).'" title="'.h($pages[$key]).'" aria-current="'.($page===$key?'page':'false').'" class="'.($page===$key?'on':'').'">';
+    echo '<li><a href="'.h(adminInterfaceUrl(adminIsPlain(),['page'=>$key])).'" title="'.h($pages[$key]).'" aria-current="'.($page===$key?'page':'false').'" class="'.($page===$key?'on':'').'">';
     echo $menuIcon($key).'<span>'.h($pages[$key]).'</span></a></li>';
 };
 
-// Never display inaccessible pages or even the heading of an empty group.
-// Keep future pages reachable under Other tools without editing this file.
 $groups=[];
 $listed=[];
-foreach (adminExtraGroups() as $label=>$keys) {
-    $visible=array_values(array_intersect($keys,$extra));
+foreach (adminNavigationGroups() as $label=>$keys) {
+    $visible=array_values(array_filter(array_intersect($keys,array_keys($pages)), 'canAdminPage'));
     if (!$visible) continue;
     $groups[$label]=$visible;
     array_push($listed,...$visible);
 }
-$other=array_values(array_diff($extra,$listed));
+$other=array_values(array_filter(array_diff(array_keys($pages),$listed),'canAdminPage'));
 if ($other) $groups['Other tools']=$other;
 ?>
-<nav class="admin-nav" aria-label="Main">
-<?php if(!adminIsPlain()): ?><span class="mc-nav-caption">Workspace</span><?php endif; ?>
-<?php if (adminIsPlain()): ?>
-<p>
-<?php $first = true; ?>
-<?php foreach ($primary as $key): ?>
-    <?php if (!canAdminPage($key)) continue; ?>
-    <?php if (!$first): ?> · <?php endif; ?>
-    <?php if ($page === $key): ?>
-        <strong aria-current="page"><?=h($pages[$key])?></strong>
-    <?php else: ?>
-        <a href="/admin/?page=<?=h($key)?>"><?=h($pages[$key])?></a>
-    <?php endif; ?>
-    <?php $first = false; ?>
-<?php endforeach; ?>
-    <?= $first ? '' : ' · ' ?><a href="/admin/?logout=1">Logout</a>
-</p>
-<?php else: ?>
-<ul><?php foreach($primary as $key) $navLink($key); ?></ul>
-<?php endif; ?>
-<?php if($groups): ?>
-<details class="admin-nav-extra" <?=in_array($page,$extra,true)?'open':''?>>
-<summary>More tools</summary>
-<?php foreach ($groups as $label=>$keys): ?>
-<details class="admin-nav-group" <?=in_array($page,$keys,true)?'open':''?>>
-<summary><?=h($label)?> <span class="admin-nav-group-count" aria-hidden="true"><?=count($keys)?></span></summary>
-<ul><?php foreach($keys as $key) $navLink($key); ?></ul>
-</details>
-<?php endforeach ?>
-</details>
-<?php endif ?>
+<nav class="admin-nav mc-section-nav" aria-label="Main">
 <?php if (!adminIsPlain()): ?>
-<a class="logout" href="/admin/?logout=1"><?=$menuIcon('logout')?><span>Logout</span></a>
+<div class="mc-nav-filter" hidden>
+    <input type="search" aria-label="Find an admin tool" placeholder="Find a tool" autocomplete="off" data-admin-nav-filter>
+    <p data-admin-nav-empty hidden role="status">No matching tools</p>
+</div>
 <?php endif; ?>
+<?php foreach ($groups as $label=>$keys): ?>
+<section class="mc-nav-section" aria-label="<?=h($label)?>">
+    <h2 class="mc-nav-heading"><?=h($label)?></h2>
+    <ul><?php foreach($keys as $key) $navLink($key); ?></ul>
+</section>
+<?php endforeach; ?>
+<a class="logout" href="/admin/?logout=1"><?=$menuIcon('logout')?><span>Logout</span></a>
 </nav>

@@ -4347,6 +4347,8 @@ table{
 <script src="/admin/assets/qrcode.min.js?v=20260925" id="muchoQrRenderer"></script>
 <?php endif; ?>
 <link rel="stylesheet" href="/admin/silk.css?v=3">
+<link rel="stylesheet" href="/admin/admin-navigation.css?v=1">
+<script src="/admin/admin-navigation.js?v=1" defer></script>
 </head>
 <body class="mc-admin" data-page="<?=h($page)?>" style='--brand-initial:"<?=h($brandInitial)?>";'>
 

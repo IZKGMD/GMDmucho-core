@@ -4,7 +4,8 @@ declare(strict_types=1);
 $plain=false;
 function adminIsPlain(): bool { global $plain; return $plain; }
 function h(mixed $value): string { return htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
-function canAdminPage(string $page): bool { return in_array($page,['dashboard','players','admins'],true); }
+$allowAll=false;
+function canAdminPage(string $page): bool { global $allowAll; return $allowAll || in_array($page,['dashboard','players','admins'],true); }
 require __DIR__.'/../../public/admin/core/AdminUi.php';
 require __DIR__.'/../../public/admin/core/AdminChrome.php';
 function check(bool $ok,string $message): void {
@@ -37,22 +38,37 @@ foreach([false,true] as $plain) {
     $xpath=document($nav);
     check($xpath->query('//a[contains(@href,"page=clans") or contains(@href,"page=settings")]')->length===0,'navigation respects permissions in both modes');
     check($xpath->query('//li/a[@aria-current="page"]')->length===1,'navigation identifies the current section');
-    check($xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " admin-nav-extra ")]//details[contains(concat(" ", normalize-space(@class), " "), " admin-nav-group ")]/summary')->length===1,'secondary sections are grouped even for restricted roles');
-    check($xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " admin-nav-group ")]/ul/li/a[contains(@href,"page=admins")]')->length===1,'allowed administration section remains accessible');
-    check($xpath->query('//details[contains(concat(" ", normalize-space(@class), " "), " admin-nav-group ")]/ul/li/a[contains(@href,"page=settings")]')->length===0,'groups do not leak inaccessible pages');
-    if($plain) check($xpath->query('//img')->length===0,'native menu avoids decorative icon clutter');
+    check($xpath->query('//section[contains(@class,"mc-nav-section")]/h2')->length===3,'only populated sections are displayed for restricted roles');
+    check($xpath->query('//section[contains(@class,"mc-nav-section")]/ul/li/a[contains(@href,"page=admins")]')->length===1,'allowed administration section remains accessible');
+    check($xpath->query('//section[contains(@class,"mc-nav-section")]/ul/li/a[contains(@href,"page=settings")]')->length===0,'groups do not leak inaccessible pages');
+    if($plain) {
+        check($xpath->query('//img')->length===0,'native menu avoids decorative icon clutter');
+        check($xpath->query('//li/a[starts-with(@href,"/admin/plain/?page=")]')->length===3,'plain navigation stays in plain interface');
+    }
 }
 $page='admins';
 ob_start();
 require __DIR__.'/../../public/admin/core/navigation.php';
 $adminNav=document((string)ob_get_clean());
-check($adminNav->query('//details[contains(@class,"admin-nav-extra") and @open]')->length===1,
-    'more tools expands automatically for the active secondary page');
-check($adminNav->query('//details[contains(@class,"admin-nav-group") and @open]//a[@aria-current="page"]')->length===1,
-    'the active category expands automatically and highlights its current page');
-$expectedGroups=adminExtraGroups();
+check($adminNav->query('//details[contains(@class,"admin-nav-extra")]')->length===0,
+    'all tools are directly accessible without a nested menu');
+check($adminNav->query('//section[contains(@class,"mc-nav-section")]//a[@aria-current="page"]')->length===1,
+    'the current page is highlighted in its category');
+$expectedGroups=adminNavigationGroups();
+$allNavigationPages=array_merge(...array_values($expectedGroups));
+check(count($allNavigationPages)===count(array_unique($allNavigationPages)) && !array_diff(array_keys($pages),$allNavigationPages) && !array_diff($allNavigationPages,array_keys($pages)),'every configured admin page appears exactly once');
 check(count($expectedGroups) >= 4 && in_array('clientpatcher',$expectedGroups['Clients & extensions'],true),
     'all operator tool categories have stable labels');
+
+$allowAll=true;$plain=false;
+ob_start();require __DIR__.'/../../public/admin/core/navigation.php';$allNav=document((string)ob_get_clean());
+check($allNav->query('//li/a')->length===count($pages),'owner can access every configured page directly');
+$allowAll=false;
+require __DIR__.'/../../public/dashboard/navigation.php';
+foreach (['discover','players','clans','demonlist','music','downloads'] as $active) {
+    $portal=document(playerNavigation($active));
+    check($portal->query('//nav/a')->length===6 && $portal->query('//a[@aria-current="page" and @data-portal-section="'.$active.'"]')->length===1,'portal menu contains six links and highlights '.$active);
+}
 
 check(!str_contains(adminInterfaceUrl(true,['q'=>['invalid']]),'Array'),'switch ignores non-scalar query values');
 // Fresh-install pages must render before upload tables or backup constants exist.

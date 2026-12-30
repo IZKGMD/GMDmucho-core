@@ -117,6 +117,8 @@ $h = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUO
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= $selected ? $h($selected['name']) . ' · ' : '' ?>Demonlist</title>
 <link rel="stylesheet" href="/assets/demonlist.css?v=2.1">
+<link rel="stylesheet" href="/assets/player-navigation.css?v=1">
+<script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -127,9 +129,10 @@ $h = static fn(mixed $value): string => htmlspecialchars((string)$value, ENT_QUO
             <a href="?view=<?= $key ?>" <?= $view === $key ? 'aria-current="page"' : '' ?>><?= $label ?></a>
             <?php endforeach ?>
         </nav>
-        <a class="dashboard-link" href="/dashboard">Player dashboard <span aria-hidden="true">&nearr;</span></a>
+
     </div>
 </header>
+<div class="mc-portal-wide-nav"><?php require_once __DIR__.'/dashboard/navigation.php'; echo playerNavigation('demonlist'); ?></div>
 <main class="shell">
 <?php if ($notice !== ''): ?><p class="notice" role="status"><?= $h($notice) ?></p><?php endif ?>
 <?php if ($view === 'list'): ?>
