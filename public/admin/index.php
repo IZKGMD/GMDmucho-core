@@ -1269,9 +1269,10 @@ button{width:100%;margin-top:15px;padding:12px;border:0;border-radius:10px;backg
 .ok{margin:12px 0;padding:11px;border-radius:10px;background:#123226;border:1px solid #23583f;color:#8ce7b4}
 .small{font-size:11px;color:#69778d}
 </style>
+<link rel="stylesheet" href="/admin/silk.css?v=2">
 </head>
-<body>
-<main class="card">
+<body class="mc-setup"><div class="mc-sky" aria-hidden="true"></div>
+<main class="card"><div class="mc-landscape" aria-hidden="true"></div>
 <h1>Set your administrator password</h1>
 <?php if($row): ?>
 <p>Welcome, <b><?=h((string)$row['username'])?></b>. Create your own password before signing in to MuchoCore.</p>
@@ -2558,18 +2559,19 @@ max-width:100%
 <link rel="stylesheet" href="/admin/product-admin.css?v=1">
 <link rel="stylesheet" href="/admin/admin-simple.css?v=4">
 <link rel="stylesheet" href="/admin/admin-polish.css?v=5"><link rel="stylesheet" href="/admin/admin-workspace.css?v=8">
-<link rel="stylesheet" href="/admin/admin-motion.css?v=3"><script src="/admin/admin-motion.js?v=4" defer></script>
+<link rel="stylesheet" href="/admin/admin-motion.css?v=3"><script src="/admin/admin-motion.js?v=5" defer></script>
 <link rel="stylesheet" href="/assets/mucho-design-system.css?v=2">
 <link rel="stylesheet" href="/admin/mucho-console-v3.css?v=9">
 <link rel="stylesheet" href="/admin/admin-unified.css?v=2">
 <link rel="stylesheet" href="/admin/admin-light.css?v=4">
-<script src="/admin/admin-simple.js?v=3" defer></script>
-<link rel="stylesheet" href="/admin/silk.css?v=1">
+<script src="/admin/admin-simple.js?v=4" defer></script>
+<link rel="stylesheet" href="/admin/silk.css?v=2">
 </head>
 <body class="admin-login mc-workspace" data-page="">
 
 <div class="mc-sky" aria-hidden="true"></div>
 <main class="admin-auth-card">
+<div class="mc-landscape" aria-hidden="true"></div>
 <header>
 <?php adminBrand($branding['server_name']); adminInterfaceSwitch(); ?>
 </header>
@@ -5229,11 +5231,11 @@ table{
 <script src="/muchocore-theme.js?v=5" defer></script>
 <link rel="stylesheet" href="/assets/product-ui.css?v=2">
 <link rel="stylesheet" href="/admin/product-admin.css?v=1">
-<script src="/assets/product-ui.js?v=6" defer></script>
+<script src="/assets/product-ui.js?v=7" defer></script>
 <link rel="stylesheet" href="/admin/admin-simple.css?v=4">
-<script src="/admin/admin-simple.js?v=3" defer></script>
+<script src="/admin/admin-simple.js?v=4" defer></script>
 <link rel="stylesheet" href="/admin/admin-polish.css?v=5"><link rel="stylesheet" href="/admin/admin-workspace.css?v=8">
-<link rel="stylesheet" href="/admin/admin-motion.css?v=3"><script src="/admin/admin-motion.js?v=4" defer></script>
+<link rel="stylesheet" href="/admin/admin-motion.css?v=3"><script src="/admin/admin-motion.js?v=5" defer></script>
 <link rel="stylesheet" href="/assets/mucho-design-system.css?v=2">
 <link rel="stylesheet" href="/admin/mucho-console-v3.css?v=9">
 <link rel="stylesheet" href="/admin/admin-unified.css?v=2">
@@ -5242,7 +5244,7 @@ table{
 <?php if ($page==='admins'): ?>
 <script src="/admin/assets/qrcode.min.js?v=20260925" id="muchoQrRenderer"></script>
 <?php endif; ?>
-<link rel="stylesheet" href="/admin/silk.css?v=1">
+<link rel="stylesheet" href="/admin/silk.css?v=2">
 </head>
 <body class="mc-admin" data-page="<?=h($page)?>" style='--brand-initial:"<?=h($brandInitial)?>";'>
 

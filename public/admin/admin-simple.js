@@ -1,6 +1,8 @@
 (() => {
     'use strict';
-    document.querySelectorAll('[data-password-confirm]').forEach(form => {
+    const bindPasswords = () => document.querySelectorAll('[data-password-confirm]').forEach(form => {
+        if (form.dataset.passwordBound) return;
+        form.dataset.passwordBound = "1";
         const password = form.elements.new_password;
         const confirm = form.elements.new_password_confirm;
         const validate = () => confirm.setCustomValidity(confirm.value && password.value !== confirm.value
@@ -41,12 +43,19 @@
         if(field.tagName==='SELECT'){const options=[...field.options];const defaults=options.filter(option=>option.defaultSelected);if(!defaults.length&&!field.multiple&&options.length)defaults.push(options[0]);return options.some(option=>option.selected!==defaults.includes(option));}
         return 'defaultValue' in field&&field.value!==field.defaultValue;
     });
-    document.querySelectorAll('form[method="post"]').forEach(form=>{
+    function bindForms(){
+        bindPasswords();
+        for(const form of dirtyForms) if(!form.isConnected)dirtyForms.delete(form);
+        document.querySelectorAll('form[method="post"]').forEach(form=>{
+        if(form.querySelector(':scope > .mc-form-dirty'))return;
         const status=document.createElement('p');status.className='mc-form-dirty';status.setAttribute('role','status');status.hidden=true;form.append(status);
         const update=()=>{const dirty=changed(form);if(dirty)dirtyForms.add(form);else dirtyForms.delete(form);status.textContent='Unsaved changes';status.hidden=!dirty;};
         form.addEventListener('input',update);form.addEventListener('change',update);
         form.addEventListener('reset',()=>{dirtyForms.delete(form);status.hidden=true;});
     });
+    }
+    bindForms();
+    document.addEventListener('mucho:section',bindForms);
     document.addEventListener('submit',event=>{
         if(event.defaultPrevented)return;
         if(event.target instanceof HTMLFormElement&&event.target.method.toLowerCase()==='post'){

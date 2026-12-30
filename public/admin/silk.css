@@ -99,3 +99,131 @@ html body.mc-admin #main[aria-busy=true]>.head::after{position:fixed;top:0;botto
  html body.mc-admin #main .mc-ops-intro{background-size:cover!important}
  html body.mc-admin #main .mc-ops-intro-aside{max-width:100%;flex-wrap:wrap}
 }
+
+/* Access screens */
+html body:is(.admin-login.mc-workspace,.mc-setup){
+ display:grid!important;place-items:center;min-height:100svh;padding:clamp(14px,3vw,40px);box-sizing:border-box;
+ font-family:Inter,ui-sans-serif,system-ui,sans-serif;
+}
+html body:is(.admin-login.mc-workspace,.mc-setup)>main:is(.admin-auth-card,main){
+ box-sizing:border-box;position:relative;width:min(100%,490px)!important;max-width:100%!important;
+ min-width:0;margin:0!important;overflow:visible!important;
+}
+html body:is(.admin-login.mc-workspace,.mc-setup)>main .mc-landscape{
+ position:relative;overflow:hidden;border-radius:16px;height:clamp(78px,14vh,144px);
+ background:#1a1843 url(assets/dusk.svg) center 49%/cover no-repeat;margin:0 0 20px;pointer-events:none;
+}
+.mc-landscape::after{
+ content:"";position:absolute;top:15%;left:10%;width:21%;height:2px;transform:rotate(-28deg);
+ background:linear-gradient(90deg,white,transparent);border-radius:50%;
+}
+html body:is(.admin-login,.mc-setup)>main h1{font-size:clamp(23px,3.8vw,30px)!important;line-height:1.18;letter-spacing:-.045em!important;color:var(--ink)!important;margin:10px 0 18px}
+html body.admin-login main.admin-auth-card>header{margin-bottom:16px}
+html body.admin-login #adminLoginForm .admin-login-methods:not([hidden]){
+ display:grid!important;grid-template-columns:1fr 1fr;padding:4px;gap:4px;background:var(--well);border-radius:14px;
+}
+html body.admin-login #adminLoginForm .admin-login-methods button{
+ border:0!important;border-radius:10px!important;min-height:42px;padding:8px!important;
+ background:transparent!important;color:var(--ink)!important;font-size:13px;
+}
+html body.admin-login #adminLoginForm .admin-login-methods button[aria-pressed=true]{
+ background:var(--tint)!important;color:var(--iris)!important;box-shadow:inset 0 0 0 1px var(--edge)!important;
+}
+html body:is(.admin-login,.mc-setup) main form :is(input:not([type=hidden]),button){
+ border-radius:12px!important;min-height:46px;box-sizing:border-box;transition:box-shadow .18s,border-color .18s,transform .18s;
+}
+html body:is(.admin-login,.mc-setup) main form input:not([type=hidden]){width:100%;font-size:16px;padding:11px 14px;border:1px solid var(--edge)}
+html body.admin-login #adminLoginForm :is(#normalSignInButton,#passkeyLoginButton,#passkeyTotpButton),html body.mc-setup main form button{
+ background:linear-gradient(110deg,#b99eff,#96caff,#7beedb)!important;color:#151531!important;
+ font-weight:750;border:0;width:100%;cursor:pointer;
+}
+html body:is(.admin-login,.mc-setup) main form a{color:var(--iris)!important;text-underline-offset:4px}
+html body:is(.admin-login,.mc-setup) main label{color:var(--ink);font-weight:600;font-size:13px}
+@media(min-width:1000px){
+ html body:is(.admin-login.mc-workspace,.mc-setup)>main:is(.admin-auth-card,main){
+  width:min(940px,94vw)!important;padding:36px 38px 36px calc(min(940px,94vw) * .46 + 36px)!important;
+ }
+ html body:is(.admin-login.mc-workspace,.mc-setup)>main .mc-landscape{
+  position:absolute;inset:12px auto 12px 12px;width:46%;height:auto;margin:0;background-position:58% center;
+ }
+}
+@media(prefers-reduced-motion:no-preference){
+ .mc-landscape::after{animation:mc-comet 6s ease-in infinite}
+ @keyframes mc-comet{0%,67%{translate:240% -55px;opacity:0}73%{opacity:1}86%,100%{translate:-155% 90px;opacity:0}}
+ #adminLoginForm :is(#passwordLoginFields,#passkeyLoginFields,#passkeyTotpField):not([hidden]){animation:silk-enter .25s ease-out}
+}
+/* Navigation and workspace controls */
+html body.mc-admin #adminNavigation .admin-nav :is(a,summary){
+ box-sizing:border-box;cursor:pointer;min-height:40px;transition:background-color .17s,color .17s,box-shadow .17s;
+}
+html body.mc-admin #adminNavigation .admin-nav svg.mc-line-icon{
+ width:19px!important;height:19px!important;flex:0 0 19px;display:inline-block;filter:none!important;
+ color:var(--iris);opacity:.88;transition:transform .23s var(--mc-ease),color .2s;
+}
+html body.mc-admin #adminNavigation .admin-nav .logout svg{color:#e5798e}
+html body.mc-admin #adminNavigation .admin-nav :is(a:hover,summary:hover,a:focus-visible,summary:focus-visible){
+ background:var(--tint)!important;color:var(--ink)!important;border-radius:11px;transform:none!important;
+}
+html body.mc-admin #adminNavigation .admin-nav :is(a:hover,a.on) svg.mc-line-icon{
+ transform:scale(1.09);color:var(--aqua);opacity:1;
+}
+html body.mc-admin #adminNavigation .admin-nav details[open]>summary{color:var(--iris)!important}
+html body.mc-admin #adminNavigation .admin-nav-group-count{
+ background:var(--tint)!important;border-radius:8px;color:var(--iris)!important;padding:2px 7px;font-variant-numeric:tabular-nums;
+}
+html body.mc-admin:not(.sidebar-collapsed) #adminNavigation .admin-nav-group>ul{
+ margin-inline-start:10px;padding-inline-start:8px;border-inline-start:1px solid var(--edge);
+}
+html body.mc-admin :is(#main .mc-view-popover,dialog.mc-dialog,.mc-toast){
+ color:var(--ink)!important;background:var(--panel)!important;border:1px solid var(--edge)!important;
+ border-radius:18px!important;box-shadow:0 22px 65px #07092147,inset 0 1px #ffffff12!important;
+}
+html body.mc-admin dialog.mc-dialog{width:min(540px,92vw);max-height:80svh;padding:20px;box-sizing:border-box}
+html body.mc-admin dialog.mc-dialog::backdrop{background:#060618a6;backdrop-filter:blur(4px)}
+html body.mc-admin dialog.mc-dialog input{
+ width:100%;min-height:46px;background:var(--well)!important;border:1px solid var(--edge)!important;
+ border-radius:12px!important;color:var(--ink)!important;padding:10px 14px;
+}
+html body.mc-admin dialog.mc-dialog :is(a,input,button):focus-visible,
+html body.mc-admin #adminNavigation :focus-visible{outline:2px solid var(--iris)!important;outline-offset:-2px}
+html body.mc-admin dialog.mc-dialog .mc-command-list a{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:43px;padding:8px 12px;
+ background:transparent!important;color:var(--ink)!important;border:0!important;border-radius:10px;transition:background-color .15s;
+}
+html body.mc-admin dialog.mc-dialog .mc-command-list a small{color:var(--iris)!important}
+html body.mc-admin dialog.mc-dialog .mc-command-list a:is(:hover,:focus-visible),
+html body.mc-admin #main .mc-view-popover :is(button,a):hover{background:var(--tint)!important}
+html body.mc-admin #main :is(.command-launcher,.mc-view-menu>summary,.mucho-theme-toggle,.user-pill){
+ border-radius:12px!important;background:var(--well)!important;border:1px solid var(--edge)!important;color:var(--ink)!important;
+}
+html body.mc-admin #main :is(.card,.admin-record,.table,.mc-ops-panel,.mc-ops-actions,.mc-ops-review):focus-within{
+ border-color:var(--iris)!important;
+}
+html body.mc-admin #main :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]),textarea,select,button,.btn,.button,.admin-pagination a){border-radius:11px!important}
+html body.mc-admin #main :is(button,.btn,.button):not(:disabled):active{transform:scale(.97)!important;transition-duration:75ms}
+html body.mc-admin #main :is(button,input,select,textarea):disabled{cursor:not-allowed;opacity:.56}
+html body.mc-admin #main :is(th,td){border-color:var(--edge)!important;font-variant-numeric:tabular-nums}
+html body.mc-admin #main th{background:var(--well)!important;color:var(--iris)!important;letter-spacing:.035em}
+html body.mc-admin #main tbody tr:hover>td{background:var(--tint)!important}
+html body.mc-admin #main .admin-record>summary{cursor:pointer;border-radius:14px;padding-block:12px}
+html body.mc-admin #main .admin-record[open]>summary{background:var(--tint)!important;color:var(--ink)!important}
+html body.mc-admin #main .admin-pagination{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin:18px 0}
+html body.mc-admin #main .admin-pagination a{padding:10px 16px}
+html body.mc-admin #main .mc-form-dirty{color:var(--iris);font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+ html body.mc-admin dialog.mc-dialog[open] .mc-command-list a:nth-child(-n+5),
+ html body.mc-admin #adminNavigation .admin-nav-group[open]>ul>li:nth-child(-n+6){
+  animation:mc-menu-entry .22s var(--mc-ease) backwards;
+ }
+ html body.mc-admin :is(.mc-command-list a,.admin-nav-group>ul>li):nth-child(2){animation-delay:24ms!important}
+ html body.mc-admin :is(.mc-command-list a,.admin-nav-group>ul>li):nth-child(3){animation-delay:48ms!important}
+ html body.mc-admin :is(.mc-command-list a,.admin-nav-group>ul>li):nth-child(n+4){animation-delay:72ms!important}
+ @keyframes mc-menu-entry{from{opacity:.35;transform:translateX(-7px)}}
+ html body.mc-admin #main .mc-ops-summary-item strong{display:inline-block;transition:transform .23s var(--mc-ease)}
+ html body.mc-admin #main .mc-ops-summary-item:hover strong{transform:translateY(-3px)}
+ html body.mc-admin .mc-toast:not([hidden]){animation:silk-enter .22s ease-out}
+}
+@media(prefers-reduced-motion:reduce){
+ html body.mc-admin #main :is(button,.btn,.button):not(:disabled):active,
+ html body.mc-admin #adminNavigation .admin-nav a svg.mc-line-icon{transform:none!important}
+}

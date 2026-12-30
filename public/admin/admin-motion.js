@@ -155,7 +155,7 @@
                 currentMain.replaceChildren(...nextMain.childNodes);
             }
             body.dataset.page = nextDocument.body.dataset.page || '';
-            body.classList.remove('mobile-menu-open');
+            if (body.classList.contains('mobile-menu-open')) document.getElementById('mobileMenuButton')?.click();
             document.getElementById('mobileMenuButton')?.setAttribute('aria-expanded','false');
             currentMain.removeAttribute('aria-busy');
             syncNavigation(nextDocument);
@@ -165,7 +165,10 @@
             currentMain.focus({preventScroll:true});
             reveal(currentMain, previousY);
             await runPageScripts(currentMain);
-            if (!controller.signal.aborted) bindDetails(currentMain);
+            if (!controller.signal.aborted) {
+                bindDetails(currentMain);
+                document.dispatchEvent(new CustomEvent('mucho:section'));
+            }
         } catch (error) {
             if (controller.signal.aborted || error.name === 'AbortError') return;
             location.assign(url.href);
@@ -181,6 +184,9 @@
         const url = new URL(link.href,location.href);
         if (!isAdminSection(url)) return;
         event.preventDefault();
+        if (document.querySelector('#main .mc-form-dirty:not([hidden])') &&
+            !window.confirm('Discard unsaved changes and open this section?')) return;
+        link.closest('dialog[open]')?.close();
         navigate(url,true);
     });
 
@@ -201,7 +207,8 @@
             ], {duration:230,easing:ease});
         }
         const items = main.querySelectorAll(':scope > .head .head-title, :scope > :is(h2,.card,.table,.search,.grid,.admin-record,.mc-work-filter), :scope > .mc-ops > :is(.mc-ops-intro,.mc-ops-summary,.mc-ops-content)');
-        const targets = items.length > 1 ? [...items].slice(0,6) : [main];
+        const targets = items.length > 1 ? [...items].slice(0,6) :
+            [...main.children].filter(el => !el.matches('.head,script,style,link,[hidden]')).slice(0,5);
         targets.forEach((element,i) => animate(element, [
             {opacity:.42,transform:'translateY(9px)'},
             {opacity:1,transform:'translateY(0)'}

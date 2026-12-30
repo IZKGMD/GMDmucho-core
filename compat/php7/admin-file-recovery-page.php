@@ -93,6 +93,14 @@ body{margin:0;padding:24px;background:#10151d;color:#edf2f8;font:16px/1.5 system
 main{max-width:30rem;margin:5vh auto;padding:24px;border:1px solid #46556a;background:#1b2432}
 h1{margin-top:0;font-size:1.55rem}label{display:block;margin-top:14px}input{box-sizing:border-box;width:100%;padding:9px;font:inherit}
 button{margin-top:18px;padding:9px 14px;font:inherit}a{color:#a9d0ff}button:disabled{opacity:.6}
+body{background:radial-gradient(ellipse at 75% 15%,#423080,transparent 58%),radial-gradient(ellipse at 10% 90%,#153a52,transparent 55%),#0b0c18;min-height:100vh;box-sizing:border-box}
+main{background:#17182b;border:1px solid #494566;border-radius:22px;box-shadow:0 24px 80px #08071866}
+main:before{content:"MuchoCore";display:block;color:#b7a4ff;letter-spacing:.14em;text-transform:uppercase;font-size:12px;font-weight:700;margin-bottom:12px}
+h1{letter-spacing:-.04em}p{color:#c8c8dd}
+input{background:#101223;color:#f3f5ff;border:1px solid #494566;padding:11px 14px;border-radius:12px}
+button{background:linear-gradient(110deg,#b99eff,#96caff,#7beedb);font-weight:700;border:0;border-radius:12px;color:#151531;cursor:pointer}
+:focus-visible{outline:2px solid #b7a4ff;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){main{animation:appear .38s ease-out} @keyframes appear{from{transform:translateY(12px);opacity:.2}}}
 </style>
 <script src="<?= h($asset) ?>" defer></script>
 </head>

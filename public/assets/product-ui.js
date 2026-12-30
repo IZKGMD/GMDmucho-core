@@ -166,7 +166,8 @@
         const globalSearch=document.getElementById('globalSearchInput');
         if(event.key==='/'&&!dialog.open&&globalSearch&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable){event.preventDefault();globalSearch.focus();}
     });
-    document.querySelectorAll('.table').forEach((wrapper,index)=>{
+    const bindTables=()=>document.querySelectorAll('.table').forEach((wrapper,index)=>{
+        if(wrapper.querySelector(':scope > .mc-table-tools'))return;
         const table=wrapper.querySelector('table');
         if(!table||table.dataset.noFilter!==undefined)return;
         const rows=[...table.tBodies].flatMap(section=>[...section.rows]).filter(row=>[...row.cells].some(cell=>cell.tagName==='TD'));
@@ -180,4 +181,6 @@
         const update=()=>{let visible=0;rows.forEach(row=>{row.hidden=!matches(row.textContent,field.value);if(!row.hidden)visible++;});counter.textContent=visible+' / '+rows.length;empty.hidden=visible>0;};
         field.addEventListener('input',update);update();
     });
+    bindTables();
+    document.addEventListener('mucho:section',bindTables);
 })(globalThis);
