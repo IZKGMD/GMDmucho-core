@@ -1571,15 +1571,17 @@ else ob_start();
 <title><?=h($branding['server_name'])?> Control</title>
 <script src="/admin/admin-theme-bootstrap.js?v=1"></script>
 <link rel="stylesheet" href="/muchocore-theme.css?v=3">
-<link rel="stylesheet" href="/admin/access.css?v=3">
+<link rel="stylesheet" href="/admin/access.css?v=4">
 <script src="/muchocore-theme.js?v=5" defer></script>
 </head>
 <body class="admin-login mc-workspace" id="access" data-page="">
 <main class="admin-auth-card">
+  <script src="/admin/core-model.js?v=1" defer></script>
   <section class="prism" aria-label="MuchoCore features">
   <div class="orbit">
     <details class="explore">
       <summary aria-controls="mc-features">
+        <canvas class="core-model" hidden width="768" height="768" aria-hidden="true"></canvas>
         <svg class="mc-mark" viewBox="0 0 320 328" aria-hidden="true" fill="none" xmlns="http://www.w3.org/2000/svg">
 <defs>
 <linearGradient id="alloy0" x1="0" x2="1" y2=".6"><stop offset="0" stop-color="#8582a7"/><stop offset="0.3333333333333333" stop-color="#fcfaff"/><stop offset="0.6666666666666666" stop-color="#b5b4cb"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="alloy1" x1="0" x2="1" y2=".6"><stop offset="0" stop-color="#e3def7"/><stop offset="0.3333333333333333" stop-color="#9492b6"/><stop offset="0.6666666666666666" stop-color="#eae5ff"/><stop offset="1" stop-color="#736d9a"/></linearGradient><linearGradient id="alloy2" x1="0" x2="1" y2=".6"><stop offset="0" stop-color="#fff"/><stop offset="0.3333333333333333" stop-color="#b7b2d8"/><stop offset="0.6666666666666666" stop-color="#7d789f"/><stop offset="1" stop-color="#dcd9fa"/></linearGradient>
@@ -1619,6 +1621,7 @@ else ob_start();
 </svg>
         <span class="mc-word">Mucho<span>Core</span></span>
         <span class="mc-prompt"><span class="closed-copy">Explore features</span><span class="open-copy">Close features</span> <b aria-hidden="true">+</b></span>
+        <span class="spin-help">Drag to rotate</span>
       </summary>
       <div id="mc-features">
         <button type="button" class="feature" data-copy="Find accounts, edit profiles and manage player access." aria-pressed="true" style="--step:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6 M18 14q4 1 4 6"/></svg>Players</button>
