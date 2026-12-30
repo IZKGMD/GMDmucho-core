@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MuchoCore\Account;
 
+use MuchoCore\Admin\AdminSmtp;
 use MuchoCore\Branding\BrandingService;
 use MuchoCore\Database\Database;
 use MuchoCore\Core\Environment;
@@ -165,6 +166,16 @@ final class RecoveryController
                 '</div>';
         }
 
+        $emailRecoveryForm = AdminSmtp::configured()
+            ? '<form method="post" autocomplete="off">'
+                . '<input type="hidden" name="csrf" value="' . $this->e($this->csrfToken()) . '">'
+                . '<input type="hidden" name="action" value="request">'
+                . '<label for="identity">Username or email</label>'
+                . '<input id="identity" name="identity" type="text" maxlength="254" placeholder="For example: Player123" autocomplete="username" required>'
+                . $turnstile
+                . '<button type="submit">Send recovery link</button></form>'
+            : '<div class="hint">Email delivery is not configured. Use a backup recovery code below.</div>';
+
         $content = '
             <div class="eyebrow">ACCOUNT RECOVERY</div>
             <h1>Account recovery</h1>
@@ -172,26 +183,7 @@ final class RecoveryController
                 Recover with a verified email link or a one-time backup code.
             </p>
             ' . $this->flash($error, 'error') . '
-            <form method="post" autocomplete="off">
-                <input type="hidden" name="csrf" value="' . $this->e($this->csrfToken()) . '">
-                <input type="hidden" name="action" value="request">
-
-                <label for="identity">Username or email</label>
-                <input
-                    id="identity"
-                    name="identity"
-                    type="text"
-                    maxlength="254"
-                    placeholder="For example: Player123"
-                    autocomplete="username"
-                    required
-                >
-
-                ' . $turnstile . '
-
-                <button type="submit">Send recovery link</button>
-            </form>
-
+            ' . $emailRecoveryForm . '
             <div class="hint">
                 Email recovery links can be used once and expire after 30 minutes.
             </div>
