@@ -191,19 +191,19 @@ final readonly class RecoveryService
         string $username,
         string $link
     ): void {
-        $safeUsername = preg_replace('/[\\r\\n\\x00-\\x1F\\x7F]/', '', $username) ?? '';
+        $safeUsername = preg_replace('/[\\r\n\\x00-\\x1F\\x7F]/', '', $username) ?? '';
         $sent = AdminSmtp::send(
             $email,
             'MuchoCore account recovery',
-            "Hello, {$safeUsername}!\\n\\n"
-                . "To recover your MuchoCore account, open this link:\\n"
-                . $link . "\\n\\n"
-                . "This link is valid for 30 minutes and can only be used once.\\n"
-                . "If you did not request this recovery email, you can safely ignore it.\\n"
+            "Hello, {$safeUsername}!\n\n"
+                . "To recover your MuchoCore account, open this link:\n"
+                . $link . "\n\n"
+                . "This link is valid for 30 minutes and can only be used once.\n"
+                . "If you did not request this recovery email, you can safely ignore it.\n"
         );
 
         if (!$sent) {
             error_log('[MuchoCore Recovery] SMTP delivery failed.');
         }
     }
-}\n
+}}
