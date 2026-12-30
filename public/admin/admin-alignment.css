@@ -348,3 +348,27 @@ body.mc-admin .admin-empty{
     min-height:44px;
   }
 }
+
+/* Ambient canvas, consistent panel spacing and reliable control sizes. */
+body.mc-admin .shell{position:relative;isolation:isolate;z-index:auto}
+body.mc-admin .shell::before{
+ content:"";display:block;position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.94;
+ background:
+  radial-gradient(ellipse 52% 54% at 15% 16%,rgba(126,103,255,.44),transparent 72%),
+  radial-gradient(ellipse 48% 50% at 86% 16%,rgba(46,174,205,.30),transparent 74%),
+  radial-gradient(ellipse 54% 56% at 63% 86%,rgba(158,76,205,.27),transparent 75%);
+ filter:blur(20px);mix-blend-mode:screen;
+ animation:mc-admin-canvas-flow 34s ease-in-out infinite alternate;
+}
+body.mc-admin .shell>aside{z-index:50}
+body.mc-admin .shell>main{position:relative;z-index:1;min-width:0;background:transparent!important}
+@keyframes mc-admin-canvas-flow{
+ 0%{background-position:0% 0%,100% 0%,50% 100%}
+ 100%{background-position:20% 12%,80% 16%,62% 84%}
+}
+body.mc-admin .shell>main :is(.card,.table,.admin-record,.mc-work-filter,.mc-ops-panel,.rating-layout,.mc-database-layout){box-sizing:border-box;min-width:0}
+body.mc-admin .shell>main :is(.mc-ops-content,.mc-ops-feeds,.mc-ops-rail,.mc-ops-queue){gap:16px}
+body.mc-admin .shell>main form :is(input:not([type=hidden]),select,textarea){box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;vertical-align:middle}
+body.mc-admin .shell>main form :is(button,.btn,.button){min-height:42px;vertical-align:middle}
+html[data-theme="light"] body.mc-admin .shell::before{opacity:.22;filter:blur(38px);mix-blend-mode:multiply}
+@media(prefers-reduced-motion:reduce){body.mc-admin .shell::before{animation:none!important}}

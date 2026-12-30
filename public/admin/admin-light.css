@@ -512,3 +512,53 @@ html[data-theme="light"] body.mc-admin.mc-compact .mc-ops-section-head{
 @media(prefers-reduced-motion:reduce){
  html[data-theme="light"] body.mc-admin :is(button,.btn,.rating-row){transition:none}
 }
+
+/* Smooth navigation and reliable form targets. */
+@keyframes mc-page-out-soft{to{opacity:.35;transform:translateY(-2px)}}
+@keyframes mc-page-in-soft{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+::view-transition-group(mc-admin-main){animation-duration:220ms!important;animation-timing-function:cubic-bezier(.2,.8,.2,1)!important}
+::view-transition-old(mc-admin-main){animation:mc-page-out-soft 140ms ease-out both!important}
+::view-transition-new(mc-admin-main){animation:mc-page-in-soft 220ms cubic-bezier(.2,.8,.2,1) both!important}
+body.mc-admin .admin-nav a:hover,body.mc-admin .mc-database-list a:hover{transform:none!important}
+body.admin-login.mc-workspace{background:linear-gradient(125deg,#090c14 0%,#17152f 25%,#102535 50%,#211635 75%,#090c14 100%)!important;background-size:320% 320%!important;animation:mc-auth-bg-flow 24s ease-in-out infinite!important}
+@keyframes mc-auth-bg-flow{0%,100%{background-position:0% 50%}50%{background-position:100% 48%}}
+body.admin-login.mc-workspace .admin-auth-card{animation:mc-auth-card-in 420ms cubic-bezier(.2,.8,.2,1) both;}
+@keyframes mc-auth-card-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+body.admin-login.mc-workspace .admin-auth-card .admin-auth-field{margin:16px 0!important}
+body.admin-login.mc-workspace .admin-auth-card .admin-auth-field label{display:inline-flex;align-items:center;min-height:34px;padding:3px 0;cursor:text}
+body.admin-login.mc-workspace .admin-auth-card .admin-auth-field input{position:relative;z-index:1;display:block;width:100%;min-width:0;max-width:100%;min-height:50px;margin:5px 0 0;padding:12px 14px;line-height:1.35;pointer-events:auto!important;touch-action:manipulation}
+body.admin-login.mc-workspace .admin-auth-card :is(button,input,select,a){position:relative;z-index:1;pointer-events:auto!important}
+body.admin-login.mc-workspace .admin-auth-card :is(button,#normalSignInButton){width:100%;min-height:52px;padding:12px 16px;touch-action:manipulation;cursor:pointer}
+body.admin-login.mc-workspace .admin-auth-card #normalSignInButton{transition:transform 160ms ease,box-shadow 180ms ease,filter 180ms ease!important}
+body.admin-login.mc-workspace .admin-auth-card #normalSignInButton:hover{transform:translateY(-1px)!important;filter:brightness(1.06)}
+body.admin-login.mc-workspace .admin-auth-card :is(input,select):focus-visible{outline:3px solid color-mix(in srgb,var(--mc-accent) 70%,white)!important;outline-offset:2px!important}
+body.admin-login.mc-workspace .admin-interface-switch a{display:inline-flex;align-items:center;min-height:40px;padding:6px 8px}
+@media(prefers-reduced-motion:reduce){body.admin-login.mc-workspace{animation:none!important;background-position:50% 50%!important}body.admin-login.mc-workspace .admin-auth-card{animation:none!important}::view-transition-group(mc-admin-main),::view-transition-old(mc-admin-main),::view-transition-new(mc-admin-main){animation:none!important}}
+
+
+/* Subtle ambient canvas for the admin workspace. */
+body.mc-admin{
+ --mc-admin-glow-a:color-mix(in srgb,var(--mc-accent) 20%,transparent);
+ --mc-admin-glow-b:color-mix(in srgb,#49b9d1 11%,transparent);
+ --mc-admin-glow-c:color-mix(in srgb,#7866ff 12%,transparent);
+ background-color:var(--mc-bg)!important;
+ background-image:
+  radial-gradient(ellipse 58% 48% at 12% 5%,var(--mc-admin-glow-a) 0%,transparent 76%),
+  radial-gradient(ellipse 48% 42% at 92% 23%,var(--mc-admin-glow-b) 0%,transparent 78%),
+  radial-gradient(ellipse 62% 48% at 52% 100%,var(--mc-admin-glow-c) 0%,transparent 78%),
+  linear-gradient(135deg,var(--mc-bg) 0%,color-mix(in srgb,var(--mc-bg) 94%,var(--mc-accent)) 52%,var(--mc-bg) 100%)!important;
+ background-size:150% 150%!important;
+ background-attachment:fixed!important;
+ animation:mc-admin-aurora 32s ease-in-out infinite!important;
+}
+body.mc-admin .shell>main{background:transparent!important}
+@keyframes mc-admin-aurora{
+ 0%,100%{background-position:0% 0%}
+ 50%{background-position:100% 80%}
+}
+html[data-theme="light"] body.mc-admin{
+ --mc-admin-glow-a:color-mix(in srgb,var(--mc-accent) 8%,transparent);
+ --mc-admin-glow-b:color-mix(in srgb,#4c9eac 5%,transparent);
+ --mc-admin-glow-c:color-mix(in srgb,#7464af 5%,transparent);
+}
+@media(prefers-reduced-motion:reduce){body.mc-admin{animation:none!important;background-position:50% 50%!important}}

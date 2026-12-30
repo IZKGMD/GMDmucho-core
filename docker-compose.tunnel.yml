@@ -17,6 +17,9 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:2026.9.1
     restart: unless-stopped
+    network_mode: host
+    extra_hosts:
+      - "caddy:127.0.0.1"
     # Keep cloudflared as PID 1. The runtime token stays in a host-side
     # file and is referenced through cloudflared's TUNNEL_TOKEN_FILE option.
     environment:
@@ -25,9 +28,9 @@ services:
       - tunnel
       - --no-autoupdate
       - --protocol
-      - http2
+      - quic
       - --metrics
-      - 0.0.0.0:20241
+      - 127.0.0.1:20241
       - run
     volumes:
       - type: bind

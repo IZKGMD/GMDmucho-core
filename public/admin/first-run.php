@@ -190,21 +190,37 @@ function muchoAdminFirstRun(PDO $db, string $rootDir, bool $https, bool $already
 <meta name="robots" content="noindex,nofollow">
 <title><?= $escape($copy['title']) ?></title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;accent-color:#a99aff}
 *{box-sizing:border-box}
-body{min-height:100vh;margin:0;padding:24px;display:grid;place-items:center;background:radial-gradient(ellipse at 18% 5%,#24305b 0,transparent 42%),#090c14;color:#edf2ff}
-main{width:min(480px,100%);padding:30px;border:1px solid #2c3752;border-radius:22px;background:#101624;box-shadow:0 24px 65px #0005}
-mark{display:inline-block;padding:7px 11px;border-radius:9px;background:#252d52;color:#cbd7ff;font-size:11px;font-weight:850;letter-spacing:.11em}
-h1{margin:16px 0 9px;font-size:26px;line-height:1.2}
-p{color:#a4b0c5;line-height:1.55;font-size:14px}
-label{display:block;margin-top:17px;margin-bottom:6px;color:#c4d1e4;font-size:13px;font-weight:650}
-input{width:100%;padding:12px 13px;border:1px solid #35415b;border-radius:11px;background:#080d17;color:#fff;font-size:15px}
-input:focus{outline:2px solid #8b8bff;outline-offset:1px}
-button{margin-top:23px;width:100%;padding:13px;border:0;border-radius:12px;background:#8578ff;color:white;font-size:15px;font-weight:750;cursor:pointer}
+html{min-height:100%;background:#090c14}
+body{position:relative;isolation:isolate;min-height:100vh;margin:0;padding:24px;display:grid;place-items:center;overflow-x:hidden;background:linear-gradient(125deg,#090c14 0%,#17152f 24%,#102535 49%,#211635 74%,#090c14 100%);background-size:320% 320%;animation:backgroundFlow 22s ease-in-out infinite;color:#edf2ff}
+main{position:relative;width:min(480px,100%);padding:clamp(22px,6vw,32px);border:1px solid #53618b88;border-radius:22px;background:linear-gradient(145deg,#141b2bef,#101624ef 55%,#17172bef);box-shadow:0 24px 70px #0007,0 0 42px #8177ff18;animation:cardEnter .65s cubic-bezier(.2,.8,.2,1) both}
+mark{display:inline-flex;align-items:center;min-height:32px;padding:7px 12px;border-radius:9px;background:#252d52;color:#d4dcff;font-size:11px;font-weight:850;letter-spacing:.11em;animation:badgeGlow 4s ease-in-out infinite}
+h1{margin:16px 0 9px;font-size:26px;line-height:1.2;letter-spacing:-.02em}
+p{color:#aebbd2;line-height:1.55;font-size:14px}
+label{display:block;margin:19px 0 7px;color:#cbd6e9;font-size:13px;font-weight:650;cursor:text}
+input:not([type=hidden]){display:block;width:100%;min-height:50px;margin:0;padding:12px 14px;border:1px solid #465574;border-radius:12px;background:#080d17;color:#fff;font:inherit;font-size:15px;line-height:1.35;box-shadow:inset 0 1px 3px #0005;transition:border-color .2s ease,box-shadow .2s ease,background-color .2s ease;pointer-events:auto}
+input:not([type=hidden]):hover{border-color:#7885b0;background:#0b1120}
+input:not([type=hidden]):focus-visible{outline:3px solid #9c91ff;outline-offset:2px;border-color:#aaa0ff;box-shadow:0 0 0 5px #8b8bff24}
+button{display:block;width:100%;min-height:52px;margin-top:22px;padding:13px 16px;border:1px solid #b5aaff44;border-radius:12px;background:linear-gradient(110deg,#7468f3,#9a76ff,#6c8cff);background-size:180% 100%;color:#fff;font:inherit;font-size:15px;font-weight:750;cursor:pointer;touch-action:manipulation;box-shadow:0 8px 20px #7468f344;transition:transform .18s ease,box-shadow .18s ease,filter .18s ease,background-position .35s ease}
+button:hover{transform:translateY(-2px);background-position:100% 0;box-shadow:0 12px 26px #7468f355;filter:brightness(1.08)}
+button:active{transform:translateY(0) scale(.99);box-shadow:0 4px 12px #7468f344}
+button:focus-visible{outline:3px solid #d5ceff;outline-offset:3px}
 .alert{padding:12px 14px;border-radius:10px;background:#321b25;border:1px solid #704257;color:#ffd1da}
-small{color:#7e8da6;font-size:12px;line-height:1.5}
-footer{margin-top:23px;padding-top:16px;border-top:1px solid #293348;color:#77849b;font-size:12px}
-a{color:#b1baff}
+details{margin-top:16px;padding:0 13px 13px;border:1px solid #384663;border-radius:12px;background:#0c1320aa}
+details summary{display:flex;align-items:center;min-height:48px;margin:0 -13px;padding:10px 13px;border-radius:12px;color:#dce4ff;font-size:14px;font-weight:700;cursor:pointer;touch-action:manipulation;transition:background .2s ease,color .2s ease}
+details summary:hover{background:#ffffff0b;color:#fff}
+details[open] summary{border-bottom:1px solid #ffffff12}
+code{padding:2px 5px;border-radius:5px;background:#242a40;color:#d5ceff}
+small{color:#8e9bb2;font-size:12px;line-height:1.5}
+footer{margin-top:23px;padding-top:16px;border-top:1px solid #293348;color:#8490a6;font-size:12px}
+a{color:#c3caff;text-decoration-thickness:1px;text-underline-offset:3px}
+a:hover{color:#fff}
+@keyframes backgroundFlow{0%,100%{background-position:0% 50%}50%{background-position:100% 48%}}
+@keyframes cardEnter{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes badgeGlow{0%,100%{box-shadow:0 0 0 #9c91ff00}50%{box-shadow:0 0 22px #9c91ff20}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+@media(max-width:520px){body{padding:16px}main{border-radius:18px}h1{font-size:24px}}
 </style>
 </head>
 <body>
@@ -215,6 +231,19 @@ a{color:#b1baff}
 <?php if ($notice !== ''): ?>
 <p class="alert" role="alert"><?= $escape($notice) ?></p>
 <?php if ($error !== ''): ?><p class="alert" role="alert"><?= $escape($error) ?></p><?php endif; ?>
+<?php if ($allowed && !$authorized): ?>
+<details style="margin-top:16px">
+<summary>Activate with the private link key</summary>
+<p>Copy the text after <code>#setup=</code> from your private setup link and paste it here.</p>
+<form method="post" action="/admin/?lang=<?= $escape($language) ?>" autocomplete="off">
+<input type="hidden" name="action" value="activate">
+<input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
+<label for="setup_key">Private setup key</label>
+<input id="setup_key" name="setup_key" type="password" minlength="10" maxlength="512" required>
+<button type="submit">Activate setup link</button>
+</form>
+</details>
+<?php endif; ?>
 <?php else: ?>
 <p><?= $escape($copy['introduction']) ?></p>
 <?php if ($error !== ''): ?><p class="alert" role="alert"><?= $escape($error) ?></p><?php endif; ?>

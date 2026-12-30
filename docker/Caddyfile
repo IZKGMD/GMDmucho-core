@@ -123,7 +123,9 @@
     }
     handle @muchogdps_deploy_api {
         rewrite * /deploy.php
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
 
     @muchogdps_deploy_root {
@@ -205,29 +207,41 @@
     # Native GD 2.209 news: explicit paths take priority over the content CDN proxy.
     handle /gd-content/news/news.dat {
         rewrite * /news/news.dat.php
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
     handle /gd-content/news/news_version.txt {
         rewrite * /news/version.php
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
     # Also make the same wire-format data available for isolated testing.
     handle /news/news.dat {
         rewrite * /news/news.dat.php
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
     handle /news/news_version.txt {
         rewrite * /news/version.php
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
 
     handle /gd-content/news/mcnews_*.jpg {
         rewrite * /news/image.php?file={path}
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
     handle /news/mcnews_*.jpg {
         rewrite * /news/image.php?file={path}
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
 
     # Preserve the official Music Library, SFX and other asset downloads when
@@ -265,7 +279,9 @@
     @client_recovery path /database/accounts/lostusername.php /database/accounts/lostpassword.php
     handle @client_recovery {
         rewrite * /api/api/accounts/lostusername.php
-        php_fastcgi app:9000
+        php_fastcgi app:9000 {
+            env HTTPS on
+        }
     }
 
     # The game API remains available over HTTP for legacy clients,
@@ -295,6 +311,8 @@
     @hidden path /.env* /.git/* /composer.json /composer.lock /config/* /src/* /tests/* /storage/*
     respond @hidden 404
 
-    php_fastcgi app:9000
+    php_fastcgi app:9000 {
+            env HTTPS on
+        }
     file_server
 }

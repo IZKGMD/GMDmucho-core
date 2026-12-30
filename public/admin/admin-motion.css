@@ -50,3 +50,8 @@ body.mc-admin,body.admin-login.mc-workspace{transition:background-color 300ms,co
 html.mc-theme-changing body.mc-admin .shell>main{view-transition-name:none}
 html.mc-theme-changing::view-transition-old(root){display:block;animation:mc-backdrop-in 300ms ease reverse both}
 html.mc-theme-changing::view-transition-new(root){animation:mc-backdrop-in 300ms ease both}
+
+/* refined page transition overrides */
+::view-transition-group(mc-admin-main){animation-duration:220ms!important}
+::view-transition-old(mc-admin-main){animation:mc-page-out-soft 140ms ease-out both!important}
+::view-transition-new(mc-admin-main){animation:mc-page-in-soft 220ms cubic-bezier(.2,.8,.2,1) both!important}
