@@ -1571,12 +1571,87 @@ else ob_start();
 <title><?=h($branding['server_name'])?> Control</title>
 <script src="/admin/admin-theme-bootstrap.js?v=1"></script>
 <link rel="stylesheet" href="/muchocore-theme.css?v=3">
-<link rel="stylesheet" href="/admin/access.css?v=2">
+<link rel="stylesheet" href="/admin/access.css?v=3">
 <script src="/muchocore-theme.js?v=5" defer></script>
 </head>
 <body class="admin-login mc-workspace" id="access" data-page="">
 <main class="admin-auth-card">
-  <div class="art" aria-hidden="true"></div>
+  <section class="prism" aria-label="MuchoCore features">
+  <div class="orbit">
+    <details class="explore">
+      <summary aria-controls="mc-features">
+        <svg class="mc-mark" viewBox="0 0 320 328" aria-hidden="true" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="alloy0" x1="0" x2="1" y2=".6"><stop offset="0" stop-color="#8582a7"/><stop offset="0.3333333333333333" stop-color="#fcfaff"/><stop offset="0.6666666666666666" stop-color="#b5b4cb"/><stop offset="1" stop-color="#ffffff"/></linearGradient><linearGradient id="alloy1" x1="0" x2="1" y2=".6"><stop offset="0" stop-color="#e3def7"/><stop offset="0.3333333333333333" stop-color="#9492b6"/><stop offset="0.6666666666666666" stop-color="#eae5ff"/><stop offset="1" stop-color="#736d9a"/></linearGradient><linearGradient id="alloy2" x1="0" x2="1" y2=".6"><stop offset="0" stop-color="#fff"/><stop offset="0.3333333333333333" stop-color="#b7b2d8"/><stop offset="0.6666666666666666" stop-color="#7d789f"/><stop offset="1" stop-color="#dcd9fa"/></linearGradient>
+<radialGradient id="violet"><stop stop-color="#ac4fff"/><stop offset="1" stop-color="#1b103d"/></radialGradient>
+<filter id="lit" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<g class="mc-crystal">
+<circle cx="160" cy="164" r="52" fill="url(#violet)" filter="url(#lit)"/>
+<path d="M160 119L199 141V186L160 209L121 186V141Z" fill="#9d54ff" stroke="white" stroke-width="2"/>
+<path d="M121 141L160 119 199 141 160 164Z" fill="#fff"/><path d="M160 164L199 141V186L160 209Z" fill="#6e31ff"/>
+<path d="M121 141L160 164 199 141M160 164V209" stroke="#fff" stroke-width="3"/>
+</g>
+<g class="mc-face lid"><g transform="matrix(1.2 -.69 1.2 .69 40 95)" stroke-linejoin="round">
+<rect width="100" height="100" rx="3" fill="url(#violet)" stroke="#33225b" stroke-width="4"/>
+<path d="M0 0H100V37H76V22H23V78H76V62H47V42H100V100H0Z" fill="#341864" stroke="#bf59ff" stroke-width="11" filter="url(#lit)"/>
+<path d="M0 0H100V37H76V22H23V78H76V62H47V42H100V100H0Z" stroke="#f59bff" stroke-width="5"/>
+<path d="M0 0H100V37H76V22H23V78H76V62H47V42H100V100H0Z" stroke="#473c73" stroke-width="3.8" fill="#4a3e70"/>
+<path d="M0 0H100V37H76V22H23V78H76V62H47V42H100V100H0Z" fill="url(#alloy0)" stroke="#faf9ff" stroke-width="1.15" transform="translate(0 -1.6)"/>
+<path d="M2 98V2H98" stroke="#fff" stroke-opacity=".46"/>
+</g></g>
+<g class="mc-face left"><g transform="matrix(1.2 .69 0 1.38 40 95)" stroke-linejoin="round">
+<rect width="100" height="100" rx="3" fill="url(#violet)" stroke="#33225b" stroke-width="4"/>
+<path d="M0 100V0H21L50 40L79 0H100V100H77V41L50 78L23 41V100Z" fill="#341864" stroke="#bf59ff" stroke-width="11" filter="url(#lit)"/>
+<path d="M0 100V0H21L50 40L79 0H100V100H77V41L50 78L23 41V100Z" stroke="#f59bff" stroke-width="5"/>
+<path d="M0 100V0H21L50 40L79 0H100V100H77V41L50 78L23 41V100Z" stroke="#473c73" stroke-width="3.8" fill="#4a3e70"/>
+<path d="M0 100V0H21L50 40L79 0H100V100H77V41L50 78L23 41V100Z" fill="url(#alloy1)" stroke="#faf9ff" stroke-width="1.15" transform="translate(0 -1.6)"/>
+<path d="M2 98V2H98" stroke="#fff" stroke-opacity=".46"/>
+</g></g>
+<g class="mc-face right"><g transform="matrix(1.2 -.69 0 1.38 160 164)" stroke-linejoin="round">
+<rect width="100" height="100" rx="3" fill="url(#violet)" stroke="#33225b" stroke-width="4"/>
+<path d="M0 0H100V40H77V22H23V78H77V60H100V100H0Z" fill="#341864" stroke="#bf59ff" stroke-width="11" filter="url(#lit)"/>
+<path d="M0 0H100V40H77V22H23V78H77V60H100V100H0Z" stroke="#f59bff" stroke-width="5"/>
+<path d="M0 0H100V40H77V22H23V78H77V60H100V100H0Z" stroke="#473c73" stroke-width="3.8" fill="#4a3e70"/>
+<path d="M0 0H100V40H77V22H23V78H77V60H100V100H0Z" fill="url(#alloy2)" stroke="#faf9ff" stroke-width="1.15" transform="translate(0 -1.6)"/>
+<path d="M2 98V2H98" stroke="#fff" stroke-opacity=".46"/>
+</g></g>
+</svg>
+        <span class="mc-word">Mucho<span>Core</span></span>
+        <span class="mc-prompt"><span class="closed-copy">Explore features</span><span class="open-copy">Close features</span> <b aria-hidden="true">+</b></span>
+      </summary>
+      <div id="mc-features">
+        <button type="button" class="feature" data-copy="Find accounts, edit profiles and manage player access." aria-pressed="true" style="--step:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-12 0v2 M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3 0 6 M18 14q4 1 4 6"/></svg>Players</button>
+        <button type="button" class="feature" data-copy="Review uploaded levels and manage their publication." aria-pressed="false" style="--step:1"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5"/></svg>Levels</button>
+        <button type="button" class="feature" data-copy="Set difficulty and award stars to community levels." aria-pressed="false" style="--step:2"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l3 7 7 .5-5.3 5 1.5 7-6.2-3.8-6.2 3.8 1.5-7L2 9.5 9 9z"/></svg>Ratings</button>
+        <button type="button" class="feature" data-copy="Manage tracks and review song submissions." aria-pressed="false" style="--step:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17V5l12-3v14 M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0 M21 16a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0"/></svg>Music</button>
+        <button type="button" class="feature" data-copy="Publish announcements for players in the game." aria-pressed="false" style="--step:1"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h13v15q0 2 2 2H5q-2 0-2-2V4z M17 9h4v10q0 2-2 2 M7 9h6 M7 13h6 M7 17h3"/></svg>News</button>
+        <button type="button" class="feature" data-copy="Manage administrator roles and account security." aria-pressed="false" style="--step:2"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l9 4v6q-1 6-9 10-8-4-9-10V6z M9 12l2 2 5-5"/></svg>Access</button>
+        <p aria-live="polite">Find accounts, edit profiles and manage player access.</p>
+      </div>
+    </details>
+  </div>
+</section>
+<script>
+(() => {
+    const panel = document.querySelector('.explore');
+    const features = panel.querySelectorAll('.feature');
+    const copy = panel.querySelector('p');
+    features.forEach(button => button.addEventListener('click', () => {
+        features.forEach(item => item.setAttribute('aria-pressed',String(item === button)));
+        copy.textContent = button.dataset.copy;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches && copy.animate) {
+            copy.animate([{opacity:.25,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:180});
+        }
+    }));
+    panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+            panel.open = false;
+            panel.querySelector('summary').focus();
+        }
+    });
+})();
+</script>
   <div class="entry">
   <header><?php adminBrand($branding['server_name']); ?></header>
   <h1>Sign in</h1>
