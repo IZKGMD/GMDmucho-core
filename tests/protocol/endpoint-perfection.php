@@ -284,6 +284,9 @@ foreach ($reference['routes'] as $entry) {
         endpointGateFail("reference route status changed for {$path}; review compatibility snapshot");
     }
 }
+if ($routed !== 127 || count($referencePaths) !== 127) {
+    endpointGateFail('stable reference requires all 127 pinned routes');
+}
 endpointGatePass($routed . '/' . count($referencePaths) . ' pinned MegaSa1nt paths mapped (route presence only)');
 
 endpointGatePass(count($contracts) . ' endpoint contracts validated');

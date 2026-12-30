@@ -160,8 +160,11 @@ try {
 
     $router = new Router();
     $path = strtolower($router->normalizePath($request->path));
-    if (in_array($path, ['/restoregjitems', '/getgjsongusage'], true)) {
+    if (in_array($path, ['/restoregjitems', '/getgjsongusage', '/activate'], true)) {
         header('Cache-Control: private, no-store');
+        if ($path === '/activate') {
+            header('Referrer-Policy: no-referrer');
+        }
     }
     // Staging-only metadata for the native private-message upload path.
     // This runs before rate-limit inspection, so a pre-handler denial can

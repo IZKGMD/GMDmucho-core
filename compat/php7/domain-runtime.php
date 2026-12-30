@@ -53,6 +53,10 @@ function mucho7_domain_handle(PDO $db,$uri,$method,$post,$settings,$root)
     mucho7_domain_configure($settings,$root,$db);
     $GLOBALS['mucho7_domain_read_only']=empty($settings['enable_writes']);
     $path=(new \MuchoCore\Routing\Router())->normalizePath($uri);
+    if(in_array($path,array('/activate','/restoregjitems','/getgjsongusage'),true)&&!headers_sent()){
+        header('Cache-Control: private, no-store');
+        if($path==='/activate')header('Referrer-Policy: no-referrer');
+    }
     $plain=preg_replace('/(?:19|20|21|211|22)$/','',$path);
     $public=array('/health','/checkifserveronline','/getaccounturl','/getcustomcontenturl','/getgjlevels','/downloadgjlevel',
         '/getgjusers','/getgjusersearch','/getgjuserinfo','/getgjscores','/getgjsonginfo','/getgjcomments','/getgjaccountcomments',
@@ -60,7 +64,7 @@ function mucho7_domain_handle(PDO $db,$uri,$method,$post,$settings,$root)
     if(empty($settings['enable_accounts'])&&!in_array($plain,$public,true))return \MuchoCore\Http\Response::text('-1');
     if($plain==='/backupgjaccount'&&isset($post['saveData'])&&(!is_string($post['saveData'])||strlen($post['saveData'])>8*1024*1024))return \MuchoCore\Http\Response::text('-1');
     if($plain==='/registergjaccount'&&(empty($settings['enable_registration'])||is_file($root.'/config/registrations-disabled.flag')))return \MuchoCore\Http\Response::text('-1');
-    $read=($path==='/extensions/creator-events'&&strtoupper($method)==='GET')||in_array($plain,$public,true)||in_array($plain,array('/logingjaccount','/syncgjaccount','/getgjmessages','/downloadgjmessage',
+    $read=($path==='/extensions/creator-events'&&strtoupper($method)==='GET')||in_array($plain,$public,true)||in_array($plain,array('/logingjaccount','/restoregjitems','/syncgjaccount','/getgjmessages','/downloadgjmessage',
         '/getgjfriendrequests','/getgjuserlist','/getgjthreads','/getgjthreadmessages','/getgjthreadmembers','/getgjthreadinvites',
         '/searchgjthreadmessages','/getgjfollowing','/syncgjfollowing','/getgjnotifications','/getgjeditorsounds','/downloadgjeditorsound',
         '/getgjdeathdata','/getgjlevelcontrols','/getlevelrateinfo'),true);

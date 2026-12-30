@@ -50,6 +50,24 @@ final class ModerationController
             return Response::text('-1');
         }
     }
+    public function rateDifficulty(Request $request): Response
+    {
+        if (strtoupper($request->method) !== 'POST') {
+            return Response::text('-1');
+        }
+        try {
+            $this->service->rateDifficulty(
+                $request->postInt('accountID'),
+                $request->gdCredential(),
+                $request->postInt('levelID'),
+                $request->postInt('rating', -999)
+            );
+            return Response::text('1');
+        } catch (Throwable $error) {
+            return Response::text('-1');
+        }
+    }
+
     public function rateDemon(Request $request): Response
     {
         $accountId = $request->postInt('accountID');

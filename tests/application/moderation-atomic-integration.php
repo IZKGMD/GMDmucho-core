@@ -61,6 +61,29 @@ try {
     ratingCheck($failed && $scalar('SELECT stars FROM levels WHERE level_id=2')===10,'regular moderator cannot apply direct star rate');
     $service->suggestStars(2,'pass-2',2,7,1,0);
     ratingCheck($scalar('SELECT COUNT(*) FROM moderation_suggestions')===1 && $scalar('SELECT stars FROM levels WHERE level_id=2')===10,'regular moderator suggestion remains non-mutating');
+    $controller = new \MuchoCore\Moderation\ModerationController($service);
+    $call = static function (array $post, string $method = 'POST') use ($controller): string {
+        return $controller->rateDifficulty(new \MuchoCore\Http\Request($method,'/rateGJLevel.php',[],$post,[]))->body;
+    };
+    $valid = ['accountID'=>'3','gjp'=>'pass-3','levelID'=>'1','rating'=>'2'];
+    ratingCheck($call($valid)==='1','legacy direct difficulty returns success');
+    ratingCheck($scalar('SELECT difficulty FROM levels WHERE level_id=1')===20 &&
+        $scalar('SELECT stars FROM levels WHERE level_id=1')===5 &&
+        $scalar('SELECT creator_points FROM profiles WHERE account_id=1')===2,
+        'legacy difficulty preserves stars and creator points');
+    ratingCheck($call(array_replace($valid,['rating'=>'6']))==='1' &&
+        $scalar('SELECT demon FROM levels WHERE level_id=1')===1,'legacy demon flag');
+    ratingCheck($call(array_replace($valid,['rating'=>'7']))==='1' &&
+        $scalar('SELECT auto_level FROM levels WHERE level_id=1')===1 &&
+        $scalar('SELECT demon FROM levels WHERE level_id=1')===0,'legacy auto flag');
+    ratingCheck($call(array_replace($valid,['accountID'=>'2','gjp'=>'pass-2']))==='-1','ordinary moderator cannot directly change difficulty');
+    ratingCheck($call(array_replace($valid,['rating'=>'99']))==='-1','invalid difficulty denied');
+    ratingCheck($call(array_replace($valid,['levelID'=>'999']))==='-1','missing level denied');
+    ratingCheck($call($valid,'GET')==='-1','non-POST mutation denied');
+    ratingCheck($call(array_replace($valid,['gjp'=>'wrong']))==='-1','invalid credential denied');
+    $db->exec("CREATE TRIGGER reject_log BEFORE INSERT ON moderation_logs FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='audit fixture'");
+    ratingCheck($call($valid)==='-1' && $scalar('SELECT auto_level FROM levels WHERE level_id=1')===1,
+        'legacy difficulty rolls back on audit failure');
     echo "MUCHOCORE_MODERATION_ATOMIC_OK\n";
 } finally {
     $server->exec('DROP DATABASE IF EXISTS '.$name);

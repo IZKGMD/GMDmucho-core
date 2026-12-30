@@ -69,6 +69,24 @@ final class ModerationService
         });
         $this->invalidateCache();
     }
+    public function rateDifficulty(int $accountId, string $credential, int $levelId, int $rating)
+    {
+        if ($levelId <= 0 || !in_array($rating, [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7], true)) {
+            throw new RuntimeException('Invalid legacy difficulty.');
+        }
+        $this->auth->authenticate($accountId, $credential);
+        $this->repository->atomic(function () use ($accountId, $levelId, $rating) {
+            if (!in_array($this->repository->getAccountRole($accountId), self::DIRECT_RATE_ROLES, true)) {
+                throw new RuntimeException('Direct rate permission required.');
+            }
+            if (!$this->repository->applyLegacyDifficulty($levelId, $rating)) {
+                throw new RuntimeException('Level not found.');
+            }
+            $this->repository->logAction($accountId, $levelId, 'DIFFICULTY_RATE_APPLIED', ['rating' => $rating]);
+        });
+        $this->invalidateCache();
+    }
+
     public function rateDemon(int $accountId, string $gjp, int $levelId, int $rating)
     {
         $this->auth->authenticate($accountId, $gjp);

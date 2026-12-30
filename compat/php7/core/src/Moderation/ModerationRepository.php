@@ -51,7 +51,7 @@ final class ModerationRepository
              WHERE a.account_id=:id
                AND is_active=1
                AND is_banned=0
-             LIMIT 1');
+             LIMIT 1' . ($this->pdo->inTransaction() ? ' FOR UPDATE' : ''));
         $this->execute($q, ['id' => $accountId]);
         return strtolower((string) ($q->fetchColumn() ?: 'user'));
     }
@@ -152,6 +152,34 @@ final class ModerationRepository
         $this->recalculateCreatorPoints($author);
         return $author;
     }
+    public function applyLegacyDifficulty(int $levelId, int $rating): bool
+    {
+        // Legacy selector values and explicit search-protocol special values.
+        $states = [
+            -3 => [50, 1, 0], -2 => [50, 0, 1], -1 => [0, 0, 0],
+            0 => [0, 0, 0], 1 => [10, 0, 0], 2 => [20, 0, 0],
+            3 => [30, 0, 0], 4 => [40, 0, 0], 5 => [50, 0, 0],
+            6 => [50, 0, 1], 7 => [50, 1, 0],
+        ];
+        if (!isset($states[$rating]) || $this->author($levelId) === null) {
+            return false;
+        }
+        list($difficulty, $auto, $demon) = $states[$rating];
+        $q = $this->pdo->prepare(
+            'UPDATE levels SET
+                demon_difficulty=CASE WHEN :keep_demon=1 AND demon=1 AND custom_difficulty=0
+                    THEN demon_difficulty ELSE 0 END,
+                custom_difficulty=0, difficulty=:difficulty, auto_level=:auto,
+                demon=:demon, updated_at=NOW()
+             WHERE level_id=:id AND is_deleted=0'
+        );
+        $this->execute($q, [
+            'keep_demon' => $demon, 'difficulty' => $difficulty,
+            'auto' => $auto, 'demon' => $demon, 'id' => $levelId,
+        ]);
+        return true;
+    }
+
     public function applyDemonDifficulty(int $levelId, int $rating): bool
     {
         $difficulty = (function () use (&$rating) {

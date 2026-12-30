@@ -40,6 +40,13 @@ jobs:
       - name: Verify authenticated submission and restore
         if: success() || failure()
         run: php tests/application/user-info-submission-integration.php
+      - name: Verify legacy difficulty and activation (PHP 8 and compiled PHP 7)
+        if: success() || failure()
+        run: |
+          php tests/application/moderation-atomic-integration.php
+          php tests/application/moderation-atomic-integration.php --compiled
+          php tests/application/account-activation-integration.php
+          php tests/application/account-activation-integration.php --compiled
 
   validate:
     runs-on: ubuntu-latest

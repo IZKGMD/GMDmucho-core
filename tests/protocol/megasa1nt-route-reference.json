@@ -16,7 +16,7 @@
     {
       "path": "/accounts/activate.php",
       "canonical": "/activate",
-      "status": "intentionally-unsupported"
+      "status": "routed"
     },
     {
       "path": "/accounts/backupGJAccount.php",
@@ -446,7 +446,7 @@
     {
       "path": "/rateGJLevel.php",
       "canonical": "/rategjlevel",
-      "status": "pending-native-fixture"
+      "status": "routed"
     },
     {
       "path": "/rateGJStars20.php",

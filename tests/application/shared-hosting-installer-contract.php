@@ -189,7 +189,10 @@ foreach ([
     'registration rejects unverified visitors' => str_contains($wizard, 'elseif (!$authorized)'),
     'activation strips fragment from history' => str_contains($wizard, 'history.replaceState'),
     'activation only via POST' => str_contains($wizard, "\$action === 'activate'"),
-    'no visible setup-key field' => !str_contains($wizard, '<input id="setup_key"'),
+    'manual setup key is password-only and session-gated' =>
+        str_contains($wizard, '<input id="setup_key" name="setup_key" type="password"')
+        && str_contains($wizard, 'if ($allowed && !$authorized)')
+        && !str_contains($wizard, 'name="setup_key" value='),
     'shared installer creates fresh owner once' =>
         str_contains($installer, 'FirstRunSetup::createOwner($pdo, $adminUser, $adminPass)')
         && str_contains($installer, 'if ($tableCount === 0)')

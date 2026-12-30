@@ -8145,6 +8145,125 @@
         "status": "pending",
         "evidence": []
       }
+    },
+    {
+      "id": "route.activate",
+      "priority": "P1",
+      "method": "POST",
+      "canonical_path": "/activate",
+      "aliases": [
+        "/activate",
+        "/activate.php",
+        "/accounts/activate.php",
+        "/database/accounts/activate.php"
+      ],
+      "families": [
+        "web-account-activation"
+      ],
+      "release_gate": false,
+      "inventory_only": false,
+      "request_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/account-activation-integration.php"
+        ]
+      },
+      "wire_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/account-activation-integration.php"
+        ]
+      },
+      "auth_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/account-activation-integration.php"
+        ]
+      },
+      "negative_cases": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/account-activation-integration.php"
+        ]
+      },
+      "db_integrity": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/account-activation-integration.php"
+        ]
+      },
+      "concurrency": {
+        "status": "pending",
+        "evidence": []
+      },
+      "performance_budget": {
+        "status": "pending",
+        "p95_ms": 200,
+        "evidence": []
+      },
+      "real_client": {
+        "status": "pending",
+        "evidence": []
+      }
+    },
+    {
+      "id": "route.rategjlevel",
+      "priority": "P1",
+      "method": "POST",
+      "canonical_path": "/rategjlevel",
+      "aliases": [
+        "/rateGJLevel",
+        "/rateGJLevel.php",
+        "/database/rateGJLevel.php"
+      ],
+      "families": [
+        "legacy"
+      ],
+      "release_gate": false,
+      "inventory_only": false,
+      "request_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/moderation-atomic-integration.php"
+        ]
+      },
+      "wire_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/moderation-atomic-integration.php"
+        ]
+      },
+      "auth_contract": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/moderation-atomic-integration.php"
+        ]
+      },
+      "negative_cases": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/moderation-atomic-integration.php"
+        ]
+      },
+      "db_integrity": {
+        "status": "partial",
+        "evidence": [
+          "tests/application/moderation-atomic-integration.php"
+        ]
+      },
+      "concurrency": {
+        "status": "pending",
+        "evidence": []
+      },
+      "performance_budget": {
+        "status": "pending",
+        "p95_ms": 200,
+        "evidence": []
+      },
+      "real_client": {
+        "status": "pending",
+        "evidence": []
+      }
     }
   ]
 }
