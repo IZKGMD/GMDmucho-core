@@ -2,7 +2,10 @@
 (() => {
   const panel = document.querySelector('.explore');
   if (!panel) return;
-  const canvas = panel.querySelector('canvas');
+  let canvas = panel.querySelector('canvas');
+  const summary = panel.querySelector('summary');
+  if (!canvas || !summary) return;
+  const coarse = matchMedia('(pointer: coarse)');
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const letters = [
     [[0,100],[0,0],[21,0],[50,40],[79,0],[100,0],[100,100],[77,100],[77,41],[50,78],[23,41],[23,100]],
@@ -67,34 +70,89 @@
   for (const x of [-1,1]) for(const y of [-1,1]) for(const z of [-1,1]){
     tris.push({points:[[x*.64,0,0],[0,y*.79,0],[0,0,z*.64]],dir:null,m:4});
   }
-  const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
-  const ctx=gl?null:canvas.getContext('2d');
-  if(!gl && !ctx)return;
+  let gl=null,ctx=null,buffer=null,program=null;
   const data=new Float32Array(tris.length*18);
-  if(gl){
-    const program=gl.createProgram();
+  let yaw=-Math.PI/4,pitch=.59,open=0,drag=null,spin=0,last=0,frame=0,visible=true;
+  let lastPaint=-Infinity,resizeObserver=null,intersectionObserver=null,restoreTimer=0,suppressClickUntil=0;
+  function initGl(){
+    program=gl.createProgram();
+    const shaders=[];
     function attach(type,code){
       const shader=gl.createShader(type);
+      if(!shader)throw Error('Unable to allocate emblem shader');
+      shaders.push(shader);
       gl.shaderSource(shader,code);
       gl.compileShader(shader);
       if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
       gl.attachShader(program,shader);
     }
-    attach(gl.VERTEX_SHADER,'attribute vec3 p,c; varying vec3 color; void main(){color=c;gl_Position=vec4(p.xy,-p.z*.18,1.0);}');
-    attach(gl.FRAGMENT_SHADER,'precision mediump float; varying vec3 color; void main(){gl_FragColor=vec4(color,1.0);}');
-    gl.linkProgram(program);
-    if(!gl.getProgramParameter(program,gl.LINK_STATUS))return;
-    gl.useProgram(program);
-    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
-    for(const [name,off] of [['p',0],['c',12]]){
-      const loc=gl.getAttribLocation(program,name);
-      gl.enableVertexAttribArray(loc);
-      gl.vertexAttribPointer(loc,3,gl.FLOAT,false,24,off);
+    try{
+      attach(gl.VERTEX_SHADER,'attribute vec3 p,c; varying vec3 color; void main(){color=c;gl_Position=vec4(p.xy,-p.z*.18,1.0);}');
+      attach(gl.FRAGMENT_SHADER,'precision mediump float; varying vec3 color; void main(){gl_FragColor=vec4(color,1.0);}');
+      gl.linkProgram(program);
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+      gl.useProgram(program);
+      buffer=gl.createBuffer();
+      if(!buffer)throw Error('Unable to allocate emblem buffer');
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      for(const [name,off] of [['p',0],['c',12]]){
+        const loc=gl.getAttribLocation(program,name);
+        if(loc<0)throw Error('Missing emblem attribute');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc,3,gl.FLOAT,false,24,off);
+      }
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.clearColor(0,0,0,0);
+    }finally{
+      for(const shader of shaders)gl.deleteShader(shader);
     }
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.LEQUAL);
   }
-  let yaw=-Math.PI/4,pitch=.59,open=0,drag=null,spin=0,last=0,frame=0,visible=true;
+  function resize(){
+    if(canvas.hidden)return;
+    const css=Math.min(canvas.clientWidth,canvas.clientHeight);
+    if(!css)return;
+    const dpr=Math.min(window.devicePixelRatio||1,coarse.matches?1.5:2);
+    const limit=coarse.matches?480:768;
+    const side=Math.max(1,Math.min(limit,Math.round(css*dpr)));
+    if(canvas.width!==side||canvas.height!==side){
+      canvas.width=side;canvas.height=side;
+      lastPaint=-Infinity;
+    }
+  }
+  function observe(){
+    if(resizeObserver)resizeObserver.disconnect();
+    if(intersectionObserver)intersectionObserver.disconnect();
+    visible=true;
+    if(typeof ResizeObserver==='function'){
+      resizeObserver=new ResizeObserver(()=>{resize();queue();});
+      resizeObserver.observe(canvas);
+    }
+    if(typeof IntersectionObserver==='function'){
+      intersectionObserver=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;queue();});
+      intersectionObserver.observe(canvas);
+    }
+  }
+  function fallback2d(){
+    clearTimeout(restoreTimer);
+    const old=canvas;
+    if(gl&&!gl.isContextLost()){
+      if(buffer)gl.deleteBuffer(buffer);
+      if(program)gl.deleteProgram(program);
+    }
+    if(gl||buffer||program){
+      canvas=old.cloneNode(false);
+      delete canvas.dataset.modelBound;
+      old.replaceWith(canvas);
+    }
+    gl=null;buffer=null;program=null;
+    try{ctx=canvas.getContext('2d');}catch(error){ctx=null;}
+    if(!ctx){canvas.hidden=true;return false;}
+    bindCanvas();
+    canvas.hidden=false;
+    resize();observe();queue();
+    return true;
+  }
   const clamp=x=>Math.max(0,Math.min(1,x));
   function paint(time){
     const cy=Math.cos(yaw),sy=Math.sin(yaw),cx=Math.cos(pitch),sx=Math.sin(pitch);
@@ -137,12 +195,12 @@
       });
       if(ctx)painted.push({projected,depth:a[2]+b[2]+c[2]});
     }
-    if(gl){
+    if(gl&&!gl.isContextLost()){
       gl.viewport(0,0,canvas.width,canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
       gl.drawArrays(gl.TRIANGLES,0,data.length/6);
-    }else{
+    }else if(ctx){
       const s=canvas.width/2;
       ctx.setTransform(s,0,0,-s,s,s);
       ctx.clearRect(-1,-1,2,2);
@@ -154,42 +212,87 @@
       }
     }
   }
-  function queue(){if(!frame&&visible&&!document.hidden)frame=requestAnimationFrame(draw);}
+  function queue(){
+    if(!frame&&visible&&!document.hidden&&!canvas.hidden&&(ctx||(gl&&!gl.isContextLost())))frame=requestAnimationFrame(draw);
+  }
   function draw(time){
     frame=0;
-    const dt=Math.min(48,time-last);last=time;
+    if(canvas.hidden||document.hidden||!visible)return;
+    const interval=coarse.matches?1000/30:0;
+    const dt=Math.min(48,last?time-last:16);last=time;
     const target=Number(panel.open);
     open=motion.matches?target:clamp(open+Math.sign(target-open)*dt/590);
     if(!drag&&!motion.matches){yaw+=spin*dt;spin*=Math.exp(-dt/210);}
-    paint(time);
-    if(!motion.matches&&(open!==target||target||Math.abs(spin)>.00003))queue();
+    const needsPaint=time-lastPaint>=interval-1||motion.matches;
+    if(needsPaint){resize();paint(time);lastPaint=time;}
+    if(!motion.matches&&(open!==target||target||Math.abs(spin)>.00003||!needsPaint))queue();
   }
-  canvas.addEventListener('pointerdown',e=>{
-    if(!e.isPrimary||e.button!==0)return;
-    drag={x:e.clientX,y:e.clientY,yaw,pitch,moved:false};
-    spin=0;canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove',e=>{
-    if(!drag||!e.isPrimary)return;
+  function pointerDown(e){
+    if(!e.isPrimary||(e.pointerType==='mouse'&&e.button!==0))return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,pitch,moved:false};
+    spin=0;
+    try{canvas.setPointerCapture(e.pointerId);}catch(error){}
+  }
+  function pointerMove(e){
+    if(!drag||drag.id!==e.pointerId)return;
     const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-    if(!drag.moved&&Math.hypot(dx,dy)<5)return;
+    if(!drag.moved&&Math.hypot(dx,dy)<6)return;
     drag.moved=true;
     const next=drag.yaw+dx*.014;
     spin=Math.max(-.006,Math.min(.006,(next-yaw)/22));
-    yaw=next;pitch=drag.pitch+dy*.014;queue();
+    yaw=next;pitch=Math.max(-1.48,Math.min(1.48,drag.pitch+dy*.014));
+    lastPaint=-Infinity;queue();
+  }
+  function pointerEnd(e){
+    if(!drag||drag.id!==e.pointerId)return;
+    if(drag.moved||e.type==='pointercancel')suppressClickUntil=performance.now()+500;
+    if(e.type==='pointercancel')spin=0;
+    drag=null;
+    queue();
+  }
+  function bindCanvas(){
+    if(canvas.dataset.modelBound)return;
+    canvas.dataset.modelBound='1';
+    canvas.addEventListener('pointerdown',pointerDown);
+    canvas.addEventListener('pointermove',pointerMove);
+    canvas.addEventListener('pointerup',pointerEnd);
+    canvas.addEventListener('pointercancel',pointerEnd);
+    canvas.addEventListener('lostpointercapture',pointerEnd);
+    canvas.addEventListener('webglcontextlost',e=>{
+      if(e.currentTarget!==canvas)return;
+      e.preventDefault();
+      canvas.hidden=true;drag=null;spin=0;
+      if(frame)cancelAnimationFrame(frame);
+      frame=0;
+      restoreTimer=setTimeout(()=>{if(gl&&gl.isContextLost())fallback2d();},1000);
+    });
+    canvas.addEventListener('webglcontextrestored',e=>{
+      if(e.currentTarget!==canvas||!gl)return;
+      clearTimeout(restoreTimer);
+      try{
+        initGl();canvas.hidden=false;resize();observe();queue();
+      }catch(error){fallback2d();}
+    });
+  }
+  summary.addEventListener('click',e=>{
+    if(performance.now()<suppressClickUntil&&(e.target===canvas||e.target===summary)){
+      e.preventDefault();e.stopPropagation();
+    }
+  },true);
+  panel.addEventListener('toggle',()=>{lastPaint=-Infinity;queue();});
+  const onChange=()=>{lastPaint=-Infinity;resize();queue();};
+  for(const query of [motion,coarse]){
+    if(query.addEventListener)query.addEventListener('change',onChange);
+    else if(query.addListener)query.addListener(onChange);
+  }
+  window.addEventListener('resize',onChange,{passive:true});
+  document.addEventListener('visibilitychange',()=>{
+    if(document.hidden&&frame){cancelAnimationFrame(frame);frame=0;}
+    else{last=0;queue();}
   });
-  let suppress=false;
-  canvas.addEventListener('lostpointercapture',()=>{
-    suppress=!!drag?.moved;drag=null;queue();
-    setTimeout(()=>{suppress=false;},0);
-  });
-  canvas.addEventListener('click',e=>{if(suppress||drag?.moved)e.preventDefault();});
-  panel.addEventListener('toggle',queue);
-  motion.addEventListener('change',queue);
-  document.addEventListener('visibilitychange',queue);
-  new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;queue();}).observe(canvas);
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();canvas.hidden=true;});
-
-  paint(0);
-  canvas.hidden=false;
+  try{
+    gl=canvas.getContext('webgl',{alpha:true,antialias:!coarse.matches,premultipliedAlpha:true,powerPreference:'low-power'});
+    if(!gl){fallback2d();return;}
+    initGl();bindCanvas();canvas.hidden=false;resize();observe();paint(0);
+  }catch(error){fallback2d();}
 })();

@@ -1574,14 +1574,14 @@ else ob_start();
 <?php if (!adminIsPlain()): ?>
 <script src="/admin/admin-theme-bootstrap.js?v=1"></script>
 <link rel="stylesheet" href="/muchocore-theme.css?v=3">
-<link rel="stylesheet" href="/admin/access.css?v=5">
+<link rel="stylesheet" href="/admin/access.css?v=6">
 <script src="/muchocore-theme.js?v=5" defer></script>
 <?php endif; ?>
 </head>
 <body class="admin-login mc-workspace" id="access" data-page="">
 <main class="admin-auth-card">
   <?php if (!adminIsPlain()): ?>
-  <script src="/admin/core-model.js?v=1" defer></script>
+  <script src="/admin/core-model.js?v=2" defer></script>
   <section class="prism" aria-label="MuchoCore features">
   <div class="orbit">
     <details class="explore">
@@ -4351,8 +4351,9 @@ table{
 <script src="/admin/assets/qrcode.min.js?v=20260925" id="muchoQrRenderer"></script>
 <?php endif; ?>
 <link rel="stylesheet" href="/admin/silk.css?v=3">
-<link rel="stylesheet" href="/admin/admin-navigation.css?v=1">
+<link rel="stylesheet" href="/admin/admin-navigation.css?v=2">
 <script src="/admin/admin-navigation.js?v=1" defer></script>
+<link rel="stylesheet" href="/admin/admin-mobile.css?v=1">
 </head>
 <body class="mc-admin" data-page="<?=h($page)?>" style='--brand-initial:"<?=h($brandInitial)?>";'>
 

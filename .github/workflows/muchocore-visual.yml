@@ -19,6 +19,11 @@ on:
       - "public/admin/admin-light.css"
       - "tests/seo/muchocore_workspace_light.py"
       - "public/admin/index.php"
+      - "public/admin/access.css"
+      - "public/admin/core-model.js"
+      - "public/admin/admin-mobile.css"
+      - "public/admin/admin-navigation.css"
+      - "tests/seo/muchocore_admin_login_mobile.py"
       - "public/admin/pages/**"
       - "public/assets/mucho-portal-v3.css"
       - ".github/workflows/muchocore-visual.yml"
@@ -46,6 +51,8 @@ jobs:
         run: python3 tests/seo/muchocore_workspace_visual.py
       - name: Check professional light theme across operator modules
         run: python3 tests/seo/muchocore_workspace_light.py
+      - name: Check touch rotation, login layout and WebGL fallback
+        run: python3 tests/seo/muchocore_admin_login_mobile.py
       - name: Keep preview screenshots
         if: always()
         uses: actions/upload-artifact@v4
