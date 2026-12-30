@@ -1571,7 +1571,7 @@ else ob_start();
 <title><?=h($branding['server_name'])?> Control</title>
 <script src="/admin/admin-theme-bootstrap.js?v=1"></script>
 <link rel="stylesheet" href="/muchocore-theme.css?v=3">
-<link rel="stylesheet" href="/admin/access.css?v=4">
+<link rel="stylesheet" href="/admin/access.css?v=5">
 <script src="/muchocore-theme.js?v=5" defer></script>
 </head>
 <body class="admin-login mc-workspace" id="access" data-page="">
