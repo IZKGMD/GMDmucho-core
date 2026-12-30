@@ -164,6 +164,6 @@ html:not([data-theme=light]) #access{--link:#c4a6ff}
  #access .entry{padding-inline:14px}
 }
 @media(pointer:coarse){
- #access .core-model{filter:drop-shadow(0 6px 12px #8232f859)}
+ #access .core-model{filter:none}
  #access .spin-help{pointer-events:none}
 }

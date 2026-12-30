@@ -61,6 +61,17 @@ def main():
                                           device_scale_factor=2 if mobile else 1,
                                           is_mobile=mobile, has_touch=mobile)
             page = context.new_page()
+            page.add_init_script("""(() => {
+                const proto=WebGLRenderingContext.prototype;
+                const stats=window.__emblemStats={uploads:0,dynamic:0,draws:0};
+                const upload=proto.bufferData,sub=proto.bufferSubData,draw=proto.drawArrays;
+                proto.bufferData=function(target,data,usage){
+                    stats.uploads++;if(usage!==this.STATIC_DRAW)stats.dynamic++;
+                    return upload.call(this,target,data,usage);
+                };
+                proto.bufferSubData=function(...args){stats.dynamic++;return sub.apply(this,args);};
+                proto.drawArrays=function(...args){stats.draws++;return draw.apply(this,args);};
+            })();""")
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
@@ -70,6 +81,13 @@ def main():
                 scroll:document.documentElement.scrollWidth,res:c.width,css:c.clientWidth})""")
             assert metrics["scroll"] <= metrics["viewport"] + 1, metrics
             assert 0 < metrics["res"] <= (480 if mobile else 768), metrics
+            page.wait_for_function("window.__emblemStats.draws > 0")
+            assert page.evaluate("window.__emblemStats.uploads") == 1, "mesh must upload exactly once"
+            if not mobile:
+                page.wait_for_timeout(200)
+                idle_draws = page.evaluate("window.__emblemStats.draws")
+                page.wait_for_timeout(250)
+                assert page.evaluate("window.__emblemStats.draws") <= idle_draws + 1, "idle emblem should not redraw"
             box = canvas.bounding_box()
             assert box and box["width"] > 100, box
             if mobile:
@@ -81,6 +99,10 @@ def main():
                 assert not page.locator(".explore").evaluate("e=>e.open"), "drag unexpectedly opened features"
             page.locator(".mc-prompt").click()
             assert page.locator(".explore").evaluate("e=>e.open")
+            previous = page.evaluate("window.__emblemStats.draws")
+            page.wait_for_function("n=>window.__emblemStats.draws>=n+8", arg=previous)
+            stats = page.evaluate("window.__emblemStats")
+            assert stats["uploads"] == 1 and stats["dynamic"] == 0, stats
             page.locator(".feature").nth(1).click()
             assert page.locator(".feature").nth(1).get_attribute("aria-pressed") == "true"
             page.locator(".mc-prompt").click()
@@ -90,7 +112,7 @@ def main():
             assert not errors, errors
             if width == 390:
                 page.screenshot(path=str(output / "admin-login-mobile.jpg"), full_page=True)
-            print("PASS login emblem", width, height, metrics)
+            print("PASS login emblem", width, height, metrics, stats)
             context.close()
         context = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
         page = context.new_page()

@@ -1574,14 +1574,14 @@ else ob_start();
 <?php if (!adminIsPlain()): ?>
 <script src="/admin/admin-theme-bootstrap.js?v=1"></script>
 <link rel="stylesheet" href="/muchocore-theme.css?v=3">
-<link rel="stylesheet" href="/admin/access.css?v=6">
+<link rel="stylesheet" href="/admin/access.css?v=7">
 <script src="/muchocore-theme.js?v=5" defer></script>
 <?php endif; ?>
 </head>
 <body class="admin-login mc-workspace" id="access" data-page="">
 <main class="admin-auth-card">
   <?php if (!adminIsPlain()): ?>
-  <script src="/admin/core-model.js?v=2" defer></script>
+  <script src="/admin/core-model.js?v=3" defer></script>
   <section class="prism" aria-label="MuchoCore features">
   <div class="orbit">
     <details class="explore">
