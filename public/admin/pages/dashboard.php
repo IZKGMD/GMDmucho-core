@@ -24,6 +24,8 @@ function renderAdminDashboard(PDO $db): void
     $verifiedSongs = null;
     $pendingSongs = null;
     $pendingLevels = null;
+    $pendingDemonlist = null;
+    $failedJobs = null;
 
     // Queue counts follow the same page permissions as their destinations.
     if (canAdminPage('rating')) try {
@@ -32,6 +34,22 @@ function renderAdminDashboard(PDO $db): void
         )->fetchColumn();
     } catch (Throwable) {
         // Unknown is not the same as an empty queue.
+    }
+
+    if (canAdminPage('demonlist')) try {
+        $pendingDemonlist = (int)$db->query(
+            "SELECT COUNT(*) FROM mucho_demonlist_records WHERE status='pending'"
+        )->fetchColumn();
+    } catch (Throwable) {
+        // Keep unavailable queues distinct from an empty queue.
+    }
+
+    if (canAdminPage('intelligence')) try {
+        $failedJobs = (int)$db->query(
+            "SELECT COUNT(*) FROM mucho_jobs WHERE status='failed'"
+        )->fetchColumn();
+    } catch (Throwable) {
+        // Keep unavailable queues distinct from an empty queue.
     }
 
     if (canAdminPage('songs')) try {
@@ -155,35 +173,63 @@ function renderAdminDashboard(PDO $db): void
         </section>
 
         <div class="mc-ops-content">
-            <?php if (canAdminPage('rating') || canAdminPage('songs') || $visibleActions): ?>
+            <?php if (canAdminPage('rating') || canAdminPage('songs') || canAdminPage('demonlist') || canAdminPage('intelligence') || $visibleActions): ?>
             <div class="mc-ops-rail" role="complementary" aria-label="Operator workspace">
-                <?php if (canAdminPage('rating') || canAdminPage('songs')): ?>
+                <?php if (canAdminPage('rating') || canAdminPage('songs') || canAdminPage('demonlist') || canAdminPage('intelligence')): ?>
                 <section class="mc-ops-review" aria-labelledby="mcReviewTitle">
                     <div class="mc-ops-section-head">
-                        <div><p class="mc-ops-kicker">MODERATION</p><h3 id="mcReviewTitle">Needs attention</h3></div>
+                        <div><p class="mc-ops-kicker">OPERATOR INBOX</p><h3 id="mcReviewTitle">Work queues</h3></div>
                     </div>
-            <nav class="mc-ops-queue" aria-label="Review queues">
+            <nav class="mc-ops-queue" aria-label="Operator work queues">
                 <?php if (canAdminPage('rating')): ?>
                 <a class="mc-ops-attention <?= $pendingLevels === 0 ? 'is-clear' : '' ?>"
-                   href="/admin/?page=rating" aria-label="Open level rating requests">
+                   href="/admin/?page=rating">
                     <span class="mc-ops-attention-mark" aria-hidden="true">★</span>
                     <span class="mc-ops-attention-copy">
                         <small>LEVEL MODERATION</small>
-                        <strong><?php if ($pendingLevels === null): ?>Queue unavailable<?php elseif ($pendingLevels === 0): ?>Level queue is clear<?php else: ?><?=number_format($pendingLevels)?> <span>rating requests</span><?php endif; ?></strong>
+                        <strong><?php if ($pendingLevels === null): ?>Queue unavailable<?php elseif ($pendingLevels === 0): ?>Level queue is clear<?php else: ?>Rating requests need review<?php endif; ?></strong>
                         <span>Review requested ratings</span>
                     </span>
+                    <span class="mc-ops-queue-count <?= $pendingLevels === null ? 'is-unavailable' : ($pendingLevels > 0 ? 'has-work' : 'is-clear') ?>"><?= $pendingLevels === null ? '—' : number_format($pendingLevels) ?></span>
                     <span class="mc-ops-attention-go" aria-hidden="true">↗</span>
                 </a>
                 <?php endif; ?>
                 <?php if (canAdminPage('songs')): ?>
                 <a class="mc-ops-attention <?= $pendingSongs === 0 ? 'is-clear' : '' ?>"
-                   href="/admin/?page=songs&amp;filter=pending" aria-label="Review pending music">
+                   href="/admin/?page=songs&amp;filter=pending">
                     <span class="mc-ops-attention-mark" aria-hidden="true">♪</span>
                     <span class="mc-ops-attention-copy">
                         <small>MUSIC MODERATION</small>
-                        <strong><?php if ($pendingSongs === null): ?>Queue unavailable<?php elseif ($pendingSongs === 0): ?>Music queue is clear<?php else: ?><?=number_format($pendingSongs)?> <span>tracks to review</span><?php endif; ?></strong>
+                        <strong><?php if ($pendingSongs === null): ?>Queue unavailable<?php elseif ($pendingSongs === 0): ?>Music queue is clear<?php else: ?>Tracks need review<?php endif; ?></strong>
                         <span><?php if ($todaySongs === null): ?>Daily uploads unavailable<?php else: ?><?=h((string)$todaySongs)?> <span>uploads today</span><?php endif; ?></span>
                     </span>
+                    <span class="mc-ops-queue-count <?= $pendingSongs === null ? 'is-unavailable' : ($pendingSongs > 0 ? 'has-work' : 'is-clear') ?>"><?= $pendingSongs === null ? '—' : number_format($pendingSongs) ?></span>
+                    <span class="mc-ops-attention-go" aria-hidden="true">↗</span>
+                </a>
+                <?php endif; ?>
+                <?php if (canAdminPage('demonlist')): ?>
+                <a class="mc-ops-attention <?= $pendingDemonlist === 0 ? 'is-clear' : '' ?>"
+                   href="/admin/?page=demonlist#pending-records">
+                    <span class="mc-ops-attention-mark" aria-hidden="true">◆</span>
+                    <span class="mc-ops-attention-copy">
+                        <small>DEMONLIST MODERATION</small>
+                        <strong><?php if ($pendingDemonlist === null): ?>Queue unavailable<?php elseif ($pendingDemonlist === 0): ?>Demonlist queue is clear<?php else: ?>Records need review<?php endif; ?></strong>
+                        <span>Review submitted completion videos</span>
+                    </span>
+                    <span class="mc-ops-queue-count <?= $pendingDemonlist === null ? 'is-unavailable' : ($pendingDemonlist > 0 ? 'has-work' : 'is-clear') ?>"><?= $pendingDemonlist === null ? '—' : number_format($pendingDemonlist) ?></span>
+                    <span class="mc-ops-attention-go" aria-hidden="true">↗</span>
+                </a>
+                <?php endif; ?>
+                <?php if (canAdminPage('intelligence')): ?>
+                <a class="mc-ops-attention <?= $failedJobs === 0 ? 'is-clear' : '' ?>"
+                   href="/admin/?page=intelligence">
+                    <span class="mc-ops-attention-mark" aria-hidden="true">!</span>
+                    <span class="mc-ops-attention-copy">
+                        <small>SYSTEM EXCEPTIONS</small>
+                        <strong><?php if ($failedJobs === null): ?>Job status unavailable<?php elseif ($failedJobs === 0): ?>No failed background jobs<?php else: ?>Background jobs failed<?php endif; ?></strong>
+                        <span>Inspect worker failures and retries</span>
+                    </span>
+                    <span class="mc-ops-queue-count <?= $failedJobs === null ? 'is-unavailable' : ($failedJobs > 0 ? 'has-work' : 'is-clear') ?>"><?= $failedJobs === null ? '—' : number_format($failedJobs) ?></span>
                     <span class="mc-ops-attention-go" aria-hidden="true">↗</span>
                 </a>
                 <?php endif; ?>
