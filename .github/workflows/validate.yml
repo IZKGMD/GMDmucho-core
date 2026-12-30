@@ -5,6 +5,42 @@ on:
   pull_request:
 
 jobs:
+  endpoint-contracts:
+    name: Focused endpoint contracts and MariaDB integration
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-endpoint-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -u root -pci-endpoint-root --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: 3306
+      TEST_DB_ROOT_PASSWORD: ci-endpoint-root
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql
+          tools: composer
+      - name: Validate route inventory and reference snapshot
+        run: php tests/protocol/endpoint-perfection.php
+      - name: Install locked dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist --optimize-autoloader
+      - name: Verify song usage privacy and exact wire response
+        run: php tests/application/gd2209-song-usage-integration.php
+      - name: Verify authenticated submission and restore
+        if: success() || failure()
+        run: php tests/application/user-info-submission-integration.php
+
   validate:
     runs-on: ubuntu-latest
     steps:
