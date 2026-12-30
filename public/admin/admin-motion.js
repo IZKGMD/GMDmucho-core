@@ -62,7 +62,7 @@
     function isAdminSection(url) {
         const host = url.hostname.toLowerCase();
         const sameSite = url.protocol === location.protocol && (host === 'muchogdps.space' || host === 'www.muchogdps.space');
-        return sameSite &&
+        return (url.origin === location.origin || (sameSite && ['muchogdps.space','www.muchogdps.space'].includes(location.hostname))) &&
             url.pathname.replace(/\/+$/, '') === '/admin' &&
             url.searchParams.has('page');
     }
@@ -92,6 +92,7 @@
     async function runPageScripts(root) {
         const scripts = [...root.querySelectorAll('script')];
         for (const inert of scripts) {
+            if (!inert.isConnected) return;
             const type = (inert.getAttribute('type') || '').toLowerCase();
             if (type && !['module','text/javascript','application/javascript'].includes(type)) continue;
             const live = document.createElement('script');
@@ -126,25 +127,47 @@
             const nextMain = nextDocument.querySelector('.shell>main#main');
             if (!nextMain) throw new Error('Admin page not found');
 
-            const update = async () => {
-                currentMain.innerHTML = nextMain.innerHTML;
-                currentMain.removeAttribute('aria-busy');
-                syncNavigation(nextDocument);
-                document.title = nextDocument.title || document.title;
-                if (addHistory) history.pushState({muchoAdmin:true},'',destination.href);
-                await runPageScripts(currentMain);
-                bindDetails(currentMain);
-                window.scrollTo({top:0,behavior:preference.matches?'auto':'smooth'});
-                currentMain.focus({preventScroll:true});
-            };
-
-            if (document.startViewTransition && !preference.matches) {
-                await document.startViewTransition(update).finished;
+            if (controller.signal.aborted) return;
+            const oldHead = currentMain.querySelector(':scope > .head');
+            const newHead = nextMain.querySelector(':scope > .head');
+            const previous = document.querySelector('#adminNavigation a.on');
+            const previousY = previous?.getBoundingClientRect().top;
+            if (oldHead && newHead) {
+                for (const selector of ['.head-title','.user-pill']) {
+                    const old = oldHead.querySelector(selector);
+                    const fresh = newHead.querySelector(selector);
+                    if (old && fresh) old.replaceWith(fresh);
+                }
+                const search = oldHead.querySelector('.global-search');
+                const freshSearch = newHead.querySelector('.global-search');
+                if (search && freshSearch) {
+                    search.elements.namedItem('q').value = freshSearch.elements.namedItem('q').value;
+                    search.elements.namedItem('page').value = freshSearch.elements.namedItem('page').value;
+                } else if (search || freshSearch) {
+                    location.assign(destination.href);
+                    return;
+                }
+                oldHead.querySelectorAll('details').forEach(item => item.open = false);
+                newHead.remove();
+                for (const child of [...currentMain.childNodes]) if (child !== oldHead) child.remove();
+                currentMain.append(...nextMain.childNodes);
             } else {
-                await update();
+                currentMain.replaceChildren(...nextMain.childNodes);
             }
+            body.dataset.page = nextDocument.body.dataset.page || '';
+            body.classList.remove('mobile-menu-open');
+            document.getElementById('mobileMenuButton')?.setAttribute('aria-expanded','false');
+            currentMain.removeAttribute('aria-busy');
+            syncNavigation(nextDocument);
+            document.title = nextDocument.title || document.title;
+            if (addHistory) history.pushState({muchoAdmin:true},'',destination.href);
+            window.scrollTo({top:0,behavior:'instant'});
+            currentMain.focus({preventScroll:true});
+            reveal(currentMain, previousY);
+            await runPageScripts(currentMain);
+            if (!controller.signal.aborted) bindDetails(currentMain);
         } catch (error) {
-            if (error.name === 'AbortError') return;
+            if (controller.signal.aborted || error.name === 'AbortError') return;
             location.assign(url.href);
         } finally {
             if (pending === controller) pending = null;
@@ -167,11 +190,26 @@
         else location.reload();
     });
 
-    bindDetails(body);
-    const main = document.querySelector('.shell>main');
-    if (!preference.matches && main) {
-        main.animate([{opacity:.92,transform:'translateY(4px)'},{opacity:1,transform:'translateY(0)'}],{duration:220,easing:ease});
+    function reveal(main, previousY) {
+        if (preference.matches || !main || !Element.prototype.animate) return;
+        const active = document.querySelector('#adminNavigation a.on');
+        if (active && previousY !== undefined && active.offsetWidth) {
+            const dy = previousY - active.getBoundingClientRect().top;
+            if (dy) animate(active, [
+                {backgroundPosition:'0 0',opacity:.65,transform:'translateX(-5px)'},
+                {opacity:1,transform:'translateX(0)'}
+            ], {duration:230,easing:ease});
+        }
+        const items = main.querySelectorAll(':scope > .head .head-title, :scope > :is(h2,.card,.table,.search,.grid,.admin-record,.mc-work-filter), :scope > .mc-ops > :is(.mc-ops-intro,.mc-ops-summary,.mc-ops-content)');
+        const targets = items.length > 1 ? [...items].slice(0,6) : [main];
+        targets.forEach((element,i) => animate(element, [
+            {opacity:.42,transform:'translateY(9px)'},
+            {opacity:1,transform:'translateY(0)'}
+        ], {duration:280,delay:i*32,easing:ease,fill:'backwards'}));
     }
+
+    bindDetails(body);
+    reveal(document.querySelector('.shell>main'));
     preference.addEventListener('change', () => {
         if (preference.matches) [...running].forEach(effect => effect.finish());
     });
