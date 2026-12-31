@@ -34,7 +34,7 @@ jobs:
           assert old in s
           p.write_text(s.replace(old, new))
           PY
-          MUCHO_PHP_PARSER_ROOT="$RUNNER_TEMP/parser/vendor/nikic/php-parser" php tools/release/compile-php7-domain.php public/dashboard/navigation.php
+          MUCHO_PHP_PARSER_ROOT="$RUNNER_TEMP/parser/vendor/nikic/php-parser" php tools/release/compile-php7-domain.php "$PWD/compat/php7/core" public/dashboard/navigation.php
           git show HEAD:compat/php7/core/sources.json > "$RUNNER_TEMP/old-manifest.json"
           python3 - <<'PY'
           import hashlib, json, os, re, subprocess
