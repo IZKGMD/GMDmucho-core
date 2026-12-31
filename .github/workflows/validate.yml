@@ -303,7 +303,14 @@ jobs:
           php tests/security/social-protect-policy.php --shared-nat
           php tests/security/social-protect-policy.php --compiled --shared-nat
           php tests/client/windows-client-patcher.php
-          php tests/client/windows-real-client.php
+          if [[ -f GeometryDash.exe ]]; then
+            php tests/client/windows-real-client.php
+          elif [[ -f ".release/v$(tr -d '[:space:]' < VERSION).ready" ]]; then
+            echo "Stable publication requires the authorized real Windows client fixture." >&2
+            exit 1
+          else
+            echo "SKIP real Windows binary patch test: private fixture absent; preview only, not client certification."
+          fi
           php tests/client/android-client-patcher.php
           php tests/client/required-client-files.php
           bash tests/client/client-auto-patch-contract.sh
