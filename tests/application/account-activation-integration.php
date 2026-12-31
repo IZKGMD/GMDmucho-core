@@ -15,7 +15,7 @@ $options = [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES
 $password = (string)getenv('TEST_DB_ROOT_PASSWORD');
 $server = new PDO($dsn, 'root', $password, $options);
 $name = 'mc_activation_' . bin2hex(random_bytes(5));
-$check = static function (bool $ok, string $label): void {
+$check = static function (bool $ok, string $label) {
     if (!$ok) throw new RuntimeException($label);
     echo 'PASS ' . $label . PHP_EOL;
 };
