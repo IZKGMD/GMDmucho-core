@@ -59,7 +59,12 @@ final class AdminSmtp
             self::command($socket, "EHLO muchocore\r\n", [250]);
             if ($mode === 'starttls') {
                 self::command($socket, "STARTTLS\r\n", [220]);
-                $crypto = @stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+                // Before PHP 7.2, TLS_CLIENT selects only TLS 1.0.
+                $methods = STREAM_CRYPTO_METHOD_TLSv1_2_CLIENT;
+                if (defined('STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT')) {
+                    $methods |= STREAM_CRYPTO_METHOD_TLSv1_3_CLIENT;
+                }
+                $crypto = @stream_socket_enable_crypto($socket, true, $methods);
                 if ($crypto !== true) {
                     throw new RuntimeException('TLS negotiation failed');
                 }

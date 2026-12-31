@@ -766,7 +766,11 @@ def run(php, report):
                 def redirect_request(self, req, fp, code, msg, headers, newurl):
                     return None
             reference_opener = urllib.request.build_opener(ReferenceNoRedirect())
-            diagnostics = re.compile(rb"Fatal error:|Uncaught\\s+\\w+|Stack trace:|SQLSTATE\\[|PDOException|Parse error:|(?:Warning|Notice):\\s+", re.I)
+            diagnostics = re.compile(
+                rb"Fatal error:|Uncaught\s+\w+|Stack trace:|SQLSTATE\[|PDOException|"
+                rb"Parse error:|(?:Warning|Notice):\s+", re.I)
+            for sample in (b"SQLSTATE[HY000]", b"Uncaught Error", b"Warning: test", b"Notice: test"):
+                require(diagnostics.search(sample), "Diagnostic filter missed a PHP error")
             previous_business = fixture("inspect")["business_sha256"]
             fixture("read-only")
             try:
