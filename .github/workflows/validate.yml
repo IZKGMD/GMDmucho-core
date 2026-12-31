@@ -321,6 +321,7 @@ jobs:
       - name: Enforce continuous endpoint quality and test coverage
         run: |
           python3 tests/release/php8-ci-continuity-test.py
+          python3 tests/client/pending_route_evidence_test.py
           python3 tests/release/endpoint-inventory-growth-test.py
 
       - name: Audit 1.1.0 P0 endpoint evidence (diagnostic, not release signoff)
