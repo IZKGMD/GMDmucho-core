@@ -112,7 +112,7 @@
   "public/dashboard/clans.php": "9f41e35d9f0c35bfebaa29da13d245fe69cb9717f376c77af41a812e673d41ed",
   "public/dashboard/index.php": "eae4d0762c457d5c1a7186841a57fcd51f2bd26e8c6e427cd73e13fff5da3f61",
   "public/dashboard/navigation.php": "ca494f740ea5e5d13730b6fd16f9226d887028576cb4e50dfc5fdd20f1fc1dc1",
-  "public/demonlist.php": "1c2328d2337ceca5ff6ee5dc60d8ea0a530f8942bd4f2d65468c8ee2c964fb25",
+  "public/demonlist.php": "ff9e011c74b8e8e85c411b88f31539213b7b2bcdcd2296d2a9d777498e305df2",
   "public/profile-image.php": "b9ef7098ab21c65732eb30a6e905419e50abdb7c67ae1689c07079168c72e5f9",
   "src/Account/AccountActivationController.php": "63972b6a303464994a07e54586964b530ed71392a65a6198fb3646fee91f562e",
   "src/Account/AccountActivationService.php": "b2cf408f8347a862a95dd3129e2e9e0878789af59e67eb29633f891b179cdeb6",

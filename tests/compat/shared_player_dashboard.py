@@ -95,8 +95,12 @@ def check_player_dashboard(origin, fixture):
     fixture("demonlist-seed")
     try:
         demon_path = "/mc/demonlist.php?level=951"
-        demon, _ = request(demon_path)
-        assert "Shared Demon" in demon and 'href="/mc/public/assets/demonlist.css"' in demon
+        demon, demon_headers = request(demon_path)
+        assert "Shared Demon" in demon and re.search(r'href="/mc/public/assets/demonlist\.css(?:\?[^"]*)?"', demon)
+        csp = demon_headers.get("Content-Security-Policy", "")
+        assert "img-src 'self'" in csp and "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
+        assert 'src="/mc/public/assets/muchocore-icon.png' in demon
+        assert 'src="/mc/public/assets/player-navigation.js' in demon
         proof = {"level_id": 951, "proof": "https://youtu.be/abcdefghijk", "csrf": token(demon, "csrf")}
         request(demon_path, dict(proof, csrf="wrong"), 403)
         _, headers = request(demon_path, proof, 303)

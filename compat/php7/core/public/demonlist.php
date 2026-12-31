@@ -32,7 +32,7 @@ if ($method === 'POST' || isset($_COOKIE['MUCHO_PLAYER'])) {
 \mucho7_player_header('Cache-Control: private, no-store');
 \mucho7_player_header('X-Content-Type-Options: nosniff');
 \mucho7_player_header('Referrer-Policy: no-referrer');
-\mucho7_player_header("Content-Security-Policy: default-src 'none'; style-src 'self'; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+\mucho7_player_header("Content-Security-Policy: default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; frame-src https://www.youtube-nocookie.com; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 if ($method === 'POST') {
     $token = $_POST['csrf'] ?? null;
     if ($account === null || !is_string($token) || !hash_equals($csrf, $token)) {
