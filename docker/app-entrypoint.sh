@@ -120,6 +120,27 @@ if [[ -e config/cloudsave.key ]]; then
   rm -f config/cloudsave.key
 fi
 
+# A separate persistent key pseudonymizes MuchoProtect audit IP addresses.
+# Never replace an existing key during restart; rotation is an operator action.
+PROTECT_AUDIT_KEY=/var/lib/muchocore/protect-audit.key
+if [[ -L "$PROTECT_AUDIT_KEY" ]]; then
+  echo "[MuchoCore] Invalid audit key symlink." >&2
+  exit 1
+fi
+if [[ ! -e "$PROTECT_AUDIT_KEY" ]]; then
+  audit_tmp="$(mktemp /var/lib/muchocore/.protect-audit.XXXXXX)"
+  if ! openssl rand -base64 32 > "$audit_tmp" ||
+     ! chown root:www-data "$audit_tmp" || ! chmod 640 "$audit_tmp"; then
+    rm -f "$audit_tmp"
+    exit 1
+  fi
+  if ! ln "$audit_tmp" "$PROTECT_AUDIT_KEY" && [[ ! -f "$PROTECT_AUDIT_KEY" ]]; then
+    rm -f "$audit_tmp"
+    exit 1
+  fi
+  rm -f "$audit_tmp"
+fi
+
 # Keep Docker Compose's project .env untouched.
 # Runtime secrets live outside the bind-mounted project directory.
 cat > /var/lib/muchocore/runtime.env <<EOFENV

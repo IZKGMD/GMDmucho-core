@@ -35,6 +35,7 @@ function mucho7_domain_configure($settings,$root,$db=null)
         'MUCHO_CACHE_DRIVER'=>'file','MUCHO_FILE_CACHE_DIR'=>$root.'/config/php7-core-cache',
         'MUCHO_PROTECT_STORAGE'=>'database','MUCHO_PROTECT_FAIL_OPEN'=>'0',
         'MUCHO_PROTECT_PENALTY_DIR'=>$root.'/config/php7-core-penalties',
+        'MUCHO_PROTECT_AUDIT_HMAC_KEY'=>isset($settings['protect_audit_key'])?(string)$settings['protect_audit_key']:'',
         'MUCHO_PROTECT_AUDIT_DIR'=>$root.'/config/php7-core-audit'
     );
 }

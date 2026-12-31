@@ -44,6 +44,7 @@ jobs:
           for src in $(find compat/php7 -name '*.php') public/php7*.php; do
             php -l "$src"
           done
+          php tests/security/muchoprotect-hardening.php --compiled
           php tests/compat/php7-native-features-pure.php
           php tests/compat/php7-readiness-pure.php
           php tests/compat/php7-halogen-legacy-routes.php

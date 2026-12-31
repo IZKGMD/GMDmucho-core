@@ -623,6 +623,7 @@ $backupInfo = null;
 $envBackup = null;
 $bootstrapBackup = null;
 $cloudsaveCreated = false;
+$protectAuditCreated = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' || $autoConfig !== null) {
     set_time_limit(0);
@@ -659,6 +660,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $autoConfig !== null) {
 
     if (!$errors) {
         $createdCloudsavePath = $root . '/config/cloudsave.key';
+        $protectAuditPath = $root . '/config/protect-audit.key';
         $hadExistingEnv = is_file($envFile);
         $hadExistingBootstrap = is_file($bootstrapPath);
         $hadExistingCloudsave = is_file($createdCloudsavePath);
@@ -743,6 +745,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $autoConfig !== null) {
             }
             atomicWrite($bootstrapPath, $bootstrap, 0600);
             if (!$hadExistingCloudsave) { atomicWrite($createdCloudsavePath, base64_encode(random_bytes(32)) . PHP_EOL, 0600); $cloudsaveCreated = true; }
+            if (!file_exists($protectAuditPath) && !is_link($protectAuditPath)) {
+                atomicWrite($protectAuditPath, base64_encode(random_bytes(32)) . PHP_EOL, 0600);
+                $protectAuditCreated = true;
+            }
             require_once $root . '/vendor/autoload.php';
             Dotenv\Dotenv::createMutable($root)->safeLoad();
             $backupInfo = (new DatabaseBackupService($pdo,$backupDir))->create($dbName);
@@ -805,6 +811,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' || $autoConfig !== null) {
                 @unlink($createdCloudsavePath);
             }
 
+            if ($protectAuditCreated && is_file($protectAuditPath)) {
+                @unlink($protectAuditPath);
+            }
             $errors[] = $message;
         }
     }
