@@ -21,7 +21,20 @@ jobs:
           composer --working-dir="$RUNNER_TEMP/parser" require nikic/php-parser:5.6.2 --no-interaction --no-scripts --no-plugins --prefer-dist --no-progress
           # The compiler accepts positional arguments, so use the equivalent explicit defaults in the disposable checkout only.
           sed -i 's/\$heartbeat, shared: \$shared/\$heartbeat, false, "auto", \$shared/' src/Client/DeploymentClientPack.php
-          MUCHO_PHP_PARSER_ROOT="$RUNNER_TEMP/parser/vendor/nikic/php-parser" php tools/release/compile-php7-domain.php
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('public/dashboard/index.php')
+          s=p.read_text()
+          old="        ['title' => $title, 'artist' => $artist, 'newgroundsId' => $newgroundsId, 'youtubeId' => $youtubeId]\n            = UploadMetadata::parse($_POST, $username);"
+          new="""        $metadata = UploadMetadata::parse($_POST, $username);
+                  $title = $metadata['title'];
+                  $artist = $metadata['artist'];
+                  $newgroundsId = $metadata['newgroundsId'];
+                  $youtubeId = $metadata['youtubeId'];"""
+          assert old in s
+          p.write_text(s.replace(old, new))
+          PY
+          MUCHO_PHP_PARSER_ROOT="$RUNNER_TEMP/parser/vendor/nikic/php-parser" php tools/release/compile-php7-domain.php public/dashboard/navigation.php
           git show HEAD:compat/php7/core/sources.json > "$RUNNER_TEMP/old-manifest.json"
           python3 - <<'PY'
           import hashlib, json, os, re, subprocess
@@ -37,7 +50,19 @@ jobs:
                   selected.append('compat/php7/core/' + path)
                   manifest[path] = actual
           Path('compat/php7/core/sources.json').write_text(json.dumps(manifest, indent=4) + '\n')
+          extra = [
+              'src/Admin/AdminSmtp.php', 'src/Demonlist/DemonlistCatalog.php',
+              'src/Music/UploadMetadata.php', 'src/Music/NewgroundsSource.php',
+              'src/Music/YouTubeSource.php', 'public/dashboard/navigation.php',
+          ]
+          for path in extra:
+              manifest[path] = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+              target = 'compat/php7/core/' + path
+              selected.append(target)
+              subprocess.run(['git', 'add', '-N', target], check=True)
+          Path('compat/php7/core/sources.json').write_text(json.dumps(dict(sorted(manifest.items())), indent=2) + '\n')
           selected.append('compat/php7/core/sources.json')
+          selected.append('public/dashboard/index.php')
           print('SELECTED', *selected, sep='\n')
           for path in selected:
               if path.endswith('.php'):
