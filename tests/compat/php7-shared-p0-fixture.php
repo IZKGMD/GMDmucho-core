@@ -42,6 +42,22 @@ if(!preg_match('/^mc_p0_http_[a-f0-9]{12}$/D',$name))throw new RuntimeException(
 if($mode==='drop'){$server->exec('DROP DATABASE IF EXISTS '.$name);exit;}
 $db=new PDO($dsn.';dbname='.$name,'root',$password,$options);
 $db->exec("SET time_zone='+00:00'");
+if ($mode === 'activation-token') {
+    $db->exec('UPDATE accounts SET is_active=0 WHERE account_id=4');
+    $service = new \MuchoCore\Account\AccountActivationService($db);
+    echo $service->issue(4)['token'];
+    exit;
+}
+if ($mode === 'endpoint-state') {
+    echo json_encode(array(
+        'active' => (int)$db->query('SELECT is_active FROM accounts WHERE account_id=4')->fetchColumn(),
+        'tokens' => (int)$db->query('SELECT COUNT(*) FROM mucho_account_activation WHERE account_id=4')->fetchColumn(),
+        'snapshots' => $db->query('SELECT account_id,payload_sha256 FROM mucho_account_user_info ORDER BY account_id')->fetchAll(),
+        'ratings' => $db->query("SELECT level_id,details FROM moderation_logs WHERE action='DIFFICULTY_RATE_APPLIED' ORDER BY id")->fetchAll(),
+        'levels' => $db->query('SELECT level_id,difficulty,stars,featured,auto_level,demon FROM levels ORDER BY level_id')->fetchAll()
+    ));
+    exit;
+}
 if($mode==='demonlist-seed'){
     $db->exec("INSERT INTO levels(level_id,account_id,name,description,level_data,demon)
         VALUES (951,1,'Shared Demon','','kS1,1;',1)");

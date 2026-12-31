@@ -8103,43 +8103,52 @@
       "release_gate": false,
       "inventory_only": false,
       "request_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/user-info-submission-integration.php"
+          "tests/application/user-info-submission-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "wire_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/user-info-submission-integration.php"
+          "tests/application/user-info-submission-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "auth_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/user-info-submission-integration.php"
+          "tests/application/user-info-submission-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "negative_cases": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/user-info-submission-integration.php"
+          "tests/application/user-info-submission-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "db_integrity": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/user-info-submission-integration.php"
+          "tests/application/user-info-submission-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "concurrency": {
-        "status": "pending",
-        "evidence": []
+        "status": "covered",
+        "evidence": [
+          "tests/compat/shared_endpoint_contracts.py"
+        ]
       },
       "performance_budget": {
-        "status": "pending",
+        "status": "covered",
         "p95_ms": 200,
-        "evidence": []
+        "evidence": [
+          "tests/compat/shared_endpoint_contracts.py"
+        ]
       },
       "real_client": {
         "status": "pending",
@@ -8160,50 +8169,61 @@
       "families": [
         "web-account-activation"
       ],
-      "release_gate": false,
+      "release_gate": true,
       "inventory_only": false,
       "request_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/account-activation-integration.php"
+          "tests/application/account-activation-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "wire_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/account-activation-integration.php"
+          "tests/application/account-activation-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "auth_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/account-activation-integration.php"
+          "tests/application/account-activation-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "negative_cases": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/account-activation-integration.php"
+          "tests/application/account-activation-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "db_integrity": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/account-activation-integration.php"
+          "tests/application/account-activation-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "concurrency": {
-        "status": "pending",
-        "evidence": []
+        "status": "covered",
+        "evidence": [
+          "tests/compat/shared_endpoint_contracts.py"
+        ]
       },
       "performance_budget": {
-        "status": "pending",
+        "status": "covered",
         "p95_ms": 200,
-        "evidence": []
+        "evidence": [
+          "tests/compat/shared_endpoint_contracts.py"
+        ]
       },
       "real_client": {
-        "status": "pending",
-        "evidence": []
+        "status": "covered",
+        "evidence": [
+          "docs/ENDPOINT_PERFECTION.md"
+        ]
       }
     },
     {
@@ -8222,43 +8242,52 @@
       "release_gate": false,
       "inventory_only": false,
       "request_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/moderation-atomic-integration.php"
+          "tests/application/moderation-atomic-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "wire_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/moderation-atomic-integration.php"
+          "tests/application/moderation-atomic-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "auth_contract": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/moderation-atomic-integration.php"
+          "tests/application/moderation-atomic-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "negative_cases": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/moderation-atomic-integration.php"
+          "tests/application/moderation-atomic-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "db_integrity": {
-        "status": "partial",
+        "status": "covered",
         "evidence": [
-          "tests/application/moderation-atomic-integration.php"
+          "tests/application/moderation-atomic-integration.php",
+          "tests/compat/shared_endpoint_contracts.py"
         ]
       },
       "concurrency": {
-        "status": "pending",
-        "evidence": []
+        "status": "covered",
+        "evidence": [
+          "tests/compat/shared_endpoint_contracts.py"
+        ]
       },
       "performance_budget": {
-        "status": "pending",
+        "status": "covered",
         "p95_ms": 200,
-        "evidence": []
+        "evidence": [
+          "tests/compat/shared_endpoint_contracts.py"
+        ]
       },
       "real_client": {
         "status": "pending",

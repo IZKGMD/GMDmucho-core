@@ -23,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zlib
+from shared_endpoint_contracts import check_endpoints
 from shared_account_email import check_email_recovery
 from shared_player_dashboard import check_music_delivery, check_player_dashboard
 
@@ -60,7 +61,7 @@ def run(php, report):
         def fixture(operation):
             result = subprocess.run([php, str(helper), operation, str(root)], check=True,
                                     capture_output=True, text=True)
-            return json.loads(result.stdout) if operation in ("inspect", "account-change-inspect", "email-recovery-inspect") else result.stdout
+            return json.loads(result.stdout) if operation in ("endpoint-state", "inspect", "account-change-inspect", "email-recovery-inspect") else result.stdout
 
         router = root / "router.php"
         # Only the loopback test server treats its own HTTP connection as HTTPS.
@@ -77,6 +78,7 @@ def run(php, report):
         mail_thread = None
         timings = {name: [] for name in ("account.login", "levels.search", "levels.upload",
                                         "levels.download", "users.leaderboard", "comments.read")}
+        timings.update(restoreGJItems=[], rateGJLevel=[], activate=[])
         checks = []
         try:
             fixture("create")
@@ -797,6 +799,8 @@ def run(php, report):
                 fixture("writable")
             checks.append("megasa1nt-127/127-native-php7-http-negative-readonly")
             print("SHARED_MEGA_REFERENCE_HTTP_OK paths=127 failure_path_only=true")
+            check_endpoints(post, fixture, ports, timings, cloud_auth, xor_password, level, require)
+            checks.append("restore-items/legacy-difficulty/activation/authorization/db/concurrency/p95")
             (root / "config/protection-fixture.on").touch()
             aliases = ("/a/getGJUsers20.php", "/database/getGJUserSearch.php")
             with ThreadPoolExecutor(max_workers=3) as executor:

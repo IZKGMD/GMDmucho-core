@@ -92,6 +92,30 @@ The 127 root/account PHP paths are tracked in `tests/protocol/megasa1nt-route-re
 
 The three user-info/song-usage contracts have partial server-side evidence only. Their 200 ms p95 values are proposed budgets, not measured results; native client, concurrency and performance certification remain pending.
 
+### PR 393 shared HTTP measurements
+
+The [shared HTTP runner](../tests/compat/shared-p0-http.py) exercised three PHP 8.3.38 workers on loopback with MariaDB 10.11.20. The [route checks](../tests/compat/shared_endpoint_contracts.py) measured 30 requests per route with a 200 ms p95 budget. The fixture uses inexpensive test password hashes and isolates protocol races from the separate MuchoProtect quota checks.
+
+| Route | Local p95 | Checked outcome |
+| --- | ---: | --- |
+| restoreGJItems | 7.710 ms | Every authenticated read returned the same bytes and left the stored digest intact. |
+| rateGJLevel | 70.802 ms | All 30 updates were audited. The last rating matched the level and preserved stars and features. |
+| activate | 14.397 ms | Each of ten groups of three concurrent submissions consumed exactly one token. |
+
+#### Browser evidence for account activation
+
+Chrome 159.0.8154.113 opened the shared front controller on loopback using Playwright. The disposable account started inactive with one token issued by AccountActivationService. The browser followed the HTML form and submitted the same form again after reopening the link.
+
+| Browser action | HTTP response | Active | Tokens left |
+| --- | --- | ---: | ---: |
+| GET /database/accounts/activate.php with token | 200 HTML confirmation, private, no-store, no-referrer | 0 | 1 |
+| Click Activate account | 200 Account was successfully activated! | 1 | 0 |
+| Reopen link and click again | 200 -1 | 1 | 0 |
+
+#### Windows client coverage
+
+The Windows GD 2.209 build dated 19 October 2026 had SHA-256 `4eee06d5c2e2213b4ba2b1f6233dd426bbdd0e9b29d7c375e499516b6f8f69d5`. The client patcher rewrote 114 URLs to the loopback HTTPS server. The game sent a POST to `/database/getCustomContentURL.php` with gameVersion 22 and binaryVersion 51. With native news enabled it fetched `/gd-content/news/news_version.txt` and `/gd-content/news/news.dat` and saved the feed locally. The game stayed on its loading screen. Both restoreGJItems and rateGJLevel still require a captured request from a compatible game build.
+
 ## Ecosystem API: public rating activity (PHP 8)
 
 Inspired by the reference dashboard's rate polling feature, MuchoCore exposes its own bounded read-only JSON feed: `GET /api/v2/ratings.php?limit=20`. A bot stores `next_after_id` and polls with `after_id`; an empty poll preserves the cursor. When `has_more` is true, fetch the next page before waiting. A first request omitting the cursor returns the most recent 20 events, and `snapshot_truncated` indicates older history was omitted.
