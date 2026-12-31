@@ -15,3 +15,22 @@ Rotation is an operator action: securely replace the key with a fresh independen
 ## Compatibility
 
 Both PHP 8 and the compiled PHP 7 runtime use the same audit pseudonym format and mapped-address canonicalization. PHP 7 is end of life; no cryptographic improvement makes that runtime equivalent to a maintained PHP version.
+
+## Authenticated database backup archives (PHP 8)
+
+The optional CLI encrypts existing backup files using Sodium's secretstream XChaCha20-Poly1305 implementation with an independently generated 256-bit key. It uses bounded 1 MiB records, authenticated version/header data, and an authenticated final record, so modified, reordered, truncated and extended archives are rejected. The original source is never removed or overwritten. A restore is published only after the complete encrypted stream authenticates.
+
+Example (Linux, PHP 8 with Sodium, existing private directory outside the web root):
+
+```sh
+umask 077
+mkdir -p "$HOME/protected-backups"
+chmod 700 "$HOME/protected-backups"
+php bin/mucho-protect-backup.php keygen "$HOME/protected-backups/backup.key"
+php bin/mucho-protect-backup.php encrypt "$HOME/protected-backups/backup.key" /private/database.sql.gz "$HOME/protected-backups/database.mcb"
+php bin/mucho-protect-backup.php decrypt "$HOME/protected-backups/backup.key" "$HOME/protected-backups/database.mcb" "$HOME/protected-backups/restored.sql.gz"
+```
+
+Archive format v1: 10-byte magic/version, 16-byte domain-separated key ID, 24-byte Sodium stream header, then network-order 32-bit record lengths and authenticated ciphertext. All records authenticate the fixed header; the final record is empty. This is a framing format around a standard library, not a new cipher. The key must be owner-only, outside the project tree, with a separate offline recovery copy. Generate a new independent key file for rotation and retain old keys until old backups are retired. A lost key cannot be recovered. An attacker possessing the key can decrypt the archive. Format v1 does not detect replacement with an older valid archive.
+
+This tool does not change automatic backup schedules, encrypt existing plaintext archives in place, or cover live database contents. Keep input and restore files in a private directory. Temporary output files use owner-only permissions and are removed on normal failure, but an interrupted process may leave a private partial file. Publication requires same-filesystem hard-link support and refuses to overwrite a file. The CLI is PHP 8 only. Cloud-save account/revision binding and keyed limiter bucket migration remain separate work.
