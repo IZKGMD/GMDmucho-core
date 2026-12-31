@@ -10,12 +10,14 @@ import hashlib
 import json
 import os
 import re
+import secrets
 from pathlib import Path
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -25,6 +27,8 @@ from shared_account_email import check_email_recovery
 from shared_player_dashboard import check_music_delivery, check_player_dashboard
 
 REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "tests"))
+from smtp_fixture import Mailbox
 PASSWORD = "P0Fixture-1!"
 GJP2 = hashlib.sha1((PASSWORD + "mI29fmAnxgTs").encode()).hexdigest()
 VERSION = dict(gameVersion=22, binaryVersion=51)
@@ -59,13 +63,9 @@ def run(php, report):
             return json.loads(result.stdout) if operation in ("inspect", "account-change-inspect", "email-recovery-inspect") else result.stdout
 
         router = root / "router.php"
-        # Intercept only the account namespace in this local test process.
-        # Production mail transport is unchanged; no email leaves the fixture.
-        (root / "mail-sink.php").write_text("<?php namespace MuchoCore\\Account; function mail($to,$subject,$body,$headers){"
-            "return file_put_contents(__DIR__.'/config/mail-outbox.jsonl',json_encode(array('to'=>$to,'body'=>$body)).\"\\n\",FILE_APPEND|LOCK_EX)!==false;}")
         # Only the loopback test server treats its own HTTP connection as HTTPS.
         # No request header can choose this behavior in the deployed runtime.
-        router.write_text("<?php require __DIR__.'/mail-sink.php'; $_SERVER['HTTPS']='on';"
+        router.write_text("<?php $_SERVER['HTTPS']='on';"
                           "$_SERVER['SCRIPT_NAME']='/mc/public/php7.php';"
                           "if(is_file(__DIR__.'/config/protection-fixture.on'))$_ENV['MUCHO_PROTECT']='1';"
                           "ob_start(null,0,PHP_OUTPUT_HANDLER_CLEANABLE|PHP_OUTPUT_HANDLER_FLUSHABLE);"
@@ -73,20 +73,44 @@ def run(php, report):
                           "header('X-P0-OPcache: '.(function_exists('opcache_get_status')&&opcache_get_status(false)!==false?'enabled':'missing'));"
                           "require __DIR__.'/public/php7.php';")
         servers, logs, ports = [], [], []
+        mailbox = None
+        mail_thread = None
         timings = {name: [] for name in ("account.login", "levels.search", "levels.upload",
                                         "levels.download", "users.leaderboard", "comments.read")}
         checks = []
         try:
             fixture("create")
+            # Exercise the actual production SMTP transport against a local
+            # authenticated STARTTLS server. The disposable certificate is
+            # trusted only by these PHP test workers; no mail leaves loopback.
+            certificate = root / "smtp-test.crt"
+            private_key = root / "smtp-test.key"
+            subprocess.run([
+                "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                "-days", "1", "-keyout", str(private_key), "-out", str(certificate),
+                "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=25)
+            private_key.chmod(0o600)
+            smtp_user = "muchocore-shared-ci"
+            smtp_password = secrets.token_urlsafe(24)
+            mailbox = Mailbox(certificate, private_key, smtp_user, smtp_password)
+            mail_thread = threading.Thread(target=mailbox.serve_forever, daemon=True)
+            mail_thread.start()
             # Isolate protocol/authorization regressions from deliberate WAF
             # burst limits. Dedicated MuchoProtect tests exercise those limits.
-            env = dict(os.environ, MUCHO_PROTECT="0", MUCHO_FILE_CACHE_DIR=str(root / "cache"))
+            env = dict(os.environ, MUCHO_PROTECT="0", MUCHO_FILE_CACHE_DIR=str(root / "cache"),
+                       MUCHO_ADMIN_SMTP_HOST="127.0.0.1",
+                       MUCHO_ADMIN_SMTP_PORT=str(mailbox.server_address[1]),
+                       MUCHO_ADMIN_SMTP_USER=smtp_user, MUCHO_ADMIN_SMTP_PASSWORD=smtp_password,
+                       MUCHO_ADMIN_MAIL_FROM="shared-fixture@example.invalid",
+                       MUCHO_ADMIN_MAIL_ORIGIN="https://fixture.invalid",
+                       MUCHO_ADMIN_SMTP_SECURITY="starttls")
             for index in range(3):
                 with socket.socket() as probe:
                     probe.bind(("127.0.0.1", 0))
                     port = probe.getsockname()[1]
                 log = (root / ("server-%d.log" % index)).open("wb")
-                server = subprocess.Popen([php, "-d", "memory_limit=128M", "-d", "opcache.enable_cli=1", "-d", "opcache.validate_timestamps=0", "-d", "opcache.file_update_protection=0", "-d",
+                server = subprocess.Popen([php, "-d", "openssl.cafile=" + str(certificate), "-d", "memory_limit=128M", "-d", "opcache.enable_cli=1", "-d", "opcache.validate_timestamps=0", "-d", "opcache.file_update_protection=0", "-d",
                     "disable_functions=exec,shell_exec,system,passthru,proc_open,popen",
                     "-S", "127.0.0.1:%d" % port, str(router)], env=env, stdout=log, stderr=log)
                 servers.append(server); logs.append(log); ports.append(port)
@@ -709,7 +733,7 @@ def run(php, report):
             require("Unable to change the password" in page and fixture("inspect")["business_sha256"] == before_limited,
                     "Account rate limit failed closed")
             checks.append("native-account-management/mount/cookie/csrf/current-password/no-gjp2/banned/read-only/revocation/audit/rollback/rate-limit")
-            checks.append(check_email_recovery(post, fixture, root, ports[0], require))
+            checks.append(check_email_recovery(post, fixture, mailbox, ports[0], require))
             fixture("email-recovery-atomic")
             checks.append("recovery-token-replacement-rollback")
             fixture("email-recovery-race-prepare")
@@ -794,6 +818,11 @@ def run(php, report):
                 server.wait(timeout=10)
             for log in logs:
                 log.close()
+            if mailbox is not None:
+                if mail_thread is not None:
+                    mailbox.shutdown()
+                    mail_thread.join(timeout=10)
+                mailbox.server_close()
             if sys.exc_info()[0] is not None:
                 for path in sorted(root.glob("server-*.log")):
                     print(path.name + ":\n" + path.read_text(errors="replace")[-4000:], file=sys.stderr)
