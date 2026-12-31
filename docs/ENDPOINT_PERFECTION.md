@@ -91,3 +91,9 @@ The 127 root/account PHP paths are tracked in `tests/protocol/megasa1nt-route-re
 - `accounts/activate.php`: expiring, single-use, email-delivered activation token. GET displays confirmation only; POST consumes the token. Email-address-only activation is rejected. Registration remains preactivated by default; for an inactive account, an authorized operator can send the link with `php bin/mucho-account-activation.php ACCOUNT_ID` after applying migrations and configuring SMTP. No token is printed by the command.
 
 The three user-info/song-usage contracts have partial server-side evidence only. Their 200 ms p95 values are proposed budgets, not measured results; native client, concurrency and performance certification remain pending.
+
+## Ecosystem API: public rating activity (PHP 8)
+
+Inspired by the reference dashboard's rate polling feature, MuchoCore exposes its own bounded read-only JSON feed: `GET /api/v2/ratings.php?limit=20`. A bot stores `next_after_id` and polls with `after_id`; an empty poll preserves the cursor. When `has_more` is true, fetch the next page before waiting. A first request omitting the cursor returns the most recent 20 events, and `snapshot_truncated` indicates older history was omitted.
+
+The feed uses committed game rating audit actions, not the level's generic update timestamp. Level metadata is current, not a reconstruction of past award state. It excludes private/unlisted/deleted/unrated levels and inactive or banned creators, never exposes moderator IDs or audit details, and uses the existing API rate limiter. Direct dashboard changes that do not create a game rating audit record are not included. PHP 7 and real-client certification do not follow from this PHP 8 API.

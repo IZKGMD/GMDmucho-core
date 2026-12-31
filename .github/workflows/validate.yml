@@ -47,6 +47,9 @@ jobs:
           php tests/application/moderation-atomic-integration.php --compiled
           php tests/application/account-activation-integration.php
           php tests/application/account-activation-integration.php --compiled
+      - name: Verify public rating activity feed and pagination
+        if: success() || failure()
+        run: php tests/application/public-rating-feed-integration.php
 
   validate:
     runs-on: ubuntu-latest

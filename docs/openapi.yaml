@@ -34,6 +34,35 @@ paths:
         "404":
           description: Profile not found
 
+  /api/v2/ratings.php:
+    get:
+      summary: Poll public committed game rating activity
+      description: Returns a chronological bounded snapshot or cursor page. Level metadata reflects its current public state. Private, unlisted, deleted and unrated levels are excluded. Moderator identity and audit metadata are never returned.
+      parameters:
+        - name: after_id
+          in: query
+          description: Exclusive event cursor. Omit for a snapshot of the latest events.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: Events, next_after_id, has_more and snapshot_truncated. Empty polls are successful.
+        "400":
+          description: Invalid cursor or limit
+        "429":
+          description: Rate limited
+        "503":
+          description: Feed or security backend unavailable
+
   /api/v2/dashboard:
     get:
       summary: Public GDPS statistics
