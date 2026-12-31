@@ -306,7 +306,7 @@ def main():
                 check(code in (302, 303) and headers.get("Location", "").startswith("/admin/"),
                       "existing administrator signs in before password recovery")
                 code, page, _ = old.request()
-                check(code == 200 and "Administrator sign in" not in page,
+                check(code == 200 and 'id="adminLoginForm"' not in page,
                       "pre-reset authenticated session is valid")
 
                 # Public email recovery gives an indistinguishable result for
@@ -426,7 +426,7 @@ def main():
                       "password reset token cannot be used twice")
 
                 code, page, _ = old.request()
-                check(code == 200 and "Administrator sign in" in page,
+                check(code == 200 and 'id="adminLoginForm"' in page,
                       "pre-reset authenticated session is invalidated")
                 logged = Browser()
                 code, page, _ = logged.request(fields={
@@ -434,7 +434,7 @@ def main():
                     "password": env["MC_RECOVERY_TEST_PASSWORD"], "login": "1",
                     "otp": totp("JBSWY3DPEHPK3PXP"),
                 })
-                check(code == 200 and "Administrator sign in" in page,
+                check(code == 200 and 'id="adminLoginForm"' in page,
                       "old password cannot be used to sign in")
                 code, _, headers = logged.request(fields={
                     "username": env["MC_RECOVERY_TEST_USERNAME"],

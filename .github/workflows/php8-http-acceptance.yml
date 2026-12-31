@@ -67,6 +67,7 @@ jobs:
             up -d --build testgdps-db testgdps-app testgdps-caddy
 
       - name: Wait for PHP-FPM application through Caddy
+        id: http_health
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -144,6 +145,7 @@ jobs:
           bash tests/integration/regression.sh
 
       - name: Smoke every PHP 8 game route with malformed anonymous requests
+        if: ${{ !cancelled() && steps.http_health.outcome == 'success' }}
         shell: bash
         env:
           DB_NAME: testgdps

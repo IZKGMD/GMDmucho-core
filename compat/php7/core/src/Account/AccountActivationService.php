@@ -10,7 +10,7 @@ use Throwable;
 
 final class AccountActivationService
 {
-    private const TOKEN_LIFETIME_MINUTES = 30;
+    const TOKEN_LIFETIME_MINUTES = 30;
     private $db;
 
     public function __construct(PDO $db)
