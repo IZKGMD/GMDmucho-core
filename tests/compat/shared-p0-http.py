@@ -732,6 +732,43 @@ def run(php, report):
                     "Shared read-only plugin mutation accepted")
             fixture("writable")
             checks.append("creator-events/bundled-install/shared-route/mount/read-only")
+            # Exercise every externally visible MegaSa1nt spelling against the
+            # actual native PHP server while business writes are disabled.
+            reference = json.loads((REPO / "tests/protocol/megasa1nt-route-reference.json").read_text(
+                encoding="utf-8"))["routes"]
+            require(len(reference) == 127 and len({row["path"] for row in reference}) == 127,
+                    "Incomplete or duplicate reference path inventory")
+            class ReferenceNoRedirect(urllib.request.HTTPRedirectHandler):
+                def redirect_request(self, req, fp, code, msg, headers, newurl):
+                    return None
+            reference_opener = urllib.request.build_opener(ReferenceNoRedirect())
+            diagnostics = re.compile(rb"Fatal error:|Uncaught\\s+\\w+|Stack trace:|SQLSTATE\\[|PDOException|Parse error:|(?:Warning|Notice):\\s+", re.I)
+            previous_business = fixture("inspect")["business_sha256"]
+            fixture("read-only")
+            try:
+                for row in reference:
+                    path = row["path"]
+                    require(path.startswith("/") and not path.startswith("//") and ".." not in path.split("/"),
+                            "Unsafe reference path")
+                    body = urllib.parse.urlencode(dict(VERSION, accountID=0, levelID=0, page=0)).encode()
+                    request = urllib.request.Request("http://127.0.0.1:%d%s" % (ports[0], path),
+                                                     data=body, method="POST")
+                    try:
+                        response = reference_opener.open(request, timeout=15)
+                    except urllib.error.HTTPError as error:
+                        response = error
+                    with response:
+                        payload = response.read(262145)
+                        require(200 <= response.status < 500 and response.status not in (404, 405),
+                                "Reference route unavailable: %s HTTP %s" % (path, response.status))
+                        require(len(payload) <= 262144 and not diagnostics.search(payload),
+                                "Reference route leaked diagnostics or exceeded response limit: %s" % path)
+                require(fixture("inspect")["business_sha256"] == previous_business,
+                        "Anonymous reference requests changed business data")
+            finally:
+                fixture("writable")
+            checks.append("megasa1nt-127/127-native-php7-http-negative-readonly")
+            print("SHARED_MEGA_REFERENCE_HTTP_OK paths=127 failure_path_only=true")
             (root / "config/protection-fixture.on").touch()
             aliases = ("/a/getGJUsers20.php", "/database/getGJUserSearch.php")
             with ThreadPoolExecutor(max_workers=3) as executor:
