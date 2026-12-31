@@ -355,9 +355,10 @@ assertSecurityRegression(
 );
 
 assertSecurityRegression(
-    str_contains($recoveryService, 'MuchoCore — Account recovery') &&
-    str_contains($recoveryService, '<html lang="en">') &&
-    str_contains($recoveryService, 'Hello, {$username}!'),
+    str_contains($recoveryService, 'MuchoCore account recovery') &&
+    str_contains($recoveryService, 'Hello, {$safeUsername}!') &&
+    str_contains($recoveryService, 'To recover your MuchoCore account, open this link:') &&
+    str_contains($recoveryService, 'This link is valid for 30 minutes and can only be used once.'),
     'account recovery email copy uses the English project language'
 );
 
