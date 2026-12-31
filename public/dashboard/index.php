@@ -477,8 +477,11 @@ if ($action === 'upload') {
     $username = (string)$account['username'];
 
     try {
-        ['title' => $title, 'artist' => $artist, 'newgroundsId' => $newgroundsId, 'youtubeId' => $youtubeId]
-            = UploadMetadata::parse($_POST, $username);
+        $metadata = UploadMetadata::parse($_POST, $username);
+        $title = $metadata['title'];
+        $artist = $metadata['artist'];
+        $newgroundsId = $metadata['newgroundsId'];
+        $youtubeId = $metadata['youtubeId'];
     } catch (InvalidArgumentException $error) {
         pdFlash(UploadMetadata::message($error->getMessage()), 'error');
         pdRedirect();

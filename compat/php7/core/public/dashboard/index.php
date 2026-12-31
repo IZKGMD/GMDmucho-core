@@ -5,6 +5,7 @@ use MuchoCore\Account\AccountAuthenticator;
 use MuchoCore\Core\Environment;
 use MuchoCore\Branding\BrandingService;
 use MuchoCore\Database\Database;
+use MuchoCore\Music\UploadMetadata;
 use MuchoCore\Security\RateLimiter;
 use MuchoCore\Security\SoftAntiBot;
 use MuchoCore\Security\Turnstile;
@@ -64,6 +65,7 @@ function pdFlash($message = null, string $type = 'ok')
 }
 function pdIp(): string
 {
+    // Do not trust client-supplied Cloudflare headers on direct requests.
     return \MuchoCore\Http\ClientIp::resolve($_SERVER);
 }
 function pdRedirect(string $url = '/dashboard')
@@ -328,26 +330,25 @@ if ($action === 'logout') {
 if ($action === 'restore_cloud_save') {
     pdRequireCsrf();
     $account = pdAccountFromSession($db);
-    if (!$account || empty($GLOBALS['mucho7_player_cloudsave'])) {
+    if (!$account) {
         pdFlash('Cloud Save is unavailable.', 'error');
         pdRedirect('/dashboard?cloudsave=1');
     }
-    $revision = filter_var($_POST['revision'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
-    $current = filter_var($_POST['current_revision'] ?? null, FILTER_VALIDATE_INT, ['options'=>['min_range'=>1]]);
+    $revision = filter_var($_POST['revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $current = filter_var($_POST['current_revision'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     try {
         if ($revision === false || $current === false || ($_POST['confirm_restore'] ?? '') !== '1') {
             throw new RuntimeException('Invalid revision.');
         }
         $repo = new \MuchoCore\CloudSave\CloudSaveRepository($db);
-        $repo->restore((int)$account['id'], $revision, $current, $account['credential_version']);
+        $repo->restore((int) $account['id'], $revision, $current, $account['credential_version']);
         pdFlash('Cloud Save restored. Load your progress in Geometry Dash before saving again.');
     } catch (Throwable $error) {
-        error_log('[MuchoCore Cloud Save] restore failed: '.get_class($error));
+        error_log('[MuchoCore Cloud Save] restore failed: ' . get_class($error));
         pdFlash('Unable to restore this revision. Refresh the list and try again.', 'error');
     }
     pdRedirect('/dashboard?cloudsave=1');
 }
-
 if ($action === 'upload') {
     pdRequireCsrf();
     pdAntiBotOrReject('upload');
@@ -358,14 +359,14 @@ if ($action === 'upload') {
     }
     $accountId = (int) $account['id'];
     $username = (string) $account['username'];
-    $title = trim((string) ($_POST['title'] ?? ''));
-    $artist = trim((string) ($_POST['artist'] ?? $username));
-    if ($title === '' || mb_strlen($title, 'UTF-8') > 128) {
-        pdFlash('Song title is required and must be 128 characters or less.', 'error');
-        pdRedirect();
-    }
-    if ($artist === '' || mb_strlen($artist, 'UTF-8') > 128) {
-        pdFlash('Artist is required and must be 128 characters or less.', 'error');
+    try {
+        $metadata = UploadMetadata::parse($_POST, $username);
+        $title = $metadata['title'];
+        $artist = $metadata['artist'];
+        $newgroundsId = $metadata['newgroundsId'];
+        $youtubeId = $metadata['youtubeId'];
+    } catch (InvalidArgumentException $error) {
+        pdFlash(UploadMetadata::message($error->getMessage()), 'error');
         pdRedirect();
     }
     if (!isset($_FILES['music_file']) || ($_FILES['music_file']['error'] ?? -1) !== UPLOAD_ERR_OK) {
@@ -409,10 +410,10 @@ if ($action === 'upload') {
     try {
         $db->beginTransaction();
         $stmt = $db->prepare('INSERT INTO songs
-                (name, author_id, author_name, size, download_url, is_verified)
+                (name, author_id, author_name, size, download_url, is_verified, newgrounds_id, youtube_id)
              VALUES
-                (:name, :author_id, :author_name, :size, :download_url, 0)');
-        $stmt->execute(['name' => $title, 'author_id' => $accountId, 'author_name' => $artist, 'size' => round($size / 1024 / 1024, 2), 'download_url' => $downloadUrl]);
+                (:name, :author_id, :author_name, :size, :download_url, 0, :newgrounds_id, :youtube_id)');
+        $stmt->execute(['name' => $title, 'author_id' => $accountId, 'author_name' => $artist, 'size' => round($size / 1024 / 1024, 2), 'download_url' => $downloadUrl, 'newgrounds_id' => $newgroundsId, 'youtube_id' => $youtubeId]);
         $songId = (int) $db->lastInsertId();
         $db->commit();
         pdFlash('Track #' . $songId . ' uploaded. It is now waiting for moderation.');
@@ -1320,6 +1321,10 @@ if (Turnstile::enabled()) {
 
 <link rel="stylesheet" href="/assets/product-ui.css?v=2">
 <script src="/assets/product-ui.js?v=1" defer></script>
+<link rel="stylesheet" href="/assets/mucho-design-system.css?v=2">
+<link rel="stylesheet" href="/assets/mucho-portal-v3.css?v=2">
+<link rel="stylesheet" href="/assets/player-navigation.css?v=1">
+<script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body class="dashboard-page mc-workspace">
 <div class="shell">
@@ -1327,20 +1332,19 @@ if (Turnstile::enabled()) {
 <header class="topbar">
     <a class="brand" href="/dashboard" aria-label="<?php 
 echo pdH($serverName);
-?>"><img class="mucho-brand-logo mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="<?php 
+?>"><img class="mucho-brand-logo mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="40" height="40" decoding="async"><span class="mc-portal-brand-copy"><strong><?php 
 echo pdH($serverName);
-?>" width="48" height="48" decoding="async"></a>
-    <nav class="nav">
-        <a href="/dashboard">Discover</a>
-        <a href="#players">Players</a>
-        <a href="/dashboard/clans.php">Clans</a>
-        <a href="/clients/">Downloads</a>
-        <a href="#music">Music</a>
+?></strong><small>PLAYER PORTAL</small></span></a>
+    <?php 
+require_once \mucho7_compiled_include(\MUCHO7_PROJECT_ROOT . '/public/dashboard' . '/navigation.php');
+echo playerNavigation('discover');
+?>
+    <div class="nav mc-portal-account" aria-label="Account">
         <?php 
 if ($account) {
     ?>
             <a href="/dashboard?cloudsave=1">Cloud Save</a>
-            <a href="#upload">Upload</a>
+            <a href="/dashboard#upload">Upload</a>
             <form method="post" style="margin:0">
                 <input type="hidden" name="csrf" value="<?php 
     echo pdH(pdCsrf());
@@ -1351,56 +1355,89 @@ if ($account) {
         <?php 
 } else {
     ?>
-            <a class="btn" href="#upload">Sign in & upload</a>
+            <a class="btn" href="/dashboard#upload">Sign in & upload</a>
         <?php 
 }
 ?>
-    </nav>
+    </div>
 </header>
 
-<?php if (isset($_GET['cloudsave']) && $account): ?>
+<?php 
+if (isset($_GET['cloudsave']) && $account) {
+    ?>
 <section class="section">
     <div class="section-head"><h2>Cloud Save</h2><a class="btn alt" href="/dashboard">Discover</a></div>
     <div class="panel">
         <p>Restore a previous backup without deleting your current save. Then use Load in Geometry Dash before saving again.</p>
-        <?php
-        $cloudRows = [];
-        $cloudError = false;
-        try {
-            if (empty($GLOBALS['mucho7_player_cloudsave'])) throw new RuntimeException('Cloud Save disabled.');
-            $cloudRows = (new \MuchoCore\CloudSave\CloudSaveRepository($db))->revisions((int)$account['id']);
-        } catch (Throwable $error) {
-            $cloudError = true;
-        }
-        $currentRevision = !empty($cloudRows[0]['is_current']) ? (int)$cloudRows[0]['revision'] : 0;
+        <?php 
+    $cloudRows = [];
+    $cloudError = false;
+    try {
+        $cloudRows = (new \MuchoCore\CloudSave\CloudSaveRepository($db))->revisions((int) $account['id']);
+    } catch (Throwable $error) {
+        $cloudError = true;
+    }
+    $currentRevision = !empty($cloudRows[0]['is_current']) ? (int) $cloudRows[0]['revision'] : 0;
+    ?>
+        <?php 
+    if ($cloudError) {
         ?>
-        <?php if ($cloudError): ?>
             <p>Cloud Save is currently unavailable.</p>
-        <?php elseif (!$currentRevision): ?>
+        <?php 
+    } elseif (!$currentRevision) {
+        ?>
             <p>No cloud backup yet. Use Save in Geometry Dash first.</p>
-        <?php else: ?>
-            <?php foreach ($cloudRows as $cloudRow): ?>
+        <?php 
+    } else {
+        ?>
+            <?php 
+        foreach ($cloudRows as $cloudRow) {
+            ?>
                 <div class="list-item">
-                    <div><strong>Revision #<?=pdH($cloudRow['revision'])?></strong>
-                        <p><?=pdH($cloudRow['backed_up_at'] ?? 'Unknown date')?> · <?=pdH(number_format((int)$cloudRow['size_bytes']/1024, 1))?> KB</p></div>
-                    <?php if ((int)$cloudRow['is_current'] === 1): ?>
+                    <div><strong>Revision #<?php 
+            echo pdH($cloudRow['revision']);
+            ?></strong>
+                        <p><?php 
+            echo pdH($cloudRow['backed_up_at'] ?? 'Unknown date');
+            ?> · <?php 
+            echo pdH(number_format((int) $cloudRow['size_bytes'] / 1024, 1));
+            ?> KB</p></div>
+                    <?php 
+            if ((int) $cloudRow['is_current'] === 1) {
+                ?>
                         <span class="badge">Current</span>
-                    <?php else: ?>
+                    <?php 
+            } else {
+                ?>
                         <form method="post" action="/dashboard?cloudsave=1">
                             <input type="hidden" name="action" value="restore_cloud_save">
-                            <input type="hidden" name="csrf" value="<?=pdH(pdCsrf())?>">
-                            <input type="hidden" name="revision" value="<?=pdH($cloudRow['revision'])?>">
-                            <input type="hidden" name="current_revision" value="<?=pdH($currentRevision)?>">
+                            <input type="hidden" name="csrf" value="<?php 
+                echo pdH(pdCsrf());
+                ?>">
+                            <input type="hidden" name="revision" value="<?php 
+                echo pdH($cloudRow['revision']);
+                ?>">
+                            <input type="hidden" name="current_revision" value="<?php 
+                echo pdH($currentRevision);
+                ?>">
                             <label><input type="checkbox" name="confirm_restore" value="1" required> Confirm</label>
                             <button class="btn alt" type="submit">Restore</button>
                         </form>
-                    <?php endif; ?>
+                    <?php 
+            }
+            ?>
                 </div>
-            <?php endforeach; ?>
-        <?php endif; ?>
+            <?php 
+        }
+        ?>
+        <?php 
+    }
+    ?>
     </div>
 </section>
-<?php endif; ?>
+<?php 
+}
+?>
 
 <?php 
 if ($flash) {
@@ -1603,46 +1640,70 @@ if ($profile) {
 } else {
     ?>
 
-<section class="hero">
-    <div class="panel hero-main">
-        <div class="hero-kicker">Player portal · Geometry Dash 2.2</div>
-        <h1 class="hero-title">Meet the <span><?php 
+<section class="mc-community-home" id="overview">
+  <div class="mc-community-discovery">
+    <div class="mc-community-overline"><span>PLAYER PORTAL</span><span><?php 
     echo pdH($serverName);
-    ?></span> community.</h1>
-        <p class="muted hero-copy">
-            Search players, explore creator activity, browse community music,
-            and manage your own uploads from one clean dashboard.
-        </p>
-
-        <div class="hero-actions">
-            <a class="btn" href="#players">Explore players</a>
-            <a class="btn alt" href="/dashboard/clans.php">Explore clans</a>
-            <a class="btn alt" href="#music">Browse music</a>
-        </div>
-
-        <div class="hero-note">
-            <span>Fast player search</span>
-            <span>Public profiles</span>
-            <span>Clan tags</span>
-            <span>1 upload / 3 min</span>
-        </div>
-
-        <form class="search" method="get" action="/dashboard">
-            <input
-                type="text"
-                name="search"
-                maxlength="20"
-                value="<?php 
+    ?></span></div>
+    <h1>Explore your<br><span>community.</span></h1>
+    <p><a href="/demonlist.php">Demonlist</a></p>
+    <p>Search real player profiles, follow the leaderboard and discover music uploaded by the community.</p>
+    <form class="search mc-community-search" method="get" action="/dashboard" role="search">
+      <label for="mcPlayerSearch">Find a player</label>
+      <div class="mc-community-search-row">
+        <input id="mcPlayerSearch" type="search" name="search" maxlength="20" value="<?php 
     echo pdH($search);
-    ?>"
-                placeholder="Search a player username..."
-                autocomplete="off"
-            >
-            <button class="btn" type="submit">Search players</button>
-        </form>
+    ?>" placeholder="Search username..." autocomplete="off">
+        <button class="btn" type="submit">Search ↗</button>
+      </div>
+    </form>
+    <nav class="mc-community-shortcuts" aria-label="Discover the community">
+      <a href="#players">Leaderboard ↗</a>
+      <a href="/dashboard/clans.php">Clans ↗</a>
+      <a href="#music">Music ↗</a>
+    </nav>
+    <section class="dashboard-stats mc-community-statistics" aria-label="Community statistics">
+    <div class="dashboard-stat">
+        <div class="dashboard-stat-top">
+            <span class="dashboard-stat-label">Players</span>
+            <span class="dashboard-stat-icon">◈</span>
+        </div>
+        <div class="dashboard-stat-value"><?php 
+    echo pdFormatNumber($dashboardStats['players']);
+    ?></div>
+        <div class="dashboard-stat-detail">Active community accounts</div>
     </div>
-
-    <div class="panel portal-panel" id="upload">
+    <div class="dashboard-stat">
+        <div class="dashboard-stat-top">
+            <span class="dashboard-stat-label">Levels</span>
+            <span class="dashboard-stat-icon">◆</span>
+        </div>
+        <div class="dashboard-stat-value"><?php 
+    echo pdFormatNumber($dashboardStats['levels']);
+    ?></div>
+        <div class="dashboard-stat-detail">Published levels available</div>
+    </div>
+    <div class="dashboard-stat">
+        <div class="dashboard-stat-top">
+            <span class="dashboard-stat-label">Music</span>
+            <span class="dashboard-stat-icon">♫</span>
+        </div>
+        <div class="dashboard-stat-value"><?php 
+    echo pdFormatNumber($dashboardStats['songs']);
+    ?></div>
+        <div class="dashboard-stat-detail">Verified community tracks</div>
+    </div>
+    <div class="dashboard-stat">
+        <div class="dashboard-stat-top">
+            <span class="dashboard-stat-label">Upload rate</span>
+            <span class="dashboard-stat-icon">3m</span>
+        </div>
+        <div class="dashboard-stat-value">1 / 3m</div>
+        <div class="dashboard-stat-detail">Per signed-in player</div>
+    </div>
+</section>
+  </div>
+    <div class="panel portal-panel mc-community-access" id="upload">
         <div>
             <div class="portal-head">
                 <div class="portal-head-copy">
@@ -1760,6 +1821,20 @@ if ($profile) {
         echo pdH($account['username']);
         ?>" required>
                         </div>
+
+                        <div class="field">
+                            <label for="newgrounds-source">Newgrounds Audio ID or track URL (optional)</label>
+                            <input type="text" id="newgrounds-source" name="newgrounds_source" maxlength="160" aria-describedby="music-permission">
+                            <small id="music-permission">Upload an MP3 you made or have permission to redistribute.</small>
+                        </div>
+                        <div class="field">
+                            <label for="youtube-source">YouTube video link (optional)</label>
+                            <input type="url" id="youtube-source" name="youtube_source" maxlength="512" placeholder="https://www.youtube.com/watch?v=..." aria-describedby="youtube-permission">
+                            <small id="youtube-permission">Links identify the recording. Upload the authorized MP3 separately; YouTube audio is not downloaded.</small>
+                        </div>
+                        <div class="field">
+                            <label><input type="checkbox" name="redistribution_allowed" value="1"> I have permission to redistribute the uploaded recording.</label>
+                        </div>
                     </div>
 
                     <div>
@@ -1777,92 +1852,38 @@ if ($profile) {
     </div>
 </section>
 
-<section class="dashboard-stats" aria-label="Community statistics">
-    <div class="dashboard-stat">
-        <div class="dashboard-stat-top">
-            <span class="dashboard-stat-label">Players</span>
-            <span class="dashboard-stat-icon">◈</span>
-        </div>
-        <div class="dashboard-stat-value"><?php 
-    echo pdFormatNumber($dashboardStats['players']);
-    ?></div>
-        <div class="dashboard-stat-detail">Active community accounts</div>
-    </div>
-    <div class="dashboard-stat">
-        <div class="dashboard-stat-top">
-            <span class="dashboard-stat-label">Levels</span>
-            <span class="dashboard-stat-icon">◆</span>
-        </div>
-        <div class="dashboard-stat-value"><?php 
-    echo pdFormatNumber($dashboardStats['levels']);
-    ?></div>
-        <div class="dashboard-stat-detail">Published levels available</div>
-    </div>
-    <div class="dashboard-stat">
-        <div class="dashboard-stat-top">
-            <span class="dashboard-stat-label">Music</span>
-            <span class="dashboard-stat-icon">♫</span>
-        </div>
-        <div class="dashboard-stat-value"><?php 
-    echo pdFormatNumber($dashboardStats['songs']);
-    ?></div>
-        <div class="dashboard-stat-detail">Verified community tracks</div>
-    </div>
-    <div class="dashboard-stat">
-        <div class="dashboard-stat-top">
-            <span class="dashboard-stat-label">Upload rate</span>
-            <span class="dashboard-stat-icon">3m</span>
-        </div>
-        <div class="dashboard-stat-value">1 / 3m</div>
-        <div class="dashboard-stat-detail">Per signed-in player</div>
-    </div>
-</section>
-
-<section class="section">
-    <div class="section-divider">Community snapshot</div>
-    <div class="featured-row">
-        <?php 
+<section class="mc-community-spotlight" aria-labelledby="mcSpotlightTitle">
+  <div class="mc-community-spotlight-top">
+    <div><span class="mc-community-label">FROM THE SERVER</span><h2 id="mcSpotlightTitle">Community spotlight</h2></div>
+    <a href="#players">View leaderboard ↗</a>
+  </div>
+  <?php 
     if (!empty($topPlayers[0])) {
         ?>
-            <a class="featured-card" href="/dashboard?u=<?php 
+    <a class="mc-community-featured" href="/dashboard?u=<?php 
         echo rawurlencode((string) $topPlayers[0]['username']);
         ?>">
-                <img src="<?php 
+      <img src="<?php 
         echo pdH(pdIconUrl($topPlayers[0], 90));
         ?>" alt="" loading="lazy" referrerpolicy="no-referrer">
-                <div class="featured-meta">
-                    <div class="featured-label">Current top player</div>
-                    <div class="featured-name"><?php 
+      <span class="mc-community-featured-main"><small>TOP PLAYER</small><strong><?php 
         echo pdH($topPlayers[0]['username']);
-        ?></div>
-                    <div class="featured-sub"><?php 
+        ?></strong><span><?php 
         echo pdFormatNumber($topPlayers[0]['stars']);
-        ?> Stars · <?php 
+        ?> stars · <?php 
         echo pdFormatNumber($topPlayers[0]['demons']);
-        ?> Demons · <?php 
+        ?> demons · <?php 
         echo pdFormatNumber($topPlayers[0]['creator_points']);
-        ?> Creator</div>
-                </div>
-            </a>
-        <?php 
+        ?> creator points</span></span>
+      <span class="mc-community-featured-arrow" aria-hidden="true">↗</span>
+    </a>
+  <?php 
     } else {
         ?>
-            <div class="featured-card">
-                <div class="featured-meta">
-                    <div class="featured-label">Community</div>
-                    <div class="featured-name">No player data yet</div>
-                    <div class="featured-sub">Create a GD account to appear here.</div>
-                </div>
-            </div>
-        <?php 
+    <div class="mc-community-featured mc-community-none"><span><small>TOP PLAYER</small><strong>No ranking data yet</strong><span>Published player stats will appear here.</span></span></div>
+  <?php 
     }
     ?>
-        <div class="link-panel">
-            <b>Build your profile</b>
-            <p>Open any player card to inspect stats, creator activity, published levels and music history.</p>
-            <a class="btn alt" href="#players">View leaderboard</a>
-        </div>
-    </div>
 </section>
 
 <?php 
@@ -1950,7 +1971,6 @@ if ($profile) {
 <section class="section" id="players">
     <div class="section-head">
         <h2>Community leaderboard</h2>
-        <a href="/demonlist.php">Demonlist</a>
         <span class="muted small">Top players by stars</span>
     </div>
 
@@ -2145,7 +2165,8 @@ if ($serverByName !== '' && $socialUrl !== '') {
     <?php 
 }
 ?>
-    · Powered by MuchoCore ·
+    · MuchoCore &amp; MuchoProtect · © 2026 IZK ·
+    <a href="/legal/terms/#en">Terms of Use</a> ·
     <a href="https://github.com/IZKGMD" target="_blank" rel="noopener noreferrer">GitHub</a>
 </footer>
 

@@ -9,7 +9,21 @@ try {
         $levelId = (int) (filter_var($_POST['level_id'] ?? '', FILTER_VALIDATE_INT) ?: 0);
         $position = (int) (filter_var($_POST['position'] ?? '', FILTER_VALIDATE_INT) ?: 0);
         $published = ($_POST['published'] ?? '') === '1';
-        $list->saveLevel($levelId, $position, $published);
+        $catalog = new \MuchoCore\Demonlist\DemonlistCatalog($db);
+        $catalog->saveLevel($levelId, $position, $published, (int) (admin()['id'] ?? admin()['account_id']));
+        if (($_POST['edit_metadata'] ?? '') === '1') {
+            $verifierInput = $_POST['verifier_id'] ?? '';
+            $verifier = $verifierInput === '' ? null : filter_var($verifierInput, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($verifier === false) {
+                throw new InvalidArgumentException('Invalid verifier account ID.');
+            }
+            foreach (['verification', 'description', 'creator_ids'] as $field) {
+                if (!is_string($_POST[$field] ?? null)) {
+                    throw new InvalidArgumentException('Invalid metadata field.');
+                }
+            }
+            $catalog->saveMetadata($levelId, $verifier, $_POST['verification'], $_POST['description'], $_POST['creator_ids']);
+        }
         audit($db, 'demonlist.level', (string) $levelId, ['position' => $position, 'published' => $published]);
         $notice = 'Demonlist updated.';
     } else {
