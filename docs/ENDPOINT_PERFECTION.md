@@ -90,7 +90,7 @@ The 127 root/account PHP paths are tracked in `tests/protocol/megasa1nt-route-re
 - `rateGJLevel`: moderator-authorized difficulty-only persistence; preserves stars and features. Explicit selector mapping (0/−1 N/A, 1–5 normal difficulties, 6/−2 demon, 7/−3 auto) is a MuchoCore compatibility contract until a native legacy client fixture establishes wire parity. The pinned reference's mapping helper is undefined.
 - `accounts/activate.php`: expiring, single-use, email-delivered activation token. GET displays confirmation only; POST consumes the token. Email-address-only activation is rejected. Registration remains preactivated by default; for an inactive account, an authorized operator can send the link with `php bin/mucho-account-activation.php ACCOUNT_ID` after applying migrations and configuring SMTP. No token is printed by the command.
 
-The three user-info/song-usage contracts have partial server-side evidence only. Their 200 ms p95 values are proposed budgets, not measured results; native client, concurrency and performance certification remain pending.
+The user-info and song-usage routes still require native evidence. The following measurements apply to the three new routes in PR 393.
 
 ### PR 393 shared HTTP measurements
 
@@ -101,6 +101,8 @@ The [shared HTTP runner](../tests/compat/shared-p0-http.py) exercised three PHP 
 | restoreGJItems | 7.710 ms | Every authenticated read returned the same bytes and left the stored digest intact. |
 | rateGJLevel | 70.802 ms | All 30 updates were audited. The last rating matched the level and preserved stars and features. |
 | activate | 14.397 ms | Each of ten groups of three concurrent submissions consumed exactly one token. |
+
+The [native integration run](https://github.com/IZKGMD/GMDmucho-core/actions/runs/52934990965) measured p95 values of 6.601 ms, 31.688 ms and 7.891 ms on PHP 7.0, and 10.392 ms, 19.441 ms and 11.002 ms on PHP 8.3, in the order shown above.
 
 #### Browser evidence for account activation
 
@@ -114,7 +116,7 @@ Chrome 159.0.8154.113 opened the shared front controller on loopback using Playw
 
 #### Windows client coverage
 
-The Windows GD 2.209 build dated 19 October 2026 had SHA-256 `4eee06d5c2e2213b4ba2b1f6233dd426bbdd0e9b29d7c375e499516b6f8f69d5`. The client patcher rewrote 114 URLs to the loopback HTTPS server. The game sent a POST to `/database/getCustomContentURL.php` with gameVersion 22 and binaryVersion 51. With native news enabled it fetched `/gd-content/news/news_version.txt` and `/gd-content/news/news.dat` and saved the feed locally. The game stayed on its loading screen. Both restoreGJItems and rateGJLevel still require a captured request from a compatible game build.
+The Windows GD 2.209 build dated 19 October 2026 (Steam build 26002420) had SHA-256 `4eee06d5c2e2213b4ba2b1f6233dd426bbdd0e9b29d7c375e499516b6f8f69d5`. The client patcher rewrote 114 URLs to the loopback HTTPS server. The game sent a POST to `/database/getCustomContentURL.php` with gameVersion 22 and binaryVersion 51. With native news enabled it fetched `/gd-content/news/news_version.txt` and `/gd-content/news/news.dat` and saved the feed locally. The 112-byte HTTP response and the saved file both had SHA-256 `5f4d003fb9a10d7a94c8d57a0acd74f916b1eb3327866f0edaa03317b8c2cb68`. A desktop capture showed the main menu behind the first-run terms notice. The notice requires user confirmation before testing account and level flows. Both restoreGJItems and rateGJLevel still require a captured request from a compatible game build.
 
 ## Ecosystem API: public rating activity (PHP 8)
 
