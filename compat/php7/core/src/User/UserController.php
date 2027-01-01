@@ -75,11 +75,9 @@ final class UserController
     {
         $query = $request->postString('str');
         $page = $request->postInt('page', 0);
-
         if ($query === '' || strlen($query) > 100 || $page < 0 || $page > 1000) {
             return Response::text('-1');
         }
-
         try {
             $result = $this->service->search($query, $page);
             return Response::text($result);

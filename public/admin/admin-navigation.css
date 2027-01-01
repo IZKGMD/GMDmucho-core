@@ -1,0 +1,13 @@
+html body.mc-admin #adminNavigation .mc-section-nav .mc-nav-section{margin:0 0 12px;padding:0}
+html body.mc-admin #adminNavigation .mc-section-nav .mc-nav-heading{margin:12px 8px 4px;padding:0;font:600 10px/1.5 system-ui,sans-serif;letter-spacing:.065em;text-transform:uppercase;opacity:.76}
+html body.mc-admin #adminNavigation .mc-section-nav .mc-nav-section>ul{list-style:none;padding:0!important;margin:0!important}
+html body.mc-admin #adminNavigation .mc-section-nav .mc-nav-section a{margin:1px 0!important;min-height:36px;padding:7px 9px!important}
+html body.mc-admin #adminNavigation .mc-nav-filter{margin:4px 4px 14px}
+html body.mc-admin #adminNavigation .mc-nav-filter input{box-sizing:border-box;width:100%;min-width:0;font:inherit;font-size:13px;padding:9px}
+html body.mc-admin #adminNavigation .mc-nav-filter p{font-size:12px;margin:6px 0}
+html body.mc-admin #adminNavigation .mc-section-nav [hidden]{display:none!important}
+@media(min-width:981px){
+    html body.mc-admin.sidebar-collapsed #adminNavigation .mc-nav-heading,
+    html body.mc-admin.sidebar-collapsed #adminNavigation .mc-nav-filter{display:none!important}
+    html body.mc-admin.sidebar-collapsed #adminNavigation .mc-section-nav .mc-nav-section a{justify-content:center;padding:8px 0!important}
+}

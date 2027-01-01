@@ -36,6 +36,20 @@ function adminExtraGroups(): array
     ];
 }
 
+function adminNavigationGroups(): array
+{
+    return [
+        'Overview' => ['dashboard', 'analytics'],
+        'Players & community' => ['players', 'clans', 'muchoprofiles', 'comments', 'messages', 'social'],
+        'Levels & moderation' => ['levels', 'rating', 'moderation', 'demonlist', 'contentpacks', 'news'],
+        'Audio' => ['songs'],
+        'Clients & extensions' => ['clients', 'clientpatcher', 'clientfeatures', 'plugins', 'updates'],
+        'Server & security' => ['settings', 'system', 'securitycenter', 'monitoring', 'intelligence', 'advanced', 'endpoints'],
+        'Data & backups' => ['database', 'dbbackups', 'backups', 'migration'],
+        'Administration' => ['admins', 'roles', 'audit'],
+    ];
+}
+
 function adminInterfaceUrl(bool $plain, array $query): string
 {
     $safe=[];

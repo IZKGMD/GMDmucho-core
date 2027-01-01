@@ -74,7 +74,7 @@ def check_player_dashboard(origin, fixture):
 
     for path in ("/mc/dashboard", "/mc/dashboard/", "/mc/dashboard/index.php"):
         page, headers = request(path)
-        assert headers.get_content_type() == "text/html" and "Search a player username" in page
+        assert headers.get_content_type() == "text/html" and 'id="mcPlayerSearch"' in page and 'name="search"' in page
         assert 'href="/mc/dashboard' in page and 'href="/mc/public/assets/product-ui.css' in page
         assert 'src="/mc/public/assets/product-ui.js' in page
     csrf = token(page, "csrf")
@@ -85,7 +85,7 @@ def check_player_dashboard(origin, fixture):
         "antibot_token": anti, "website": "", "username": "P0Other", "password": "P0Fixture-2!"}, 302)
     assert headers["Location"] == "/mc/dashboard", "Login redirect lost mount"
     page, _ = request("/mc/dashboard")
-    assert "Signed in as P0Other" in page and 'name="music_file"' in page
+    assert ('Signed in as P0Other' in page or 'Signed in as <b>P0Other</b>' in page) and 'name="music_file"' in page
     profile, _ = request("/mc/dashboard?u=P0Other")
     assert "Player profile" in profile and "P0Other" in profile
     search, _ = request("/mc/dashboard?search=P0Other")
@@ -95,20 +95,24 @@ def check_player_dashboard(origin, fixture):
     fixture("demonlist-seed")
     try:
         demon_path = "/mc/demonlist.php?level=951"
-        demon, _ = request(demon_path)
-        assert "Shared Demon" in demon and 'href="/mc/public/assets/demonlist.css"' in demon
+        demon, demon_headers = request(demon_path)
+        assert "Shared Demon" in demon and re.search(r'href="/mc/public/assets/demonlist\.css(?:\?[^"]*)?"', demon)
+        csp = demon_headers.get("Content-Security-Policy", "")
+        assert "img-src 'self'" in csp and "script-src 'self'" in csp and "frame-ancestors 'none'" in csp
+        assert 'src="/mc/public/assets/muchocore-icon.png' in demon
+        assert 'src="/mc/public/assets/player-navigation.js' in demon
         proof = {"level_id": 951, "proof": "https://youtu.be/abcdefghijk", "csrf": token(demon, "csrf")}
         request(demon_path, dict(proof, csrf="wrong"), 403)
         _, headers = request(demon_path, proof, 303)
         assert headers["Location"] == demon_path
         pending, _ = request(demon_path)
-        assert "awaiting review" in pending and "Watch run" not in pending
+        assert "awaiting review" in pending and "https://www.youtube.com/watch?v=abcdefghijk" not in pending
         fixture("demonlist-approve")
         approved, _ = request(demon_path)
-        assert "Watch run" in approved and "Your record was approved" in approved
+        assert "https://www.youtube.com/watch?v=abcdefghijk" in approved and "Your record was approved" in approved
         fixture("demonlist-revoke")
         removed, _ = request(demon_path)
-        assert "Watch run" not in removed and "Review &lt;the recording&gt;." in removed
+        assert "https://www.youtube.com/watch?v=abcdefghijk" not in removed and "Review &lt;the recording&gt;." in removed
         _, headers = request(demon_path, dict(proof, csrf=token(removed, "csrf")), 303)
         assert headers["Location"] == demon_path
         resent, _ = request(demon_path)

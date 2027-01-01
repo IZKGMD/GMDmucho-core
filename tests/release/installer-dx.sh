@@ -94,7 +94,7 @@ grep -Fq '/run/secrets/muchocore_tunnel_token' docker-compose.tunnel.yml
 ! grep -Fq 'testgdps' docker-compose.yml
 grep -Fq 'testgdps' docker-compose.test.yml
 
-grep -Fq 'env_get MUCHO_TRANSPORT_MODE' bin/mucho
+grep -Fq 'env_get MUCHO_TRANSPORT_MODE' bin/lib/operator-runtime.sh
 
 for command in status logs restart doctor repair update backup migrate migration config test-stack install test; do
     grep -Fq "${command})" bin/mucho || {
@@ -103,7 +103,7 @@ for command in status logs restart doctor repair update backup migrate migration
     }
 done
 
-grep -Fq 'docker-compose.test.yml' bin/mucho
+grep -Fq 'docker-compose.test.yml' bin/lib/operator-runtime.sh
 grep -Fq 'The production stack never starts the integration test tenant automatically.' bin/mucho
 
 echo "installer-dx: OK"

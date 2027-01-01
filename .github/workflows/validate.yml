@@ -5,6 +5,52 @@ on:
   pull_request:
 
 jobs:
+  endpoint-contracts:
+    name: Focused endpoint contracts and MariaDB integration
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-endpoint-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mariadb-admin ping -h 127.0.0.1 -u root -pci-endpoint-root --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: 3306
+      TEST_DB_ROOT_PASSWORD: ci-endpoint-root
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_mysql
+          tools: composer
+      - name: Validate route inventory and reference snapshot
+        run: php tests/protocol/endpoint-perfection.php
+      - name: Install locked dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist --optimize-autoloader
+      - name: Verify song usage privacy and exact wire response
+        run: php tests/application/gd2209-song-usage-integration.php
+      - name: Verify authenticated submission and restore
+        if: success() || failure()
+        run: php tests/application/user-info-submission-integration.php
+      - name: Verify legacy difficulty and activation (PHP 8 and compiled PHP 7)
+        if: success() || failure()
+        run: |
+          php tests/application/moderation-atomic-integration.php
+          php tests/application/moderation-atomic-integration.php --compiled
+          php tests/application/account-activation-integration.php
+          php tests/application/account-activation-integration.php --compiled
+      - name: Verify public rating activity feed and pagination
+        if: success() || failure()
+        run: php tests/application/public-rating-feed-integration.php
+
   validate:
     runs-on: ubuntu-latest
     steps:
@@ -30,6 +76,8 @@ jobs:
           bash tests/release/deployment-contract.sh
           bash tests/release/installer-dx.sh
           sudo bash tests/release/mucho-operator.sh
+          python3 tests/release/repository-navigation-test.py
+          bash tests/release/shared-package-layout.sh
           php tests/release/php-runtime-security-contract.php
           bash tests/release/release-deployment-tools.sh
           bash -n install
@@ -54,6 +102,7 @@ jobs:
           python3 tests/performance/stress_scale_contract_test.py
           php -l tools/performance/seed_stress_scale.php
           bash -n bin/mucho
+          for script in bin/lib/operator-*.sh; do bash -n "$script"; done
           while IFS= read -r -d "" script; do
             echo "Checking shell syntax: $script"
             bash -n "$script"
@@ -260,7 +309,14 @@ jobs:
           php tests/security/social-protect-policy.php --shared-nat
           php tests/security/social-protect-policy.php --compiled --shared-nat
           php tests/client/windows-client-patcher.php
-          php tests/client/windows-real-client.php
+          if [[ -f GeometryDash.exe ]]; then
+            php tests/client/windows-real-client.php
+          elif [[ -f ".release/v$(tr -d '[:space:]' < VERSION).ready" ]]; then
+            echo "Stable publication requires the authorized real Windows client fixture." >&2
+            exit 1
+          else
+            echo "SKIP real Windows binary patch test: private fixture absent; preview only, not client certification."
+          fi
           php tests/client/android-client-patcher.php
           php tests/client/required-client-files.php
           bash tests/client/client-auto-patch-contract.sh
@@ -268,6 +324,7 @@ jobs:
       - name: Enforce continuous endpoint quality and test coverage
         run: |
           python3 tests/release/php8-ci-continuity-test.py
+          python3 tests/client/pending_route_evidence_test.py
           python3 tests/release/endpoint-inventory-growth-test.py
 
       - name: Audit 1.1.0 P0 endpoint evidence (diagnostic, not release signoff)

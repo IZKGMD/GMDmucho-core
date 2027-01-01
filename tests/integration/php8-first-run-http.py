@@ -203,7 +203,7 @@ echo json_encode([
         command + ["recover", "", "keep-2fa"], input_text=new_password,
     ), "console recovery selects the single active owner")
     code, page, _ = browser.get()
-    check(code == 200 and "Administrator sign in" in page,
+    check(code == 200 and 'id="adminLoginForm"' in page,
           "owner recovery invalidates the existing browser session")
     state = json.loads(safe_run(["php", "-r", fixture_sql, "--", "state", owner]))
     check(state == {
@@ -311,7 +311,7 @@ def main():
           "console owner is password-hashed and setup is sealed")
 
     code, page, _ = browser.get()
-    check(code == 200 and "Administrator sign in" in page
+    check(code == 200 and 'id="adminLoginForm"' in page
           and "Create first administrator" not in page,
           "after console install, browser goes straight to sign-in")
 
@@ -337,8 +337,9 @@ def main():
           "first-owner page shows no language switcher")
     check("no-store" in headers.get("Cache-Control", ""),
           "bootstrap page is not cacheable")
-    check(secret not in page and 'name="setup_key"' not in page,
-          "activation credential never appears in a visible input or HTML")
+    check(secret not in page and 'name="setup_key" type="password"' in page
+          and 'name="setup_key" value=' not in page,
+          "manual activation input is masked and never contains the secret")
     csrf = csrf_from(page)
     check(db_state(password)["count"] == 0,
           "startup did not silently create an administrator")
@@ -346,6 +347,7 @@ def main():
     form = {
         "csrf": csrf,
         "username": owner,
+        "email": "fresh-owner@example.test",
         "password": password,
         "password_confirm": password,
     }
@@ -428,14 +430,14 @@ def main():
           "VPS console installer cannot overwrite an existing owner")
 
     code, page, _ = browser.get()
-    check(code == 200 and "Administrator sign in" not in page
+    check(code == 200 and 'id="adminLoginForm"' not in page
           and "Create first administrator" not in page
           and "Создать первого администратора" not in page,
           "new owner is signed into the administrator dashboard")
 
     anonymous = Browser()
     code, page, _ = anonymous.get()
-    check(code == 200 and "Administrator sign in" in page
+    check(code == 200 and 'id="adminLoginForm"' in page
           and "Create first administrator" not in page
           and "Создать первого администратора" not in page,
           "later visitors get login, not a second-owner registration")
@@ -457,12 +459,12 @@ def main():
 
     anonymous = Browser()
     code, page, _ = anonymous.get()
-    check(code == 200 and "Administrator sign in" in page,
+    check(code == 200 and 'id="adminLoginForm"' in page,
           "owner credentials are required after restart")
     code, page, _ = anonymous.post({
         "username": owner, "password": "incorrect", "login": "1",
     })
-    check(code == 200 and "Administrator sign in" in page,
+    check(code == 200 and 'id="adminLoginForm"' in page,
           "wrong administrator password is rejected")
     code, _, headers = anonymous.post({
         "username": owner, "password": password, "login": "1",
@@ -470,7 +472,7 @@ def main():
     check(code in (302, 303) and headers.get("Location", "").startswith("/admin/"),
           "correct owner password signs in after restart")
     code, page, _ = anonymous.get()
-    check(code == 200 and "Administrator sign in" not in page,
+    check(code == 200 and 'id="adminLoginForm"' not in page,
           "authenticated dashboard is available after restart")
     check(db_state(password) == state, "repeated login never reopens first-owner setup")
     verify_console_recovery(owner_command, owner, password, anonymous)

@@ -16,6 +16,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "tests/protocol/endpoint-contracts.json"
+REFERENCE = ROOT / "tests/protocol/megasa1nt-route-reference.json"
 BASE = "http://127.0.0.1:18080"
 MAX_RESPONSE = 262_144
 ERROR_LEAK = re.compile(
@@ -38,7 +39,7 @@ def require(condition, message):
         raise AssertionError(message)
 
 
-def post(path, fields, label):
+def post(path, fields, label, expected_payload=None):
     require(path.startswith("/") and "//" not in path[:2], "Non-relative path")
     require(".." not in path.split("/"), "Traversal in endpoint inventory")
     request = urllib.request.Request(
@@ -63,6 +64,8 @@ def post(path, fields, label):
              and "text/html" not in content_type.lower()),
         f"{label}: unexpected HTML framing",
     )
+    if expected_payload is not None:
+        require(status == 200 and payload == expected_payload, f"{label}: native rejection differs")
     return status
 
 
@@ -123,6 +126,20 @@ def main():
             status = post(alias, normal, f"{path} alias {alias}")
             statuses[status] = statuses.get(status, 0) + 1
             checks += 1
+
+    reference = json.loads(REFERENCE.read_text(encoding="utf-8"))["routes"]
+    require(len(reference) == 127, "Pinned reference must contain all 127 paths")
+    for entry in reference:
+        path = entry["path"]
+        status = post(path, normal, f"reference {path}")
+        require(status not in (404, 405), f"reference {path}: route unavailable")
+        statuses[status] = statuses.get(status, 0) + 1
+        checks += 1
+    for path in ("/accounts/activate.php", "/database/accounts/activate.php",
+                 "/rateGJLevel.php", "/database/rateGJLevel.php", "/restoreGJItems.php"):
+        post(path, normal, f"exact native rejection {path}", b"-1")
+        checks += 1
+        statuses[200] = statuses.get(200, 0) + 1
 
     print(
         "MUCHOCORE_PHP8_FULL_ROUTE_FAILURE_PATH_HTTP_OK "

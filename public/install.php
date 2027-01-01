@@ -89,19 +89,21 @@ function mucho_shared_html($value)
 ?><!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/assets/muchocore-icon.png?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MuchoCore Shared — Hosting preflight</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d1021;color:#e8eafa;font:15px system-ui,-apple-system,Segoe UI,sans-serif;padding:40px 16px}
 main{margin:auto;max-width:820px}h1{font-size:clamp(24px,4vw,36px);margin:8px 0}p{line-height:1.6;color:#bfc7e3}
-small{color:#a8b1d0}.card{background:#191d36;border:1px solid #353c62;border-radius:16px;padding:24px;margin-top:20px}
+.mc-installer-brand{display:flex;align-items:center;gap:10px}small{color:#a8b1d0}.card{background:#191d36;border:1px solid #353c62;border-radius:16px;padding:24px;margin-top:20px}
 .check{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #303652}
 .check:last-child{border:0}.fail{color:#ffabb0}.pass{color:#9beab8}.status{font-weight:700}
 code{color:#e3daff;word-break:break-word}strong{color:#fff}a{color:#c1b8ff}
 </style>
 </head><body><main>
-<small>MUCHOCORE · SHARED HOSTING INSTALLER</small>
+<div class="mc-installer-brand"><img class="mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="40" height="40" decoding="async"><small>MUCHOCORE · SHARED HOSTING INSTALLER</small></div>
 <h1>Check your hosting environment</h1>
 <p>This archive contains the full MuchoCore shared-hosting server, vendor dependencies,
 migrations and browser installer. No VPS or Docker is required when the hosting PHP

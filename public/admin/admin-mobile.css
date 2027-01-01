@@ -1,0 +1,21 @@
+@media(max-width:980px){
+ html body.mc-admin{width:100%;max-width:100%;overflow-x:clip}
+ html body.mc-admin .shell{width:100%;max-width:100%;min-width:0}
+ html body.mc-admin .shell>main{width:100%!important;max-width:100%;min-width:0}
+ html body.mc-admin #adminNavigation{max-width:calc(100vw - 24px);overflow-y:auto;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+ html body.mc-admin #adminNavigation .mc-section-nav .mc-nav-section a{min-height:44px;padding:9px 10px!important;white-space:normal}
+ html body.mc-admin #adminNavigation .mc-nav-filter input{min-height:44px;font-size:16px}
+ html body.mc-admin .shell>main :is(.table,.table-wrap,.table-scroll,.mc-table-scroll){max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+ html body.mc-admin .shell>main :is(form,.card,.admin-record,.mc-work-filter,.mc-ops-panel,.mc-ops-content,.rating-layout,.mc-database-layout){min-width:0;max-width:100%}
+ html body.mc-admin .shell>main :is(input:not([type=hidden]),select,textarea){font-size:16px;max-width:100%}
+ html body.mc-admin .head .mobile-menu-btn{min-height:44px;min-width:44px}
+ html body.mc-admin .head .mc-header-actions :is(button,summary){min-height:44px}
+ html body.mc-admin .shell::before{animation:none}
+}
+@media(max-width:600px){
+ html body.mc-admin .head{grid-template-columns:44px minmax(0,1fr)!important;position:relative!important;top:auto!important}
+ html body.mc-admin .head .head-title{min-width:0}
+ html body.mc-admin .head .mc-header-actions{max-width:100%;min-width:0}
+ html body.mc-admin .head .global-search{min-width:0}
+ html body.mc-admin .mc-header-actions .command-launcher kbd{display:none}
+}

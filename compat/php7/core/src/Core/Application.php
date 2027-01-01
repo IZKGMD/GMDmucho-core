@@ -273,6 +273,7 @@ final class Application
         });
         $route('/loginGJAccount', [$accountController, 'login']);
         $route('/registerGJAccount', [$accountController, 'register']);
+        $route('/activate', [new \MuchoCore\Account\AccountActivationController(new \MuchoCore\Account\AccountActivationService($this->pdo)), 'handle']);
         $route('/accountManagement', [new AccountManagementController(new AccountManagementService($this->pdo, new RateLimiter(Environment::get('MUCHO_ACCOUNT_RATE_DIR', dirname(\MUCHO7_PROJECT_ROOT . '/src/Core', 2) . '/storage/control/account-rate')))), 'handle']);
         /*
          * MuchoCore Secure Cloud Save v7
@@ -295,6 +296,7 @@ final class Application
         $route('/getGJSongUsage', [$songUsageController, 'get']);
         $route('/suggestGJStars20', [$modController, 'suggest']);
         $route('/rateGJStars20', [$modController, 'rateStars']);
+        $route('/rateGJLevel', [$modController, 'rateDifficulty']);
         $route('/rateGJStars211', [$modController, 'rateStars']);
         $route('/rateGJDemon21', [$modController, 'rateDemon']);
         $route('/reportGJLevel', [$modController, 'report']);
@@ -366,6 +368,7 @@ final class Application
         $route('/requestUserAccess', [$userController, 'requestAccess']);
         $route('/getGJUserInfo20', [$userController, 'profile']);
         $route('/submitGJUserInfo', [$userInfoController, 'submit']);
+        $route('/restoreGJItems', [$userInfoController, 'restore']);
         $route('/getGJUsers20', [$userController, 'search']);
         // GD 2.209: provisional alias to the existing read-only user search.
         $route('/getGJUserSearch', [$userController, 'search209']);

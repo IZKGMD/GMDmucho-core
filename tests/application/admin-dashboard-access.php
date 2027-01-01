@@ -47,7 +47,7 @@ check(str_contains($html, 'Music feed unavailable.') && !str_contains($html, 'No
     'unavailable music feed is never mislabeled as an empty database');
 check(!str_contains($html, 'LEVEL MODERATION') && str_contains($html, 'MUSIC MODERATION'),
     'music-only reviewer never sees level moderation queue');
-check(str_contains($html, 'mc-ops-review') && str_contains($html, 'Needs attention'),
+check(str_contains($html, 'mc-ops-review') && str_contains($html, 'id="mcReviewTitle">Work queues</h3>'),
     'music reviewer gets a compact, permission-scoped review rail');
 
 $allowedPages = ['levels'];

@@ -103,6 +103,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) 
                         'host'=>$host, 'port'=>$port, 'database'=>$db,
                         'username'=>$user, 'password'=>$password,
                         'auth_pepper'=>bin2hex(random_bytes(32)),
+                        'protect_audit_key'=>base64_encode(random_bytes(32)),
                         // PHP7 is unsupported: account services remain
                         // disabled until explicitly enabled for isolated tests.
                         'enable_accounts'=>false,

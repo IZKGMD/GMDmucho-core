@@ -91,6 +91,7 @@ final readonly class Application
         $account = $controllers->account(...);
         $route('/loginGJAccount', [$account, 'login']);
         $route('/registerGJAccount', [$account, 'register']);
+        $route('/activate', static fn(Request $r): Response => (new \MuchoCore\Account\AccountActivationController(new \MuchoCore\Account\AccountActivationService($pdo)))->handle($r));
         $accountManagement = $controllers->accountManagement(...);
         $route('/accountManagement', [$accountManagement, 'handle']);
         $legacyUsername = $controllers->legacyUsername(...);
@@ -113,6 +114,7 @@ final readonly class Application
         $route('/updateGJUserScore22', [$user, 'updateScore']);
         $userInfo = $controllers->userInfo(...);
         $route('/submitGJUserInfo', [$userInfo, 'submit']);
+        $route('/restoreGJItems', [$userInfo, 'restore']);
         $levelScores = $controllers->levelScores(...);
         $route('/getGJLevelScores', [$levelScores, 'regular']);
         $route('/getGJLevelScores211', [$levelScores, 'regular']);
@@ -214,6 +216,7 @@ final readonly class Application
         $moderation = $controllers->moderation(...);
         $route('/suggestGJStars20', [$moderation, 'suggest']);
         $route('/rateGJStars20', [$moderation, 'rateStars']);
+        $route('/rateGJLevel', [$moderation, 'rateDifficulty']);
         $route('/rateGJStars211', [$moderation, 'rateStars']);
         $route('/rateGJDemon21', [$moderation, 'rateDemon']);
         $route('/reportGJLevel', [$moderation, 'report']);

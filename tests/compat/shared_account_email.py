@@ -1,13 +1,14 @@
 """Registration-to-recovery HTTP checks; mail stays in the disposable fixture."""
+import email as mail_parser
+from email import policy
 import hashlib
-import json
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 
 
-def check_email_recovery(post, fixture, root, port, require):
+def check_email_recovery(post, fixture, mailbox, port, require):
     username, email = "P0MailUser", "recover-fixture@example.invalid"
     original, replacement = "MailFixture-original!", "MailFixture-recovered!"
     registration = dict(userName=username, password=original, email=email, gameVersion=22, binaryVersion=51)
@@ -65,8 +66,16 @@ def check_email_recovery(post, fixture, root, port, require):
         return match.group(1)
 
     def outbox():
-        path = root / "config/mail-outbox.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+        messages = []
+        for item in mailbox.snapshot():
+            require(item["tls"], "Recovery mail was not transported using TLS")
+            parsed = mail_parser.message_from_bytes(item["raw"], policy=policy.default)
+            require(parsed["Subject"] == "MuchoCore account recovery"
+                    and parsed["Auto-Submitted"] == "auto-generated", "Recovery mail metadata is invalid")
+            require(item["recipient"] == "<" + str(parsed["To"]).strip("<>") + ">",
+                    "Recovery SMTP envelope differs from message recipient")
+            messages.append({"to": item["recipient"].strip("<>"), "body": parsed.get_content()})
+        return messages
 
     def link_and_token(mail):
         require(mail["to"] == email, "Recovery mail sent to an address other than the registered email")
@@ -127,4 +136,4 @@ def check_email_recovery(post, fixture, root, port, require):
     fixture("email-recovery-expire")
     require("Invalid link" in browser(path=expired_path), "Expired recovery link accepted")
     require('name="identity"' in browser(path=recovery_path + "?token%5B%5D=invalid"), "Array-valued recovery token caused an error")
-    return "registration-email/persist/duplicate/mail-capture/csrf/username/host/mount/token-hash/expiry/retry/read-only/replay/password-gjp2/session-revocation"
+    return "registration-email/persist/duplicate/starttls-auth-smtp/csrf/username/host/mount/token-hash/expiry/retry/read-only/replay/password-gjp2/session-revocation"

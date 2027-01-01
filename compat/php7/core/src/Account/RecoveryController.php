@@ -3,6 +3,7 @@
 declare (strict_types=1);
 namespace MuchoCore\Account;
 
+use MuchoCore\Admin\AdminSmtp;
 use MuchoCore\Branding\BrandingService;
 use MuchoCore\Database\Database;
 use MuchoCore\Core\Environment;
@@ -66,6 +67,15 @@ final class RecoveryController
             $this->renderMessage('Password changed', 'Your new password has been saved. Return to Geometry Dash and sign in.');
             return;
         }
+        if ($action === 'backup_code') {
+            $ok = $this->service->resetPasswordWithCode($this->postString('username'), $this->postString('recovery_code'), $this->postString('password'), $this->postString('password_confirmation'), $this->clientIp());
+            if (!$ok) {
+                $this->renderRequest('That recovery code is invalid, already used, or the new password does not meet the requirements.');
+                return;
+            }
+            $this->renderMessage('Password changed', 'Your new password has been saved. Return to Geometry Dash and sign in.');
+            return;
+        }
         $this->renderMessage('Invalid request', 'Go back and open the recovery page again.');
     }
     private function renderRequest(string $error = '')
@@ -74,36 +84,34 @@ final class RecoveryController
         if (Turnstile::enabled()) {
             $turnstile = '<div class="turnstile-box" style="margin:12px 0;min-height:66px">' . '<div class="cf-turnstile" data-sitekey="' . $this->e(Turnstile::siteKey()) . '" data-theme="auto" data-action="recovery"></div>' . '</div>';
         }
+        $emailRecoveryForm = AdminSmtp::configured() ? '<form method="post" autocomplete="off">' . '<input type="hidden" name="csrf" value="' . $this->e($this->csrfToken()) . '">' . '<input type="hidden" name="action" value="request">' . '<label for="identity">Username or email</label>' . '<input id="identity" name="identity" type="text" maxlength="254" placeholder="For example: Player123" autocomplete="username" required>' . $turnstile . '<button type="submit">Send recovery link</button></form>' : '<div class="hint">Email delivery is not configured. Use a backup recovery code below.</div>';
         $content = '
             <div class="eyebrow">ACCOUNT RECOVERY</div>
             <h1>Account recovery</h1>
             <p class="lead">
-                Enter your username or the email address you used when registering your account.
+                Recover with a verified email link or a one-time backup code.
             </p>
             ' . $this->flash($error, 'error') . '
+            ' . $emailRecoveryForm . '
+            <div class="hint">
+                Email recovery links can be used once and expire after 30 minutes.
+            </div>
+            <hr>
+            <h2>Use a backup code</h2>
+            <p class="hint">Enter one of the recovery codes you saved from Account Management.</p>
             <form method="post" autocomplete="off">
                 <input type="hidden" name="csrf" value="' . $this->e($this->csrfToken()) . '">
-                <input type="hidden" name="action" value="request">
-
-                <label for="identity">Username or email</label>
-                <input
-                    id="identity"
-                    name="identity"
-                    type="text"
-                    maxlength="254"
-                    placeholder="For example: Player123"
-                    autocomplete="username"
-                    required
-                >
-
-                ' . $turnstile . '
-
-                <button type="submit">Send recovery link</button>
+                <input type="hidden" name="action" value="backup_code">
+                <label for="backup_username">Username</label>
+                <input id="backup_username" name="username" maxlength="20" autocomplete="username" required>
+                <label for="recovery_code">One-time recovery code</label>
+                <input id="recovery_code" name="recovery_code" maxlength="32" pattern="[A-Fa-f0-9]{32}" autocomplete="off" required>
+                <label for="backup_password">New password</label>
+                <input id="backup_password" name="password" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+                <label for="backup_password_confirmation">Confirm new password</label>
+                <input id="backup_password_confirmation" name="password_confirmation" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+                <button type="submit">Reset with backup code</button>
             </form>
-
-            <div class="hint">
-                Recovery links can be used once and expire after 30 minutes.
-            </div>
         ';
         $this->page($content);
     }

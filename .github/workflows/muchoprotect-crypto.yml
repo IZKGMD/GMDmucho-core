@@ -1,0 +1,24 @@
+name: MuchoProtect cryptography
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  protect-crypto:
+    name: MuchoProtect cryptography
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: sodium
+          coverage: none
+      - name: Verify authenticated backup format and denial privacy
+        run: |
+          php -l src/Security/ProtectedBackup.php
+          php -l bin/mucho-protect-backup.php
+          php tests/security/protected-backup.php
+          php tests/security/muchoprotect-hardening.php
+

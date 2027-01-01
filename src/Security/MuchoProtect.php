@@ -50,6 +50,10 @@ final readonly class MuchoProtect
 
         '/uploadgjlevel21' => ['limit' => 8, 'window' => 60, 'burst' => 3, 'burstWindow' => 15],
         '/uploadgjlevel22' => ['limit' => 8, 'window' => 60, 'burst' => 3, 'burstWindow' => 15],
+        '/restoregjitems' => ['limit' => 12, 'window' => 60, 'burst' => 4, 'burstWindow' => 15, 'identityLimit' => 6, 'identityWindow' => 60],
+        '/activate' => ['limit' => 12, 'window' => 60, 'burst' => 4, 'burstWindow' => 15, 'identityLimit' => 6, 'identityWindow' => 60],
+        '/rategjlevel' => ['limit' => 12, 'window' => 60, 'burst' => 4, 'burstWindow' => 15, 'identityLimit' => 6, 'identityWindow' => 60],
+        '/getgjsongusage' => ['limit' => 60, 'window' => 60, 'burst' => 15, 'burstWindow' => 10],
         '/submitgjuserinfo' => ['limit' => 4, 'window' => 60, 'burst' => 2, 'burstWindow' => 15, 'identityLimit' => 4, 'identityWindow' => 60],
         '/deletegjleveluser20' => ['limit' => 20, 'window' => 60, 'burst' => 6, 'burstWindow' => 10],
         '/updategjleveldesc20' => ['limit' => 30, 'window' => 60, 'burst' => 8, 'burstWindow' => 10],
@@ -242,7 +246,7 @@ final readonly class MuchoProtect
             return ['decision' => 'allow', 'reason' => 'disabled_or_exempt'];
         }
 
-        $ip = $request->clientIp();
+        $ip = $this->canonicalIp($request->clientIp());
         $identityKeys = $this->identityKeys($request);
         $natReads = $this->sharedNatReadEnabled($endpoint);
         // These authenticated routes do not need global quotas keyed by
@@ -485,6 +489,19 @@ final readonly class MuchoProtect
         return max($limit + 1, $limit * self::NETWORK_FACTOR);
     }
 
+    private function canonicalIp(string $ip): string
+    {
+        $packed = @inet_pton($ip);
+        if (is_string($packed) && strlen($packed) === 16
+            && substr($packed, 0, 12) === str_repeat("\0", 10) . "\xff\xff") {
+            $mapped = inet_ntop(substr($packed, 12));
+            if (is_string($mapped)) {
+                return $mapped;
+            }
+        }
+        return $ip;
+    }
+
     private function networkKey(string $ip): ?string
     {
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
@@ -679,6 +696,58 @@ final readonly class MuchoProtect
         return $value;
     }
 
+    private function auditFingerprint(string $ip): array
+    {
+        $omitted = ['ip_hash' => null, 'ip_hash_scheme' => 'omitted', 'ip_hash_key_id' => null];
+        $address = @inet_pton($this->canonicalIp($ip));
+        if (!is_string($address)) {
+            return $omitted;
+        }
+
+        $encoded = $this->env('MUCHO_PROTECT_AUDIT_HMAC_KEY');
+        if ($encoded === null) {
+            $path = $this->env('MUCHO_PROTECT_AUDIT_KEY_FILE');
+            if ($path === null) {
+                $path = $this->env('MUCHO_SHARED_HOSTING') === '1'
+                    ? dirname(__DIR__, 2) . '/config/protect-audit.key'
+                    : '/var/lib/muchocore/protect-audit.key';
+            }
+            if ($path === '' || $path[0] !== '/' || preg_match('/[\x00-\x1F\x7F]/', $path) === 1
+                || is_link($path) || !is_file($path)) {
+                return $omitted;
+            }
+            $file = @fopen($path, 'rb');
+            if ($file === false) {
+                return $omitted;
+            }
+            try {
+                $stat = fstat($file);
+                // Only regular files, with no world access or group write access.
+                if (!is_array($stat) || ($stat['mode'] & 0170000) !== 0100000
+                    || ($stat['mode'] & 0027) !== 0 || $stat['size'] > 128) {
+                    return $omitted;
+                }
+                $encoded = stream_get_contents($file, 129);
+            } finally {
+                fclose($file);
+            }
+        }
+        if (!is_string($encoded)) {
+            return $omitted;
+        }
+        $encoded = trim($encoded);
+        $key = base64_decode($encoded, true);
+        if (!is_string($key) || strlen($key) !== 32 || base64_encode($key) !== $encoded) {
+            return $omitted;
+        }
+
+        return [
+            'ip_hash' => hash_hmac('sha256', "muchoprotect/audit-ip/v1\0" . $address, $key),
+            'ip_hash_scheme' => 'hmac-sha256-v1',
+            'ip_hash_key_id' => substr(hash_hmac('sha256', 'muchoprotect/audit-key-id/v1', $key), 0, 16),
+        ];
+    }
+
     private function audit(
         Request $request,
         string $endpoint,
@@ -698,11 +767,10 @@ final readonly class MuchoProtect
         }
 
         try {
-            $entry = json_encode([
+            $entry = json_encode($this->auditFingerprint($request->clientIp()) + [
                 'time' => gmdate('c'),
                 'endpoint' => $endpoint,
                 'reason' => $reason,
-                'ip_hash' => hash('sha256', $request->clientIp()),
                 'method' => $request->method,
                 'penalty_seconds' => $penaltySeconds,
                 'strikes' => $strikes,

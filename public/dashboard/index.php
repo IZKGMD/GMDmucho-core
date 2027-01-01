@@ -477,8 +477,11 @@ if ($action === 'upload') {
     $username = (string)$account['username'];
 
     try {
-        ['title' => $title, 'artist' => $artist, 'newgroundsId' => $newgroundsId, 'youtubeId' => $youtubeId]
-            = UploadMetadata::parse($_POST, $username);
+        $metadata = UploadMetadata::parse($_POST, $username);
+        $title = $metadata['title'];
+        $artist = $metadata['artist'];
+        $newgroundsId = $metadata['newgroundsId'];
+        $youtubeId = $metadata['youtubeId'];
     } catch (InvalidArgumentException $error) {
         pdFlash(UploadMetadata::message($error->getMessage()), 'error');
         pdRedirect();
@@ -1502,30 +1505,28 @@ body.dashboard-page .topbar{
 <script src="/assets/product-ui.js?v=1" defer></script>
 <link rel="stylesheet" href="/assets/mucho-design-system.css?v=2">
 <link rel="stylesheet" href="/assets/mucho-portal-v3.css?v=2">
+<link rel="stylesheet" href="/assets/player-navigation.css?v=1">
+<script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body class="dashboard-page mc-workspace">
 <div class="shell">
 
 <header class="topbar">
     <a class="brand" href="/dashboard" aria-label="<?=pdH($serverName)?>"><img class="mucho-brand-logo mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="40" height="40" decoding="async"><span class="mc-portal-brand-copy"><strong><?=pdH($serverName)?></strong><small>PLAYER PORTAL</small></span></a>
-    <nav class="nav">
-        <a href="/dashboard">Discover</a>
-        <a href="#players">Players</a>
-        <a href="/dashboard/clans.php">Clans</a>
-        <a href="/clients/">Downloads</a>
-        <a href="#music">Music</a>
+    <?php require_once __DIR__.'/navigation.php'; echo playerNavigation('discover'); ?>
+    <div class="nav mc-portal-account" aria-label="Account">
         <?php if ($account): ?>
             <a href="/dashboard?cloudsave=1">Cloud Save</a>
-            <a href="#upload">Upload</a>
+            <a href="/dashboard#upload">Upload</a>
             <form method="post" style="margin:0">
                 <input type="hidden" name="csrf" value="<?=pdH(pdCsrf())?>">
                 <input type="hidden" name="action" value="logout">
                 <button type="submit">Log out</button>
             </form>
         <?php else: ?>
-            <a class="btn" href="#upload">Sign in & upload</a>
+            <a class="btn" href="/dashboard#upload">Sign in & upload</a>
         <?php endif; ?>
-    </nav>
+    </div>
 </header>
 
 <?php if (isset($_GET['cloudsave']) && $account): ?>

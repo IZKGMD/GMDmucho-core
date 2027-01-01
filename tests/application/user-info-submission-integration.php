@@ -98,7 +98,9 @@ try {
     $bannedGjp2 = $addAccount(2, 'BannedInfo', 'banned-info-password', 1, 1);
     $inactiveGjp2 = $addAccount(3, 'InactiveInfo', 'inactive-info-password', 0, 0);
 
-    $db->exec('INSERT INTO profiles (account_id,stars) VALUES (1,17),(2,0),(3,0)');
+    $otherGjp2 = $addAccount(4, 'OtherInfo', 'other-info-password');
+
+    $db->exec('INSERT INTO profiles (account_id,stars) VALUES (1,17),(2,0),(3,0),(4,0)');
 
     $controller = new UserInfoController(
         new UserInfoSubmissionService(
@@ -114,6 +116,12 @@ try {
             [],
             $fields,
             ['REMOTE_ADDR' => '192.0.2.10']
+        ));
+    };
+
+    $restore = static function (array $fields, string $method = 'POST') use ($controller): Response {
+        return $controller->restore(new Request(
+            $method, '/database/restoreGJItems.php', [], $fields, []
         ));
     };
 
@@ -240,6 +248,29 @@ try {
         'SELECT COUNT(*) FROM mucho_account_user_info'
     )->fetchColumn() === 1,
         'unauthorized and invalid submissions create no extra rows');
+
+    $check($restore($legacyFields)->body === 'legacy-gjp-user-info',
+        'legacy authenticated restore returns latest opaque bytes');
+    $check($restore($versionlessFields)->body === 'legacy-gjp-user-info',
+        'GJP2 restore accepts versionless request');
+    $check($restore($wrongCredential)->body === '-1', 'invalid restore credential rejected');
+    $check($restore(['accountID' => '4', 'gjp2' => $otherGjp2])->body === '-1',
+        'account without a snapshot cannot read another account');
+    $check($restore($bannedFields)->body === '-1', 'banned restore rejected');
+    $check($restore($inactiveFields)->body === '-1', 'inactive restore rejected');
+    $check($restore(['accountID' => ['1'], 'gjp2' => $gjp2])->body === '-1',
+        'non-scalar account ID rejected');
+    $check($restore(['udid' => 'test-device-1'])->body === '-1', 'UDID-only restore rejected');
+    $check($restore($validFields, 'GET')->body === '-1', 'non-POST restore rejected');
+    $binaryFields = $validFields;
+    $binaryFields['levelsInfo'] = "raw\x00\xff|#";
+    $check($send($binaryFields)->body === '1', 'binary payload accepted');
+    $check($restore($validFields)->body === $binaryFields['levelsInfo'],
+        'binary restore returns exact original bytes');
+    $check((int)$db->query('SELECT stars FROM profiles WHERE account_id=1')->fetchColumn() === 17,
+        'restore does not alter trusted progress');
+    $db->exec("UPDATE mucho_account_user_info SET payload_sha256=REPEAT('0',64)");
+    $check($restore($validFields)->body === '-1', 'corrupted payload digest rejected');
 
     echo "MUCHOCORE_USER_INFO_SUBMISSION_INTEGRATION_OK\n";
 } finally {

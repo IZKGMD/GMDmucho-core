@@ -693,6 +693,17 @@ if [ "$LEVEL_ID" -gt 0 ]; then
 
     expect_contains "Search level by ID" "$LS" "1:$LEVEL_ID:"
 
+    RATING_FEED="$(api_get "/api/v2/ratings.php?limit=1" | php -r '
+        $j=json_decode(stream_get_contents(STDIN),true);
+        echo (int)(($j["ok"]??false)===true && is_array($j["events"]??null)
+            && count($j["events"])<=1 && is_int($j["next_after_id"]??null)
+            && is_bool($j["has_more"]??null));
+    ')"
+    expect_eq "Public rating feed HTTP contract" "$RATING_FEED" "1"
+    RATING_ERROR="$(api_get "/api/v2/ratings.php?limit=51" | php -r '
+        $j=json_decode(stream_get_contents(STDIN),true); echo (int)(($j["error"]??null)==="invalid_limit");
+    ')"
+    expect_eq "Public rating feed rejects oversized pagination" "$RATING_ERROR" "1"
     PUBLIC_LEVEL="$(api_get "/api/v2/levels.php?q=$LEVEL_ID" | php -r '
         $body = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
         $levels = $body["levels"] ?? [];

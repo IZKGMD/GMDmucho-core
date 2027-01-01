@@ -16,11 +16,13 @@ final readonly class SongUsageController
     public function get(Request $request): Response
     {
         $songId = $request->postInt('songID');
-        if ($songId <= 0) {
+        if (strtoupper($request->method) !== 'POST' || $songId <= 0) {
             return Response::text('-1');
         }
         try {
-            return Response::text($this->service->usage($songId));
+            $accountId = array_key_exists('accountID', $request->post)
+                ? $request->postInt('accountID') : null;
+            return Response::text($this->service->usage($songId, $accountId, $request->gdCredential()));
         } catch (Throwable $e) {
             error_log('[MuchoCore] getGJSongUsage: ' . $e::class);
             return Response::text('-1');

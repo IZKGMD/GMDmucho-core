@@ -220,7 +220,17 @@ try {
     $windowsRuntime = $clientSources . '/windows-runtime';
     mkdir($windowsRuntime . '/Resources', 0700, true);
     mkdir($windowsRuntime . '/plugins', 0700);
-    symlink($root . '/GeometryDash.exe', $packRoot . '/GeometryDash.exe');
+    // The full pack test is synthetic and must not depend on a private game binary.
+    // The separately gated real-client test still requires an authorized EXE.
+    $windowsFixture = "MZ" . str_repeat("\0", 58) . pack('V', 0x80)
+        . str_repeat("\0", 0x80 - 64) . "PE\0\0" . str_repeat("\0", 4096);
+    $windowsFixture .= 'https://www.boomlings.com/database' . "\0"
+        . base64_encode('https://www.boomlings.com/database') . "\0"
+        . 'http://www.boomlings.com/database' . "\0"
+        . base64_encode('http://www.boomlings.com/database') . "\0";
+    if (file_put_contents($packRoot . '/GeometryDash.exe', $windowsFixture) !== strlen($windowsFixture)) {
+        throw new RuntimeException('Cannot write synthetic Windows pack fixture.');
+    }
     symlink($root . '/tools', $packRoot . '/tools');
     file_put_contents($windowsRuntime . '/Resources/fixture.png', 'fixture resource');
     file_put_contents($windowsRuntime . '/plugins/fixture.dll', 'fixture Windows plugin');

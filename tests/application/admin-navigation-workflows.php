@@ -55,18 +55,20 @@ foreach ([false, true] as $plain) {
             'Missing or duplicated admin page '.$key
         );
     }
-    mustNav($xpath->query('//details[contains(@class,"admin-nav-extra") and @open]')->length === 1,
-        'Active secondary tools must reveal the outer list');
-    mustNav($xpath->query('//details[contains(@class,"admin-nav-group") and @open]//a[@aria-current="page"]')->length === 1,
-        'Active tool must be visible inside its expanded group');
+    mustNav($xpath->query('//nav[@aria-label="Main"]//section[@aria-label="Data & backups"]//a[@aria-current="page" and contains(@href,"page=migration")]')->length === 1,
+        'Active tool must be visible inside its workflow section');
+    mustNav($xpath->query('//nav[@aria-label="Main"]//section[@hidden or ancestor::*[@hidden]]')->length === 0,
+        'Workflow sections must be visible without JavaScript');
     $allowed = ['dashboard', 'migration', 'audit'];
     $xpath = inspectNav();
     mustNav($xpath->query('//nav//a[contains(@href,"page=players")]')->length === 0,
         'Unauthorized primary page leaks into sidebar');
-    mustNav($xpath->query('//details[contains(@class,"admin-nav-group")]/ul//a[contains(@href,"page=migration")]')->length === 1,
+    mustNav($xpath->query('//nav[@aria-label="Main"]//section/ul//a[contains(@href,"page=migration")]')->length === 1,
         'Allowed secondary page is not reachable');
-    mustNav($xpath->query('//details[contains(@class,"admin-nav-group")]')->length === 2,
-        'Empty groups must be removed for restricted roles');
+    mustNav($xpath->query('//nav[@aria-label="Main"]//section')->length === 3,
+        'Empty workflow sections must be removed for restricted roles');
+    mustNav($xpath->query('//nav[@aria-label="Main"]//section//a')->length === count($allowed),
+        'Restricted navigation must show exactly the allowed pages');
     $allowed = array_keys($pages);
 }
 

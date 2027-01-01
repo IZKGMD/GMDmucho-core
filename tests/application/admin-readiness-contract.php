@@ -19,7 +19,14 @@ foreach ($cases as [$admins, $owners, $sealed, $expected]) {
 }
 
 $root = dirname(__DIR__, 2);
-$cli = file_get_contents($root . '/bin/mucho');
+$cli = '';
+foreach (['bin/mucho', 'bin/lib/operator-runtime.sh', 'bin/lib/operator-settings.sh', 'bin/lib/operator-doctor.sh'] as $path) {
+    $source = file_get_contents($root . '/' . $path);
+    if (!is_string($source)) {
+        throw new RuntimeException('Cannot read ' . $path);
+    }
+    $cli .= $source . "\n";
+}
 $probe = file_get_contents($root . '/bin/mucho-admin-readiness.php');
 if (!is_string($cli) || !is_string($probe)) {
     throw new RuntimeException('Cannot read admin onboarding implementation');

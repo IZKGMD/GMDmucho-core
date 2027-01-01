@@ -70,7 +70,7 @@ test -f bin/mucho-owner-recovery-link.php
 php -l bin/mucho-owner-recovery-link.php >/dev/null
 grep -Fq "password_setup_expires_at=DATE_ADD(UTC_TIMESTAMP(), INTERVAL 24 HOUR)" bin/mucho-owner-recovery-link.php
 
-grep -Fq 'Admin password must contain at least 10 characters.' bin/mucho
+grep -Fq 'Admin password must contain at least 10 characters.' bin/lib/operator-settings.sh
 grep -Fq 'if [[ -s "$INSTALL_DIR/.secrets/cloudsave_key" ]]; then' install.sh
 grep -Fq 'Required secret file is missing or empty' install.sh
 

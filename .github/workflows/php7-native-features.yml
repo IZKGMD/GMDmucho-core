@@ -15,6 +15,7 @@ jobs:
   integration:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         php: ['7.0', '8.3']
     services:
@@ -33,11 +34,17 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_mysql, gd, mbstring, opcache
           coverage: none
+      - name: Verify account activation on the actual PHP runtime
+        env:
+          TEST_DB_ROOT_PASSWORD: native-ci-only
+          TEST_DB_HOST: 127.0.0.1
+        run: php tests/application/account-activation-integration.php --compiled
       - name: Check native syntax and pure protocol behavior
         run: |
           for src in $(find compat/php7 -name '*.php') public/php7*.php; do
             php -l "$src"
           done
+          php tests/security/muchoprotect-hardening.php --compiled
           php tests/compat/php7-native-features-pure.php
           php tests/compat/php7-readiness-pure.php
           php tests/compat/php7-halogen-legacy-routes.php

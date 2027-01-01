@@ -1,6 +1,7 @@
 <?php
 
 declare (strict_types=1);
+require_once \mucho7_compiled_include(\MUCHO7_PROJECT_ROOT . '/public' . '/dashboard/navigation.php');
 $root = dirname(\MUCHO7_PROJECT_ROOT . '/public');
 $clientDir = $root . '/storage/clients';
 $manifestPath = $clientDir . '/manifest.json';
@@ -9,6 +10,9 @@ header('Referrer-Policy: no-referrer');
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 $manifest = is_file($manifestPath) ? \mucho7_json_decode((string) @file_get_contents($manifestPath), true) : null;
+if (is_file($root . '/storage/client-sources/required-client-files.json') && empty($manifest['verified_launch'])) {
+    $manifest = null;
+}
 if (!is_array($manifest)) {
     http_response_code(503);
     header('Retry-After: 300');
@@ -16,7 +20,7 @@ if (!is_array($manifest)) {
         exit('Client downloads are not ready yet.');
     }
     echo '<!doctype html><html lang="en"><head>
-<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client Downloads — MuchoGDPS</title><link rel="stylesheet" href="/assets/product-ui.css?v=2"><script src="/muchocore-theme.js?v=4" defer></script></head><body class="mc-workspace"><main class="mc-empty-download"><span>MUCHO / DOWNLOADS</span><h1>The next adventure is getting ready.</h1><p>The server owner has not published a client pack yet. Explore the community while the downloads are being prepared.</p><a href="/dashboard">Open player portal →</a><a href="/dashboard/clans.php">Explore clans →</a></main></body></html>';
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Client Downloads — MuchoGDPS</title><link rel="stylesheet" href="/assets/product-ui.css?v=2"><script src="/muchocore-theme.js?v=4" defer></script><link rel="stylesheet" href="/assets/player-navigation.css?v=2"></head><body class="mc-workspace"><div class="mc-portal-wide-nav"><a class="mc-download-brand" href="/dashboard"><img class="mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="36" height="36" decoding="async"><span>MuchoCore</span></a>' . playerNavigation('downloads') . '</div><main class="mc-empty-download"><span>MUCHO / DOWNLOADS</span><h1>The next adventure is getting ready.</h1><p>The server owner has not published a client pack yet. Explore the community while the downloads are being prepared.</p><a href="/dashboard">Open player portal →</a><a href="/dashboard/clans.php">Explore clans →</a></main></body></html>';
     exit;
 }
 function e(string $value): string
@@ -37,11 +41,10 @@ function client_file(array $entry, string $clientDir): string
     }
     return $realPath;
 }
-$verifiedLaunch = !empty($manifest['verified_launch']);
 $kind = strtolower(trim((string) ($_GET['download'] ?? '')));
 if ($kind !== '') {
     $entries = ['windows' => $manifest['windows'] ?? null, 'android' => $manifest['android'] ?? null, 'zip' => $manifest['archive'] ?? null];
-    if (($kind === 'windows' && $verifiedLaunch) || !isset($entries[$kind]) || !is_array($entries[$kind])) {
+    if ($kind === 'windows' && !empty($manifest['verified_launch']) || !isset($entries[$kind]) || !is_array($entries[$kind])) {
         http_response_code(404);
         exit('Unknown client download.');
     }
@@ -75,6 +78,7 @@ if ($kind !== '') {
 $serverName = trim((string) ($manifest['server_name'] ?? 'Mucho GDPS'));
 $serverUrl = trim((string) ($manifest['server_url'] ?? ''));
 $files = ['windows' => ['label' => 'Windows Client', 'description' => 'Ready-to-play patched Geometry Dash client for Windows.', 'entry' => is_array($manifest['windows'] ?? null) ? $manifest['windows'] : []], 'android' => ['label' => 'Android APK', 'description' => 'Ready-to-install patched Geometry Dash APK for Android.', 'entry' => is_array($manifest['android'] ?? null) ? $manifest['android'] : []], 'zip' => ['label' => 'Client Pack', 'description' => 'ZIP with the Windows client, Android APK and checksum manifest.', 'entry' => is_array($manifest['archive'] ?? null) ? $manifest['archive'] : []]];
+$verifiedLaunch = !empty($manifest['verified_launch']);
 if ($verifiedLaunch) {
     unset($files['windows']);
     $files['zip']['label'] = 'Windows Client Pack';
@@ -122,17 +126,30 @@ echo e($serverName);
 <link rel="stylesheet" href="/assets/product-ui.css?v=2">
 <script src="/assets/product-ui.js?v=1" defer></script>
 <script src="/muchocore-theme.js?v=4" defer></script>
+<link rel="stylesheet" href="/assets/player-navigation.css?v=2">
+<script src="/assets/player-navigation.js?v=1" defer></script>
 </head>
 <body class="mc-workspace">
 <main class="wrap">
-<nav class="mc-crumbs" aria-label="Navigation"><a href="/dashboard">Player portal</a><span>/</span><span>Client downloads</span></nav>
+<a class="mc-download-brand" href="/dashboard"><img class="mc-brand-mark" src="/assets/muchocore-icon.png?v=3" alt="" width="36" height="36" decoding="async"><span>MuchoCore</span></a>
+<?php 
+echo playerNavigation('downloads');
+?>
 <div class="eyebrow">MuchoGDPS · Player Downloads</div>
 <section class="hero">
 <h1><?php 
 echo e($serverName);
 ?> clients.</h1>
-<p>These clients are already patched for this GDPS. Players do not need a launcher or updater: download the client and connect directly.</p>
 <?php 
+if ($verifiedLaunch) {
+    ?>
+<p>Download the patched APK for Android or use the included launcher to check the Windows installation before playing.</p>
+<?php 
+} else {
+    ?>
+<p>Download a client patched for this GDPS.</p>
+<?php 
+}
 if ($serverUrl !== '') {
     ?><div class="server"><?php 
     echo e($serverUrl);
