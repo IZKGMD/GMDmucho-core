@@ -62,7 +62,7 @@ Before updating, retain the database backup, private configuration and original 
 
 Start in `src/` for backend development, or `public/` for the web interface. [Developer architecture map](src/README.md)
 
-GD 2.209 native support is still being verified; PHP 7 remains a preview. The [VERSION](VERSION) file identifies the source, not a certified stable release. Use [published releases](https://github.com/IZKGMD/GMDmucho-core/releases) for installation.
+GD 2.209 native support is still being verified; PHP 7 remains a preview. The [VERSION](VERSION) file identifies the source. A source version is not proof of a published stable release. Use [published releases](https://github.com/IZKGMD/GMDmucho-core/releases) for installation.
 
 [Changelog](CHANGELOG.md) · [Report a problem](https://github.com/IZKGMD/GMDmucho-core/issues) · [MIT License](LICENSE)
 
