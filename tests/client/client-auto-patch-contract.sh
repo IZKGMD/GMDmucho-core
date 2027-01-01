@@ -31,7 +31,7 @@ grep -Fq 'MUCHO_ACCOUNT_URL' "$ROOT/bin/mucho-client-patch.php"
 grep -Fq 'MUCHO_SHARED_DEPLOY_SOURCE' "$ROOT/bin/mucho-shared-deploy-worker.php"
 grep -Fq 'build-shared-hosting.sh' "$ROOT/bin/mucho-shared-deploy-worker.php"
 grep -Fq 'MUCHO_SHARED_DEPLOY_SOURCE' "$ROOT/docker-compose.yml"
-grep -Fq 'client-patch.php' "$ROOT/bin/mucho"
+grep -Fq 'client-patch.php' "$ROOT/bin/lib/operator-runtime.sh"
 grep -Fq 'client-patch.php' "$ROOT/update.sh"
 grep -Fq '$zip = new \ZipArchive();' "$ROOT/src/Client/DeploymentClientPack.php"
 

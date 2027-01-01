@@ -19,6 +19,12 @@ $sharedPackageBuilder = file_get_contents($root . '/tools/release/build-shared-h
 $releaseWorkflow = file_get_contents($root . '/.github/workflows/release-stable.yml');
 
 $control = file_get_contents($root . '/bin/mucho');
+$controlRuntime = file_get_contents($root . '/bin/lib/operator-runtime.sh');
+if (is_string($control) && is_string($controlRuntime)) {
+    $control .= "\n" . $controlRuntime;
+} else {
+    $control = false;
+}
 $workflow = file_get_contents($root . '/.github/workflows/validate.yml');
 $docs = file_get_contents($root . '/docs/MIGRATION_CENTER.md');
 $adminPage = file_get_contents($root . '/public/admin/pages/migration.php');

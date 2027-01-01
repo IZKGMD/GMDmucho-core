@@ -76,6 +76,8 @@ jobs:
           bash tests/release/deployment-contract.sh
           bash tests/release/installer-dx.sh
           sudo bash tests/release/mucho-operator.sh
+          python3 tests/release/repository-navigation-test.py
+          bash tests/release/shared-package-layout.sh
           php tests/release/php-runtime-security-contract.php
           bash tests/release/release-deployment-tools.sh
           bash -n install

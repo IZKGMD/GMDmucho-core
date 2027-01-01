@@ -278,7 +278,7 @@ foreach ([
     '"vendor"',
     'muchocore/public/shared-install.php',
     'muchocore/vendor/autoload.php',
-    'unzip -Z1 "$OUTPUT"',
+    'unzip -Z1 "$ARCHIVE"',
     'config/cloudsave.key',
 ] as $needle) {
     if (!str_contains($package, $needle)) {

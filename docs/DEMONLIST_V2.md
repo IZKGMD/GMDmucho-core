@@ -11,3 +11,7 @@ The existing level and record tables remain intact. Apply all database migration
 - The PHP 7 compiled distribution is not updated by this PHP 8 development commit.
 
 Focused check: `php tests/application/demonlist-catalog.php`. Database and browser integration tests remain required before merging.
+
+## Use the Demonlist
+
+In the admin panel, open **More tools > Content & moderation > Demonlist** and assign public Demon levels to numbered positions. Players can open Demonlist from the dashboard and submit a YouTube recording of a 100% run. Moderators review submissions before they appear publicly, and can revoke an existing approval. A rejection or revocation can include a note visible to the submitting player.
