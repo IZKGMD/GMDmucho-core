@@ -56,7 +56,8 @@ final readonly class LevelService
 
         $search = trim($search);
 
-        if (strlen($search) > 100) {
+        $searchLimit = in_array($type, [10, 19, 26], true) ? 2000 : 100;
+        if (strlen($search) > $searchLimit) {
             return '-1';
         }
 
@@ -87,7 +88,7 @@ final readonly class LevelService
                     $cacheInput[$key] = $value;
                 }
             }
-            $cacheKey = 'mucho:levels:v2:' . hash(
+            $cacheKey = 'mucho:levels:v3:' . hash(
                 'sha256',
                 json_encode([
                     'type' => $type,
