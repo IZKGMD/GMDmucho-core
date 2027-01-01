@@ -347,6 +347,110 @@ try {
         $checkIds($repo->search($type,'',22,3,2),[],3,
             $kind . ' offset past archive retains exact total');
     }
+    // New PHP 8 search modes are tested independently of the pinned PHP7
+    // build. Do not claim native game or PHP7 certification from this fixture.
+    if (!$compiled) {
+        $db->exec('CREATE TABLE mucho_level_lists (
+            list_id BIGINT UNSIGNED PRIMARY KEY,
+            level_ids TEXT NOT NULL
+        )');
+        $db->exec("INSERT INTO mucho_level_lists VALUES (1,'3,2,7,8,6,9'),(3,''),(20,'2,1,2')");
+        $checkIds($repo->search(25,'1',22,0,10),[3,2],2,
+            'server list resolves only visible supported members in list order');
+        $checkIds($repo->search(25,'20',22,0,1),[2],2,
+            'server list deduplicates members with exact count');
+        $checkIds($repo->search(25,'20',22,1,1),[1],2,
+            'server list second page preserves stored order');
+        foreach (['2','3','1,2','999','0','18446744073709551615'] as $missingList) {
+            $checkIds($repo->search(25,$missingList,22,0,10),[],0,
+                'missing or malformed server list cannot resolve a level: ' . $missingList);
+        }
+        $checkIds($repo->search(26,'1',22,0,10),[1],1,
+            'single local level does not resolve a colliding server list ID');
+        $checkIds($repo->search(26,'7,3,7,8,6,9,1',22,0,10),[7,3,1],3,
+            'local list preserves order, deduplication and existing direct-ID visibility');
+        foreach (['1,bad','1,0','1,,2','18446744073709551615',
+                  implode(',',range(1,101))] as $invalidLocal) {
+            $checkIds($repo->search(26,$invalidLocal,22,0,10),[],0,
+                'malformed or overlong local list has no fallback');
+        }
+        $service = new MuchoCore\Level\LevelService(
+            $repo, new GdLevelListEncoder(), new MuchoCore\Cache\NullCache()
+        );
+        $longList = implode(',',array_merge([3,1],range(1000,1030)));
+        $longWire = $service->getLevels([
+            'type'=>'26','str'=>$longList,'gameVersion'=>'22','binaryVersion'=>'51',
+        ]);
+        if (strlen($longList) <= 100 || !str_contains($longWire,'#2:0:10#')) {
+            throw new RuntimeException('Valid long local list was rejected by the service.');
+        }
+        echo "PASS local list exceeds text search length without exceeding ID count limit\n";
+
+        foreach (['','0','invalid'] as $emptyCompleted) {
+            $checkIds($repo->search(0,'',22,0,10,0,[
+                'onlyCompleted'=>'1','completedLevels'=>$emptyCompleted,
+            ]),[],0,'only-completed with no valid IDs returns no levels');
+        }
+        $checkIds($repo->search(0,'',22,0,10,0,[
+            'onlyCompleted'=>'1','completedLevels'=>'1,3,6,7,8,9',
+        ]),[3,1],2,'completion filter cannot bypass visibility or version');
+        $uncompleted = $repo->search(0,'',22,0,10,0,['uncompleted'=>'1']);
+        if ($uncompleted !== $repo->search(0,'',22,0,10)) {
+            throw new RuntimeException('Empty uncompleted filter should retain all visible levels.');
+        }
+        echo "PASS empty uncompleted filter preserves public search\n";
+
+        $db->exec('UPDATE levels SET length=5 WHERE level_id IN (1,6,7,8,9)');
+        $checkIds($repo->search(29,'',22,0,10),[1],1,
+            'bonus search selects only visible compatible platformers');
+        $db->exec('UPDATE levels SET length=0 WHERE level_id IN (1,6,7,8,9)');
+        foreach ([24,31,999] as $unsupported) {
+            $checkIds($repo->search($unsupported,'',22,0,10),[],0,
+                'unsupported search type never falls back to recent levels');
+        }
+
+        $db->exec('DELETE FROM mucho_daily_rotation');
+        foreach ([32=>'daily',33=>'weekly',34=>'event'] as $type=>$kind) {
+            foreach ([[1,1,-9,-8],[2,1,-7,-6],[2,1,-5,-4]] as $fixture) {
+                $rotation->execute(array_merge([$kind],$fixture));
+            }
+            $secondId = (int)$db->lastInsertId();
+            $rotation->execute([$kind,3,1,-3,-2]);
+            $thirdId = (int)$db->lastInsertId();
+            foreach ([[1,1,-1,1],[4,1,1,2],[5,1,-2,1],
+                      [6,1,-7,-6],[7,1,-7,-6],[8,1,-7,-6],
+                      [9,1,-7,-6],[4,0,-7,-6],[999,1,-7,-6]] as $fixture) {
+                $rotation->execute(array_merge([$kind],$fixture));
+            }
+            $archive = $repo->search($type,'',22,0,10);
+            $checkIds($archive,[3,2],2,
+                $kind . ' completed archive excludes active reused, overlapping, future, hidden and disabled levels');
+            $checkIds($repo->search($type,'',22,0,1),[3],2,
+                $kind . ' archive first page exact count');
+            $checkIds($repo->search($type,'',22,1,1),[2],2,
+                $kind . ' archive second page exact count');
+            $idOffset = [32=>0,33=>100001,34=>200001][$type];
+            if (array_map('intval',array_column($archive['levels'],'timely_id'))
+                !== [$thirdId+$idOffset,$secondId+$idOffset]) {
+                throw new RuntimeException('Wrong timely rotation identity: ' . $kind);
+            }
+            $encoded = (new GdLevelListEncoder())->encode($archive['levels'],2,0,10,22,51);
+            $records = explode('|',explode('#',$encoded,2)[0]);
+            if (($readFields($records[0])[65] ?? '') !== (string)($thirdId+$idOffset)
+                || ($readFields($records[1])[65] ?? '') !== (string)($secondId+$idOffset)) {
+                throw new RuntimeException('Missing or incorrect archive wire key 65: ' . $kind);
+            }
+            $oldWire = (new GdLevelListEncoder())->encode($archive['levels'],2,0,10,22,47);
+            if (isset($readFields(explode('|',explode('#',$oldWire,2)[0])[0])[65])) {
+                throw new RuntimeException('Timely archive field leaked into legacy wire.');
+            }
+            $db->prepare('UPDATE mucho_daily_rotation SET enabled=0 WHERE kind=? AND ends_at>UTC_TIMESTAMP()')
+                ->execute([$kind]);
+            $checkIds($repo->search($type,'',22,0,10),[3,2,1],3,
+                $kind . ' archive remains accessible when no current rotation exists');
+        }
+    }
+
     // Admin and in-game rating paths historically store different difficulty
     // representations. Both must remain searchable without rewriting old rows.
     $db->exec('UPDATE levels SET difficulty=0');

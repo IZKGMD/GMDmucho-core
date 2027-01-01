@@ -35,6 +35,7 @@ final readonly class LevelRepository
 
         $params = [];
         $historyJoin = '';
+        $timelyIdExpr = '';
         $fixedOrder = null;
 
         if ($demonFilter > 0) {
@@ -236,6 +237,9 @@ final readonly class LevelRepository
                 $order = 'l.likes DESC, l.level_id DESC';
                 break;
 
+            case 4:
+                break;
+
             case 5:
                 if (!ctype_digit($search) || (int)$search <= 0) {
                     return ['levels' => [], 'total' => 0];
@@ -359,9 +363,50 @@ final readonly class LevelRepository
                 $order = 'mdr.id DESC, l.level_id DESC';
                 break;
 
+            case 32:
+            case 33:
+            case 34:
+                // The archive contains completed rotations, not the current
+                // schedule or duplicate occurrences of the same level.
+                $kind = [32 => 'daily', 33 => 'weekly', 34 => 'event'][$type];
+                $historyJoin = "
+                    INNER JOIN (
+                        SELECT level_id, MAX(id) AS id
+                        FROM mucho_daily_rotation
+                        WHERE kind = :archive_kind
+                          AND enabled = 1
+                          AND starts_at <= UTC_TIMESTAMP()
+                          AND ends_at <= UTC_TIMESTAMP()
+                        GROUP BY level_id
+                    ) mdr ON mdr.level_id = l.level_id
+                ";
+                $params['archive_kind'] = $kind;
+                // Match the active-rotation selection used by the download
+                // endpoint even when an older occurrence of that level exists.
+                $where[] = 'l.level_id <> COALESCE((
+                    SELECT active_rotation.level_id
+                    FROM mucho_daily_rotation active_rotation
+                    INNER JOIN levels active_level
+                      ON active_level.level_id = active_rotation.level_id
+                     AND active_level.is_deleted = 0
+                    WHERE active_rotation.kind = :active_kind
+                      AND active_rotation.enabled = 1
+                      AND active_rotation.starts_at <= UTC_TIMESTAMP()
+                      AND active_rotation.ends_at > UTC_TIMESTAMP()
+                    ORDER BY active_rotation.starts_at DESC, active_rotation.id DESC
+                    LIMIT 1
+                ), 0)';
+                $params['active_kind'] = $kind;
+                $timelyOffset = [32 => 0, 33 => 100001, 34 => 200001][$type];
+                $timelyIdExpr = '(mdr.id + ' . $timelyOffset . ') AS timely_id,';
+                $order = 'mdr.id DESC, l.level_id DESC';
+                break;
+
             case 25:
             case 26:
-                $ids = $this->resolveListLevelIds($search);
+                $ids = $type === 25
+                    ? $this->serverListLevelIds($search)
+                    : $this->localListLevelIds($search);
 
                 if (!$ids) {
                     return ['levels' => [], 'total' => 0];
@@ -434,15 +479,26 @@ final readonly class LevelRepository
                 }
                 break;
 
-            default:
+            case 29:
+                // GD Lite bonus levels: only platformer levels.
+                $where[] = 'l.length = 5';
                 break;
+
+            default:
+                return ['levels' => [], 'total' => 0];
         }
 
-        if ((string)($input['uncompleted'] ?? '0') === '1' || (string)($input['onlyCompleted'] ?? '0') === '1') {
+        $uncompleted = (string)($input['uncompleted'] ?? '0') === '1';
+        $onlyCompleted = (string)($input['onlyCompleted'] ?? '0') === '1';
+        if ($uncompleted || $onlyCompleted) {
             $completed = $this->idList(
                 (string)($input['completedLevels'] ?? ''),
                 1000
             );
+
+            if (!$completed && !$uncompleted) {
+                return ['levels' => [], 'total' => 0];
+            }
 
             if ($completed) {
                 $marks = [];
@@ -453,7 +509,7 @@ final readonly class LevelRepository
                     $params[$key] = $id;
                 }
 
-                if ((string)($input['uncompleted'] ?? '0') === '1') {
+                if ($uncompleted) {
                     $where[] = 'l.level_id NOT IN (' . implode(',', $marks) . ')';
                 } else {
                     $where[] = 'l.level_id IN (' . implode(',', $marks) . ')';
@@ -576,6 +632,7 @@ final readonly class LevelRepository
                 l.coins_verified, l.ldm, l.song_id,
                 l.created_at, l.updated_at,
                 ' . ($isGauntlet ? '1 AS is_gauntlet,' : '') . '
+                ' . $timelyIdExpr . '
                 ' . $requestedStarsExpr . ' AS requested_stars,
                 COALESCE(a.username, "Player") AS username,
                 COALESCE(p.user_id, l.account_id) AS user_id,
@@ -715,36 +772,58 @@ final readonly class LevelRepository
         }
     }
 
-    private function resolveListLevelIds(string $search): array
+    private function serverListLevelIds(string $search): array
     {
-        $ids = $this->idList($search, 1000);
-
-        if (count($ids) > 1) {
-            return $ids;
-        }
-
-        if (!$ids) {
+        $listId = $this->positiveId($search);
+        if ($listId === null) {
             return [];
         }
 
-        try {
-            $q = $this->pdo->prepare(
-                'SELECT level_ids
-                 FROM mucho_level_lists
-                 WHERE list_id=:id
-                 LIMIT 1'
-            );
-            $q->execute(['id'=>$ids[0]]);
-            $value = $q->fetchColumn();
+        $query = $this->pdo->prepare(
+            'SELECT level_ids
+             FROM mucho_level_lists
+             WHERE list_id = :id
+             LIMIT 1'
+        );
+        $query->execute(['id' => $listId]);
+        $value = $query->fetchColumn();
 
-            if (is_string($value) && $value !== '') {
-                return $this->idList($value, 1000);
-            }
-        } catch (Throwable) {
-            // Older installations may not have level lists.
+        return is_string($value) ? $this->idList($value, 1000) : [];
+    }
+
+    private function localListLevelIds(string $search): array
+    {
+        // A local list is a comma-separated sequence of level IDs, even
+        // when it contains just one level. Never resolve a server list ID.
+        if (strlen($search) > 2000 || !preg_match('/\A[0-9]+(?:,[0-9]+)*\z/', $search)) {
+            return [];
+        }
+        $parts = explode(',', $search);
+        if (count($parts) > 100) {
+            return [];
         }
 
-        return $ids;
+        $ids = [];
+        foreach ($parts as $part) {
+            $id = $this->positiveId($part);
+            if ($id === null) {
+                return [];
+            }
+            $ids[$id] = $id;
+        }
+
+        return array_values($ids);
+    }
+
+    private function positiveId(string $value): ?int
+    {
+        if (!ctype_digit($value)) {
+            return null;
+        }
+        $normalized = ltrim($value, '0');
+        $id = (int)$value;
+
+        return $id > 0 && (string)$id === $normalized ? $id : null;
     }
 
     private function idList(string $value, int $max, bool $allowZero = false): array

@@ -62,7 +62,11 @@ $php8OnlyDiagnosticHashes=array(
     'src/Social/ThreadService.php'=>'6c02aaedea8d04aaa02d78c2d3eff8be4bd39de3b12df8c0fe675cbc798d30ac',
     'tests/application/gd2209-thread-integration.php'=>'b838f85ee261ec00ae5df35898fad8a3c40a0b4bfddcfaf7338d017bd2b8fa32',
     // Public level catalog and its HTTP budget are PHP 8 API v2 features.
-    'src/Level/LevelRepository.php'=>'4fac55f3c550d970ceafb1b3825c4d0fcbae1e74b1e2c9fffef98bd3ce2750c0',
+    // PHP 8 level-search mode corrections and completed rotation archives.
+    // The pinned PHP 7 search behavior is unchanged until its separate port.
+    'src/Level/LevelRepository.php'=>'226aea8f9077b1f80feed7f6c8dbce6843c742dc9f04d0452e29e011bfe2783f',
+    'src/Level/LevelService.php'=>'fdc149a5adae3e178fe625ec3ec9fa8ab85b8ac9cee3e9b301d914f54e33d2af',
+    'src/Protocol/GdLevelListEncoder.php'=>'bb082439b73e2c076ed49e2437405a1ebcea38beeca6af5ee03a15cadab13de8',
     'src/Security/MuchoProtect.php'=>'5404d2fb13087e7c94425c3744775dd0c1d8893e8968313b2a4507937f60d2ca',
 );
 // A newly added migration must be compiled and tracked before any runtime

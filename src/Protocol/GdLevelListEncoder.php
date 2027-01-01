@@ -84,6 +84,9 @@ final class GdLevelListEncoder
                 40, (int)$level['ldm'],
                 35, (int)$level['song_id'],
                 ...(!empty($level['is_gauntlet']) ? [44, 1] : []),
+                ...($gameVersion >= 22 && $binaryVersion >= 51 && isset($level['timely_id'])
+                    ? [65, (int)$level['timely_id']]
+                    : []),
                 ...($gameVersion >= 22 && $binaryVersion >= 51
                     ? [
                         62, $this->dateEpoch($level['created_at'] ?? null),
