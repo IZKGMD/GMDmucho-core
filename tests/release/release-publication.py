@@ -97,8 +97,9 @@ p.write_text(json.dumps(d))
                  'compat/php7/news.php','compat/php7/news.example.json','compat/php7/users.php',
                  'compat/php7/config.example.php',
                  'public/php7-setup.php','src/example.php',
-                 'database/example.sql','config/example.php','vendor/autoload.php',
-                 'docs/SHARED_HOSTING.md','docs/CLIENT_SETUP.md',
+                 'database/example.sql','config/cloudsave.key.example','config/mucho_v71.php',
+                 'config/example.php','vendor/autoload.php',
+                 'docs/SHARED_START_HERE.md','docs/SHARED_HOSTING.md','docs/CLIENT_SETUP.md',
                  'docs/PHP7_NATIVE_PHASE1.md','docs/SHARED_INSTALL_RU.txt']:
         file=repo/path
         file.parent.mkdir(parents=True,exist_ok=True)
@@ -192,6 +193,8 @@ PY
     assert len((repo/'checksums.sha256').read_text().splitlines())==2
     with zipfile.ZipFile(repo/'MuchoCore-v1.0.0-shared-hosting.zip') as archive:
         assert archive.read('muchocore/VERSION')==b'1.0.0\n'
+        assert 'muchocore/START_HERE.md' in archive.namelist()
+        assert 'muchocore/config/example.php' not in archive.namelist()
     with zipfile.ZipFile(repo/'MuchoCore-v1.0.0.zip') as archive:
         assert archive.read('MuchoCore-v1.0.0/VERSION')==b'1.0.0\n'
     print('PASS historical archive repair uses its requested tag without inventing a PHP7 package')
