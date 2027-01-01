@@ -100,6 +100,7 @@ jobs:
           python3 tests/performance/stress_scale_contract_test.py
           php -l tools/performance/seed_stress_scale.php
           bash -n bin/mucho
+          for script in bin/lib/operator-*.sh; do bash -n "$script"; done
           while IFS= read -r -d "" script; do
             echo "Checking shell syntax: $script"
             bash -n "$script"

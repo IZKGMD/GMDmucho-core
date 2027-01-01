@@ -11,6 +11,7 @@ fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture"/{bin,stubs,.secrets}
 cp "$ROOT/bin/mucho" "$fixture/bin/"
+cp -a "$ROOT/bin/lib" "$fixture/bin/"
 printf '1.1.2\n' > "$fixture/VERSION"
 printf 'DOMAIN=gdps.example.com\n' > "$fixture/.env"
 for secret in db_password db_root_password cloudsave_key; do
@@ -75,6 +76,10 @@ export PATH="$fixture/stubs:$PATH"
 unset TERM
 
 mucho="$fixture/bin/mucho"
+help="$("$mucho" --help)"
+for heading in "Start here:" "Keep your server running:" "Maintenance:" "Developer and diagnostic commands:"; do
+    grep -Fq "$heading" <<< "$help"
+done
 report="$("$mucho" doctor)"
 grep -Fq 'database migrations up to date' <<< "$report"
 grep -Fq 'No problems found.' <<< "$report"
