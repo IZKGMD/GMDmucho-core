@@ -63,6 +63,9 @@ if ($mysql) {
     $migration = require dirname(__DIR__, 2) . '/database/migrations/20270102_002_song_metadata_cache.php';
     $migration($db);
     $migration($db);
+    $migration = require dirname(__DIR__, 2) . '/database/migrations/20270102_003_gdps19_metadata_source.php';
+    $migration($db);
+    $migration($db);
 } else {
     $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $db->exec('CREATE TABLE song_metadata_cache (
@@ -138,6 +141,53 @@ expectMetadata($body['metadata']['playable'], false);
 expectMetadata($library->handle('newgrounds_metadata', ['id' => '47'])[0], 404);
 expectMetadata($library->handle('newgrounds_metadata', ['id' => '5000000'])[0], 400);
 expectMetadata($requests, 4);
+// Test the documented result envelope using an instrumented transport.
+$gdps19Calls = 0;
+$gdps19 = new \MuchoCore\Music\Gdps19Metadata(static function (int $id) use (&$gdps19Calls): string {
+    $gdps19Calls++;
+    $entry = [
+        'id' => $id,
+        'title' => 'Fallback metadata',
+        'artist_id' => 7,
+        'artist_name' => 'Test artist',
+        'size' => 9.69,
+        'artist_approved' => true,
+        'ingame_song_source' => 0,
+        'download' => 'https://example.invalid/never-fetch.mp3',
+    ];
+    if ($id === 51) $entry['id'] = 52;
+    if ($id === 52) $entry['artist_approved'] = false;
+    if ($id === 53) $entry['ingame_song_source'] = 1;
+    if ($id === 54) $entry['size'] = -1;
+    if ($id === 55) return '{"success":false,"error":{"type":"not_found"}}';
+    if ($id === 56) return str_repeat('x', 16385);
+    return json_encode(['success' => true, 'data' => $entry]);
+});
+$unavailable = new NewgroundsMetadata(static function (int $id): string { return '-1'; });
+$fallbackCache = new \MuchoCore\Music\SongMetadataCache($db, $unavailable, $gdps19);
+expectMetadata($fallbackCache->lookupForClient(50), '-2');
+$entry = $fallbackCache->cachedMetadata(50);
+expectMetadata($entry['source'], 'gdps19');
+expectMetadata($entry['name'], 'Fallback metadata');
+expectMetadata($entry['author_name'], 'Test artist');
+expectMetadata($entry['size_mb'], 9.69);
+expectMetadata($entry['playable'], false);
+expectMetadata(array_key_exists('download', $entry), false);
+expectMetadata($fallbackCache->lookupForClient(50), '-2');
+expectMetadata($gdps19Calls, 1);
+foreach ([51, 52, 53, 54, 55, 56] as $invalidId) {
+    expectMetadata($fallbackCache->lookupForClient($invalidId), '-1');
+    expectMetadata($fallbackCache->cachedMetadata($invalidId), null);
+}
+expectMetadata($gdps19Calls, 7);
+expectMetadata($fallbackCache->lookupForClient(5000000), '-1');
+expectMetadata($gdps19->lookup(5000000), null);
+$denialCache = new \MuchoCore\Music\SongMetadataCache($db, $denied, $gdps19);
+expectMetadata($denialCache->lookupForClient(57), '-2');
+expectMetadata($gdps19Calls, 7);
+expectMetadata($library->handle('newgrounds_metadata', ['id' => '50'])[1]['metadata']['name'], 'Fallback metadata');
+echo "Opt-in 1.9 GDPS metadata fallback, filtering and cache isolation: PASS\n";
+
 $columns = $mysql
     ? array_column($db->query('SHOW COLUMNS FROM song_metadata_cache')->fetchAll(PDO::FETCH_ASSOC), 'Field')
     : array_column($db->query('PRAGMA table_info(song_metadata_cache)')->fetchAll(PDO::FETCH_ASSOC), 'name');
