@@ -414,6 +414,8 @@ jobs:
           node --check public/admin/admin-simple.js
           node --check public/admin/admin-motion.js
           node --check public/admin/admin-tour.js
+          node --check public/assets/php7-universe.js
+          node --test tests/application/php7-universe-signing.test.cjs
           node --test tests/application/admin-tour.test.cjs
           node --check public/assets/product-ui.js
           node --check public/assets/product-home.js

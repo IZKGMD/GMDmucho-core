@@ -46,6 +46,7 @@ jobs:
           done
           php tests/security/muchoprotect-hardening.php --compiled
           php tests/compat/php7-native-features-pure.php
+          php tests/compat/php7-native-universe.php
           php tests/compat/php7-readiness-pure.php
           php tests/compat/php7-halogen-legacy-routes.php
           php tests/compat/php7-social-input-parity.php

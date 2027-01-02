@@ -61,6 +61,41 @@
     const sidebar=document.getElementById('adminNavigation');
     const main=document.getElementById('main');
     const desktop=window.matchMedia('(min-width: 981px)');
+
+    // Keep display preferences in one menu and apply them on every admin page.
+    const viewOptions=document.querySelector('.mc-view-popover');
+    const viewMenu=viewOptions?.closest('.mc-view-menu');
+    if(viewOptions){
+        const density=document.createElement('button');
+        density.type='button';
+        density.className='mc-density-toggle';
+        const toggleText=document.createElement('span');
+        toggleText.textContent=label('Compact layout','Compact layout');
+        const indicator=document.createElement('span');
+        indicator.className='mc-density-state';
+        indicator.setAttribute('aria-hidden','true');
+        density.append(toggleText,indicator);
+        const applyDensity=compact=>{
+            body.classList.toggle('mc-compact',compact);
+            density.setAttribute('aria-pressed',String(compact));
+            indicator.textContent=compact?label('On','On'):label('Off','Off');
+            storage.set('mucho.control.compact',compact);
+        };
+        viewOptions.append(density);
+        applyDensity(storage.get('mucho.control.compact',false)===true);
+        density.addEventListener('click',()=>applyDensity(!body.classList.contains('mc-compact')));
+    }
+    // Details already supports keyboard focus; close its popover when dismissed.
+    document.addEventListener('pointerdown',event=>{
+        if(viewMenu?.open&&!viewMenu.contains(event.target))viewMenu.open=false;
+    });
+    viewMenu?.addEventListener('keydown',event=>{
+        if(event.key!=='Escape'||!viewMenu.open)return;
+        event.preventDefault();
+        event.stopPropagation();
+        viewMenu.open=false;
+        viewMenu.querySelector('summary')?.focus();
+    });
     const syncNavigation=()=>{
         const open=body.classList.contains('mobile-menu-open')&&!desktop.matches;
         if(sidebar)sidebar.inert=!desktop.matches&&!open;
@@ -131,7 +166,8 @@
         const globalSearch=document.getElementById('globalSearchInput');
         if(event.key==='/'&&!dialog.open&&globalSearch&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)&&!document.activeElement?.isContentEditable){event.preventDefault();globalSearch.focus();}
     });
-    document.querySelectorAll('.table').forEach((wrapper,index)=>{
+    const bindTables=()=>document.querySelectorAll('.table').forEach((wrapper,index)=>{
+        if(wrapper.querySelector(':scope > .mc-table-tools'))return;
         const table=wrapper.querySelector('table');
         if(!table||table.dataset.noFilter!==undefined)return;
         const rows=[...table.tBodies].flatMap(section=>[...section.rows]).filter(row=>[...row.cells].some(cell=>cell.tagName==='TD'));
@@ -145,4 +181,6 @@
         const update=()=>{let visible=0;rows.forEach(row=>{row.hidden=!matches(row.textContent,field.value);if(!row.hidden)visible++;});counter.textContent=visible+' / '+rows.length;empty.hidden=visible>0;};
         field.addEventListener('input',update);update();
     });
+    bindTables();
+    document.addEventListener('mucho:section',bindTables);
 })(globalThis);

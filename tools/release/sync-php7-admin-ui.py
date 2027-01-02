@@ -17,13 +17,14 @@ def lower(source):
     source=source.replace('function adminRecordId(mixed $value)', 'function adminRecordId($value)')
     source=re.sub(r'catch\s*\(Throwable\)',r'catch (Throwable $error)',source)
     source=re.sub(r'\bas\s*\[([^\]]+)\]\s*\)',r'as list(\1))',source)
-    source=source.replace("static fn(array $action): bool => canAdminPage($action[0])", "static function(array $action): bool { return canAdminPage($action[0]); }")
+    source=re.sub(r'static fn\s*\(array \$action\): bool => canAdminPage\(\$action\[0\]\)', 'static function(array $action): bool { return canAdminPage($action[0]); }', source)
     source=source.replace("require_once __DIR__.'/AdminUi.php';","require_once __DIR__.'/bridge.php';")
     source=source.replace('mb_substr(', 'mucho7_ui_substr(').replace('mb_strtoupper(', 'mucho7_ui_upper(')
     source=source.replace('/admin/product-dashboard.js?v=2','/assets/php7-admin-dashboard.js?v=2')
     return source
-for name in ['AdminChrome.php','navigation.php','plain-shell.php']:
+for name in ['AdminChrome.php','navigation.php','plain-shell.php','admin-tour.php']:
     source=lower((ROOT/'public/admin/core'/name).read_text())
+    if name=='admin-tour.php': source=source.replace("$adminTourAccount['id']", "($adminTourAccount['id'] ?? $adminTourAccount['account_id'])")
     if name=='AdminChrome.php': source=source.replace("'news','clients','settings'","'news','clientpatcher','settings'")
     record('public/admin/core/'+name,name,source)
 for name in ['dashboard.php','players.php','levels-moderation.php','songs.php','rating.php','news.php']:
@@ -76,26 +77,26 @@ record('public/admin/index.php','settings.php','<?php\n'+lower(settings))
 login=index[index.index('<body class="admin-login mc-workspace"'):index.index("require_once __DIR__.'/core/AdminRouter.php';")]
 # Keep original core stylesheet blocks external under strict CSP.
 style_blocks=re.findall(r'<style(?:\s[^>]*)?>(.*?)</style>',index,re.S)
-login_css=next(s for s in style_blocks if '--sidebar-width:245px' in s)
+login_css=next((s for s in style_blocks if '--sidebar-width:245px' in s),None)
 start=index.index('<style>',index.index("require __DIR__.'/core/plain-shell.php';"))
 end=index.index('<link rel="stylesheet" href="/admin/admin-i18n.css',start)
 styles='\n'.join(re.findall(r'<style(?:\s[^>]*)?>(.*?)</style>',index[start:end],re.S))
 (ROOT/'public/assets/php7-admin-base.css').write_text(styles.rstrip()+'\n')
-(ROOT/'public/assets/php7-admin-login.css').write_text(login_css.rstrip()+'\n')
+if login_css is not None:
+    (ROOT/'public/assets/php7-admin-login.css').write_text(login_css.rstrip()+'\n')
 # Original source shell, unchanged apart from the scoped include location and dynamic brand style.
 start=index.index('<body class="mc-admin"')
 end=index.index("} // Styled shell; page modules below",start)
 shell=index[start:end]
 shell=shell[:shell.rfind('<?php')]
 shell=shell.replace("require __DIR__.'/core/navigation.php';", "require __DIR__.'/navigation.php';")
-# PHP 8-only responsive layer is not shipped in the PHP 7 native asset bundle.
-shell=shell.replace('<link rel="stylesheet" href="/admin/admin-alignment.css?v=2">\n', '')
 shell=shell.replace("(string)((Environment::get('MUCHO_ACCOUNT_URL', '') ?: $branding['server_name']))", "(string)(!empty($settings['site_url'])?$settings['site_url']:$branding['server_name'])")
 shell=re.sub(r'(?m)^ *<button[^>]*data-lang="ru"[^>]*>.*?</button>\n', '', shell)
 record('public/admin/index.php','styled-shell.php',shell)
 record('public/admin/core/AdminUi.php','list-ui.php',lower((ROOT/'public/admin/core/AdminUi.php').read_text().split('function adminDifficultyProfile')[0]))
 # Keep the real public asset paths. Their bytes are not recombined or restyled.
 assets=['public/admin/admin-ui-v2.css','public/admin/admin-i18n.css','public/admin/admin-i18n.js','public/admin/admin-simple.css','public/admin/admin-simple.js','public/admin/admin-polish.css','public/admin/admin-workspace.css','public/admin/admin-motion.css','public/admin/admin-motion.js','public/admin/product-admin.css','public/assets/product-ui.css','public/muchocore-theme.css','public/muchocore-theme.js']
+assets += ['public/admin/admin-tour.css','public/admin/admin-tour.js','public/admin/admin-navigation.css','public/admin/admin-navigation.js','public/admin/admin-mobile.css','public/admin/mucho-console-v3.css','public/admin/admin-unified.css','public/admin/admin-light.css','public/admin/admin-alignment.css','public/admin/silk.css','public/assets/mucho-design-system.css']
 for path in assets: manifest[path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
 # JavaScript's original admin mount is the sole frontend portability change.
 product=(ROOT/'public/assets/product-ui.js').read_text()
@@ -179,14 +180,7 @@ for action in ['2fa-generate','2fa-disable','recovery-generate']:
     needle='<input type="hidden" name="action" value="'+action+'">'
     card=card.replace(needle,needle+password+(otp if action!='2fa-generate' else ''))
 card=card.replace("script.src='/admin/assets/qrcode.min.js?v=20260925'", "script.src="+"<?=json_encode(mucho7_admin_ui_url('/admin/assets/qrcode.min.js?v=20260925'))?>")
-record('public/admin/index.php','admins.php','''<?php
-$me=mucho7_admin_security_row($db,(int)$user['account_id']);
-$me['username']=$user['username'];
-$recoveryCodes=isset($_SESSION['new_recovery_codes'])?$_SESSION['new_recovery_codes']:array();
-unset($_SESSION['new_recovery_codes']);
-$unusedRecoveryCodes=countUnusedAdminRecoveryCodes($db,(int)$user['account_id']);
-?>
-'''+lower(card))
+# Shared security and mail forms are native adapters, not generated from the VPS registry.
 path='public/admin/assets/qrcode.min.js'
 manifest[path]=hashlib.sha256((ROOT/path).read_bytes()).hexdigest()
 # Original RBAC implementation and the actual administrator/role forms.
@@ -233,12 +227,13 @@ management=management.replace(needle,"""        echo '<form method="post"><input
         foreach(AdminRbac::roles($db) as $code=>$name)if(AdminRbac::canAssignRole($db,admin(),$code))echo '<option value="'.h($code).'"'.($code===$a['role']?' selected':'').'>'.h($name).'</option>';
         echo '</select><button>Save role</button></form>';
 """+needle)
-record('public/admin/index.php','admin-management.php',"<?php use MuchoCore\\Admin\\AdminRbac; if(mucho7_admin_registry_ready($db) && canPermission('admins.manage')): ?>\n"+lower(management)+"\nendif; ?>")
+# Keep the native administrator registry forms and recovery actions intact.
 # Preserve the dedicated original password setup document.
 start=index.index('<!doctype html>',index.index('function muchAdminRenderPasswordSetup'))
 end=index.index("<?php\n    exit;",start)
 setup=index[start:end].replace('href="/admin/"','href="<?=h($script)?>"')
-setup=setup.replace('<input type="hidden" name="setup"','<input type="hidden" name="action" value="admin-password-setup"><input type="hidden" name="setup"')
+if 'name="action" value="admin-password-setup"' not in setup:
+    setup=setup.replace('<input type="hidden" name="setup"','<input type="hidden" name="action" value="admin-password-setup"><input type="hidden" name="setup"')
 record('public/admin/index.php','password-setup.php',setup)
 
 # Database Backup Center: same shared-host service and original page layout.

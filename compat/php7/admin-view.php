@@ -27,6 +27,17 @@ if(!$user || !adminIsPlain()):
 <?php if($user):?><script src="/assets/php7-admin-product.js" defer></script><?php endif ?><link rel="stylesheet" href="/admin/admin-simple.css?v=4">
 <script src="/admin/admin-simple.js?v=3" defer></script><link rel="stylesheet" href="/admin/admin-polish.css?v=5"><link rel="stylesheet" href="/admin/admin-workspace.css?v=8">
 <link rel="stylesheet" href="/admin/admin-motion.css?v=2"><script src="/admin/admin-motion.js?v=1" defer></script>
+<?php if($user):?>
+<link rel="stylesheet" href="/assets/mucho-design-system.css?v=2">
+<link rel="stylesheet" href="/admin/mucho-console-v3.css?v=9">
+<link rel="stylesheet" href="/admin/admin-unified.css?v=2">
+<link rel="stylesheet" href="/admin/admin-light.css?v=4">
+<link rel="stylesheet" href="/admin/admin-alignment.css?v=5">
+<link rel="stylesheet" href="/admin/silk.css?v=3">
+<link rel="stylesheet" href="/admin/admin-navigation.css?v=2"><script src="/admin/admin-navigation.js?v=1" defer></script>
+<link rel="stylesheet" href="/admin/admin-mobile.css?v=1">
+<link rel="stylesheet" href="/admin/admin-tour.css?v=1"><script src="/admin/admin-tour.js?v=1" defer></script>
+<?php endif ?>
 </head>
 <?php endif;if(!$user):?>
 <body class="admin-login mc-workspace" data-page=""><main class="admin-auth-card"><header><?php adminBrand($branding['server_name']);adminInterfaceSwitch();?></header>
@@ -58,7 +69,8 @@ if($isOwner&&(!is_file($root.'/config/php7-complete.on')||is_file($root.'/config
         .'<p>The game core is not active yet. <a href="?page=system">Open Server and complete the core migration</a> before using game features or patching clients.</p></section>';
 }
 if($schemaReady && canAdminPage($page)){
-    if($page==='system'){mucho7_core_render($db,$root);if($isOwner&&is_file($root.'/config/php7-complete.on'))require __DIR__.'/admin-ui/shared-worker.php';}
+    if($page==='universe'){require __DIR__.'/admin-ui/universe.php';}
+    elseif($page==='system'){mucho7_core_render($db,$root);if($isOwner&&is_file($root.'/config/php7-complete.on'))require __DIR__.'/admin-ui/shared-worker.php';}
     if(in_array($page,array('clans','contentpacks','demonlist','social','plugins','muchoprofiles','analytics','database','endpoints','intelligence','clientfeatures','securitycenter','monitoring','advanced','migration'),true)){
         if(!is_file($root.'/config/php7-complete.on')||is_file($root.'/config/php7-core-transition.json')){
             if($isOwner){
@@ -97,7 +109,7 @@ if($schemaReady && canAdminPage($page)){
     else{$titles=$pages;$oldPage=$page;if($page==='system')$page='diagnostics';require __DIR__.'/admin-ui/native-pages.php';$page=$oldPage;}
 }else{$titles=$pages;require __DIR__.'/admin-ui/native-pages.php';}
 adminFooter($branding);
-?></main><?php if(!adminIsPlain()):?></div><script src="/admin/admin-i18n.js?v=106"></script><?php else:?><script src="/assets/php7-admin-product.js" defer></script><?php endif ?><script src="/assets/php7-admin-host.js" defer></script></body></html>
+?></main><?php if(!adminIsPlain()):?></div><?php require __DIR__.'/admin-ui/admin-tour.php'; ?><script src="/admin/admin-i18n.js?v=106"></script><?php else:?><script src="/assets/php7-admin-product.js" defer></script><?php endif ?><script src="/assets/php7-admin-host.js" defer></script></body></html>
 <?php endif;
 $html=ob_get_clean();
 $html=preg_replace('~<body\b~','<body data-admin-language="en"',$html,1);

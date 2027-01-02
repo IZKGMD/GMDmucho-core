@@ -20,6 +20,7 @@ return [
     'moderation'=>'Moderation',
     'rating'=>'Rating Studio',
     'demonlist'=>'Demonlist',
+    'universe'=>'MuchoUniverse',
 
     'comments'=>'Comments',
     'messages'=>'Messages',

@@ -27,14 +27,14 @@ $rolePermissionStmt=$db->prepare(
 <input type="hidden" name="action" value="role-create">
 <input type="hidden" name="return" value="roles">
 
-<div style="display:grid;grid-template-columns:180px 1fr;gap:10px;max-width:720px">
+<div class="mc-role-basics">
 <input name="code" maxlength="32" placeholder="level-moderator" pattern="[a-z][a-z0-9_-]{1,31}" required>
 <input name="name" maxlength="64" placeholder="Level Moderator" required>
 </div>
 
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:15px">
+<div class="mc-role-permissions">
 <?php foreach(mucho7_admin_supported_permissions() as $permission=>$label): ?>
-<label style="display:flex;gap:9px;align-items:flex-start;padding:10px;border:1px solid #273448;border-radius:10px;background:#0c1119;cursor:pointer">
+<label class="mc-role-permission">
 <input type="checkbox" name="permissions[]" value="<?=h($permission)?>" style="margin-top:2px">
 <span><b><?=h($label)?></b><small style="display:block;margin-top:2px;color:#6f7c91"><?=h($permission)?></small></span>
 </label>
@@ -75,9 +75,9 @@ $rolePermissions=array_fill_keys(
 
 <input name="name" maxlength="64" value="<?=h($roleRow['name'])?>" required style="width:min(520px,100%)">
 
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:13px">
+<div class="mc-role-permissions">
 <?php foreach(mucho7_admin_supported_permissions() as $permission=>$label): ?>
-<label style="display:flex;gap:9px;align-items:flex-start;padding:10px;border:1px solid #273448;border-radius:10px;background:#0c1119;cursor:pointer">
+<label class="mc-role-permission">
 <input type="checkbox" name="permissions[]" value="<?=h($permission)?>" <?=isset($rolePermissions[$permission])?'checked':''?> style="margin-top:2px">
 <span><b><?=h($label)?></b><small style="display:block;margin-top:2px;color:#6f7c91"><?=h($permission)?></small></span>
 </label>
