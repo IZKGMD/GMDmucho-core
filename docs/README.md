@@ -20,6 +20,7 @@ Choose the guide for your task. Most server owners only need the first two secti
 - [Email recovery](ADMIN_EMAIL_RECOVERY.md) and [administrator roles](ADMIN_RBAC.md)
 - [Operator CLI](../bin/README.md), [automatic updates](AUTO_UPDATE.md)
 - [Demonlist](DEMONLIST_V2.md), [clans](CLANS.md), [creator events](CREATOR_EVENTS.md)
+- [MuchoUniverse federation preview](MUCHO_UNIVERSE.md)
 - [Player account recovery](ACCOUNT_RECOVERY.md), [player recovery codes](ACCOUNT_RECOVERY_CODES.md)
 - [MuchoProtect and encrypted backups](MUCHOPROTECT_CRYPTOGRAPHY.md)
 - [Advanced deployment](ADVANCED.md), [full VPS setup](SETUP.md)
