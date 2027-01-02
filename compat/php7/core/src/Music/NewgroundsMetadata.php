@@ -62,6 +62,21 @@ final class NewgroundsMetadata
         return $wire;
     }
 
+    /**
+     * GD 2.209 includes these public version fields in getBasePostString().
+     * Account credentials and device identifiers are deliberately not forwarded.
+     */
+    public static function requestFields(int $songId): array
+    {
+        return [
+            'gameVersion' => 22,
+            'binaryVersion' => 51,
+            'dvs' => 0,
+            'songID' => $songId,
+            'secret' => 'Wmfd2893gb7',
+        ];
+    }
+
     // Only metadata is requested; the server never retrieves audio.
     private function request(int $songId): string
     {
@@ -75,11 +90,9 @@ final class NewgroundsMetadata
         $body = '';
         curl_setopt_array($handle, [
             CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => http_build_query([
-                'songID' => $songId,
-                'secret' => 'Wmfd2893gb7',
-            ]),
-            CURLOPT_USERAGENT => 'Geometry Dash',
+            CURLOPT_POSTFIELDS => http_build_query(self::requestFields($songId)),
+            CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+            CURLOPT_USERAGENT => 'MuchoCore metadata client',
             CURLOPT_CONNECTTIMEOUT_MS => 1000,
             CURLOPT_TIMEOUT_MS => 2500,
             CURLOPT_FOLLOWLOCATION => false,
