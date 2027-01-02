@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace MuchoCore\Music;
 
 use InvalidArgumentException;
-use MuchoCoreLegacySongs\NetworkCatalog;
 use PDO;
 
 final readonly class MusicLibrary

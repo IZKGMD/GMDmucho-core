@@ -48,13 +48,13 @@ require_once __DIR__ . '/../../src/Music/NewgroundsSource.php';
 require_once __DIR__ . '/../../src/Music/YouTubeSource.php';
 require_once __DIR__ . '/../../src/Music/UploadMetadata.php';
 require_once __DIR__ . '/../../src/Music/MusicLibrary.php';
-require_once __DIR__ . '/../../patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
+require_once __DIR__ . '/../../src/Music/NetworkCatalog.php';
 
 use MuchoCore\Music\MusicLibrary;
 use MuchoCore\Music\NewgroundsSource;
 use MuchoCore\Music\YouTubeSource;
 use MuchoCore\Music\UploadMetadata;
-use MuchoCoreLegacySongs\NetworkCatalog;
+use MuchoCore\Music\NetworkCatalog;
 
 function musicCheck(bool $condition, string $message): void
 {

@@ -41,7 +41,9 @@ expectMetadata($denied->lookup(42), '-2');
 echo "Newgrounds metadata and custom ID boundary: PASS\n";
 
 require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
-require_once dirname(__DIR__, 2) . '/patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
+require_once dirname(__DIR__, 2) . '/src/Music/NetworkCatalog.php';
+expectMetadata(file_get_contents(dirname(__DIR__, 2) . '/src/Music/NetworkCatalog.php'),
+    str_replace('namespace MuchoCoreLegacySongs;', 'namespace MuchoCore\\Music;', file_get_contents(dirname(__DIR__, 2) . '/patchers/android/legacy-custom-songs/server/legacy-songs/library.php')));
 
 $mysql = in_array('--mysql', $argv, true);
 if ($mysql) {
@@ -140,7 +142,7 @@ foreach ([$import + ['audio_url' => 'https://example.invalid/track.mp3'],
     } catch (InvalidArgumentException $expected) {
     }
 }
-$library = new \MuchoCore\Music\MusicLibrary($db, new \MuchoCoreLegacySongs\NetworkCatalog($db, []));
+$library = new \MuchoCore\Music\MusicLibrary($db, new \MuchoCore\Music\NetworkCatalog($db, []));
 [$code, $body] = $library->handle('newgrounds_metadata', ['id' => '42']);
 expectMetadata($code, 200);
 expectMetadata($body['metadata']['playable'], false);

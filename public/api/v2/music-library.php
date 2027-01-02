@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 use MuchoCore\Core\Environment;
 use MuchoCore\Music\MusicLibrary;
-use MuchoCoreLegacySongs\NetworkCatalog;
+use MuchoCore\Music\NetworkCatalog;
 
 require_once __DIR__ . '/bootstrap.php';
-require_once MUCHO_V2_ROOT . '/patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
 
 muchoV2RequireMethod('GET');
 
