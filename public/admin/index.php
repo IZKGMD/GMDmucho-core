@@ -4361,6 +4361,8 @@ table{
 <link rel="stylesheet" href="/admin/admin-navigation.css?v=2">
 <script src="/admin/admin-navigation.js?v=1" defer></script>
 <link rel="stylesheet" href="/admin/admin-mobile.css?v=1">
+<link rel="stylesheet" href="/admin/admin-tour.css?v=1">
+<script src="/admin/admin-tour.js?v=1" defer></script>
 </head>
 <body class="mc-admin" data-page="<?=h($page)?>" style='--brand-initial:"<?=h($brandInitial)?>";'>
 
@@ -4471,7 +4473,7 @@ $adminPageDescriptions = [
 
 <div class="mc-header-actions">
 
-<details class="mc-view-menu"><summary aria-label="Interface options">View <span aria-hidden="true">⌄</span></summary><div class="mc-view-popover"><?php adminInterfaceSwitch($_GET); ?></div></details>
+<details class="mc-view-menu"><summary aria-label="Interface options">View <span aria-hidden="true">⌄</span></summary><div class="mc-view-popover"><?php adminInterfaceSwitch($_GET); ?><button type="button" class="mc-tour-replay" data-admin-tour-replay hidden>Replay introduction</button></div></details>
 <button type="button" class="command-launcher" id="commandLauncher" aria-haspopup="dialog" aria-label="Quick navigation" title="Quick navigation (Ctrl+K)"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg><span class="sr-only">Quick navigation</span><kbd>Ctrl K</kbd></button>
 <div class="mc-theme-slot"></div>
 <div class="user-pill">
@@ -5798,6 +5800,7 @@ echo '</table></div>';
 </main>
 <?php if (!adminIsPlain()): ?>
 </div>
+<?php require __DIR__.'/core/admin-tour.php'; ?>
 <?php endif ?>
 
 
