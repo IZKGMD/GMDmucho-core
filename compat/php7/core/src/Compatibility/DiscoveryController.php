@@ -64,7 +64,7 @@ final class DiscoveryController
             }
             return 'daily';
         })();
-        $q = $this->db->prepare("\n            SELECT\n                r.id,\n                r.level_id,\n\n                GREATEST(\n                    0,\n                    TIMESTAMPDIFF(\n                        SECOND,\n                        UTC_TIMESTAMP(),\n                        ends_at\n                    )\n                ) AS remaining\n\n            FROM mucho_daily_rotation r\n            INNER JOIN levels l ON l.level_id=r.level_id AND l.is_deleted=0\n\n            WHERE r.kind=:kind\n              AND enabled=1\n              AND starts_at<=UTC_TIMESTAMP()\n              AND ends_at>UTC_TIMESTAMP()\n\n            ORDER BY\n                starts_at DESC,\n                r.id DESC\n\n            LIMIT 1\n        ");
+        $q = $this->db->prepare("\n            SELECT\n                r.id,\n                r.level_id, r.event_rewards,\n\n                GREATEST(\n                    0,\n                    TIMESTAMPDIFF(\n                        SECOND,\n                        UTC_TIMESTAMP(),\n                        ends_at\n                    )\n                ) AS remaining\n\n            FROM mucho_daily_rotation r\n            INNER JOIN levels l ON l.level_id=r.level_id AND l.is_deleted=0\n\n            WHERE r.kind=:kind\n              AND enabled=1\n              AND starts_at<=UTC_TIMESTAMP()\n              AND ends_at>UTC_TIMESTAMP()\n\n            ORDER BY\n                starts_at DESC,\n                r.id DESC\n\n            LIMIT 1\n        ");
         $q->execute(['kind' => $kind]);
         $row = $q->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
@@ -79,7 +79,7 @@ final class DiscoveryController
             $index += 100001;
         } elseif ($type === 2) {
             $index += 200001;
-            $reward = RewardsService::eventReward($index, $request->postString('chk'));
+            $reward = RewardsService::eventReward($index, $request->postString('chk'), (string)$row['event_rewards']);
             if ($reward === '-1') {
                 return Response::text('-1');
             }
