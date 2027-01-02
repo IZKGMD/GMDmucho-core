@@ -17,3 +17,26 @@ test('PHP7 browser signs protocol v1 using standard nonextractable Ed25519 key',
     payload[0]^=1;
     assert.equal(await webcrypto.subtle.verify('Ed25519',pair.publicKey,signature,payload),false);
 });
+
+const {spawnSync}=require('node:child_process');
+const path=require('node:path');
+const fixture=path.join(__dirname,'universe-browser-interoperability.php');
+
+function runPhp(mode,input) {
+    const result=spawnSync('php',[fixture,mode],{input,encoding:'utf8',timeout:10000});
+    assert.ifError(result.error);
+    assert.equal(result.status,0,result.stderr);
+    return result.stdout;
+}
+
+test('PHP7 export and browser Ed25519 interoperate with VPS and MegaSa1nt catalog',async()=>{
+    const exported=JSON.parse(runPhp('export'));
+    assert.deepEqual(exported,{ok:true,issued_at:1700000000,levels:[
+        {id:1,name:'Public 星',game_version:22,length:3,stars:5},
+    ]});
+    const pair=await webcrypto.subtle.generateKey({name:'Ed25519'},false,['sign','verify']);
+    const envelope=await signCatalog(webcrypto,pair,exported);
+    const publicKey=Buffer.from(await webcrypto.subtle.exportKey('raw',pair.publicKey)).toString('base64');
+    const result=runPhp('verify',JSON.stringify({envelope,public_key:publicKey}));
+    assert.match(result,/MUCHO_UNIVERSE_BROWSER_INTEROP_OK/);
+});

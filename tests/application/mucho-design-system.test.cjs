@@ -16,12 +16,12 @@ test('bilingual product uses its standalone v3 layout, no legacy CSS overlay',()
 test('operator and player workspaces keep shared foundation and dedicated rebuilt surfaces',()=>{
  for(const p of ['public/index.html','public/dashboard/index.php','public/dashboard/clans.php','public/admin/index.php'])
    assert.ok(read(p).includes('/assets/mucho-design-system.css?v=2'),p);
- assert.ok(read('public/admin/index.php').includes('/admin/mucho-console-v3.css?v=8'));
+ assert.match(read('public/admin/index.php'),/\/admin\/mucho-console-v3\.css\?v=\d+/);
  assert.ok(read('public/admin/index.php').includes('/admin/admin-unified.css?v=2'));
 
  assert.ok(read('public/install/index.html').includes('/assets/mucho-install-v3.css?v=1'));
  for(const p of ['public/muchocore/about/index.html','public/muchocore/compatibility/index.html']) {
-   assert.ok(read(p).includes('/muchocore/discovery.css?v=4'));
+   assert.match(read(p),/\/muchocore\/discovery\.css\?v=\d+/);
    assert.ok(!read(p).includes('/assets/mucho-design-system.css'));
  }
  for(const p of ['public/dashboard/index.php','public/dashboard/clans.php'])
@@ -81,9 +81,15 @@ test('admin light scheme is a deliberate single palette with prepaint preference
  const admin=read('public/admin/index.php');
  const light=read('public/admin/admin-light.css');
  const init=read('public/admin/admin-theme-bootstrap.js');
- assert.equal(admin.split('/admin/admin-light.css?v=2').length-1,2,'login + operator shell should load light theme');
+ const lightLinks=[...admin.matchAll(/\/admin\/admin-light\.css\?v=\d+/g)];
+ assert.equal(lightLinks.length,1,'operator shell loads the light theme once');
+ const access=read('public/admin/access.css');
+ assert.match(access,/html\[data-theme=light\] #access\{/,'login has a dedicated light palette');
+ assert.match(admin,/\/admin\/access\.css\?v=\d+/);
+ assert.ok(admin.indexOf('/admin/access.css')<admin.indexOf('<body class="admin-login'));
  assert.equal(admin.split('/admin/admin-theme-bootstrap.js?v=1').length-1,2,'login + operator shell should bootstrap before paint');
- assert.ok(admin.indexOf('/admin/admin-theme-bootstrap.js?v=1')<admin.indexOf('/admin/admin-light.css?v=2'));
+ assert.ok(admin.lastIndexOf('/admin/admin-theme-bootstrap.js?v=1')<lightLinks[0].index,'operator theme prepaint');
+ assert.ok(admin.indexOf('/admin/admin-theme-bootstrap.js?v=1')<admin.indexOf('/admin/access.css'),'login theme prepaint');
  for(const color of ['#f8f9fb','#ffffff','#f5f6f8','#222733','#61517e','#e3e6eb'])
    assert.ok(light.includes(color),color);
  for(const component of [
@@ -94,12 +100,16 @@ test('admin light scheme is a deliberate single palette with prepaint preference
  ]) assert.ok(light.includes(component),component);
  assert.ok(init.includes("localStorage.getItem('mucho.theme')"));
  assert.ok(light.includes('html[data-theme="light"]'));
- assert.ok(!light.includes('linear-gradient('),'light surfaces must stay calm and untextured');
+ const gradientRules=[...light.matchAll(/([^{}]+)\{([^{}]*linear-gradient\([^{}]*)\}/g)];
+ assert.ok(gradientRules.length>0,'ambient background remains present');
+ for(const rule of gradientRules) assert.match(rule[1].trim().split('\n').pop(),/^body\.(?:mc-admin|admin-login\.mc-workspace)\s*$/,'gradients belong to the background, not cards or controls');
+ assert.match(light,/@media\(prefers-reduced-motion:reduce\)\{body\.mc-admin\{animation:none!important/);
 });
 
-test('mobile login box sizing is shared with the application stylesheet', () => {
-  const css = fs.readFileSync(path.join(root, 'public/admin/mucho-console-v3.css'), 'utf8');
-  assert.ok(css.includes('body.admin-login.mc-workspace *::after{box-sizing:border-box}'));
-  assert.ok(css.includes('width:min(445px,100%);min-width:0'));
+test('mobile login sizing is covered by the dedicated access stylesheet', () => {
+  const css = read('public/admin/access.css');
+  assert.ok(css.includes('#access *{box-sizing:border-box}'));
+  assert.ok(css.includes('@media(max-width:820px)'));
+  assert.match(css,/#access main\.admin-auth-card\{display:flex;[^}]*width:100%;overflow-x:clip\}/);
 });
 

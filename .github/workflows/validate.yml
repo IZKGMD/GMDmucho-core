@@ -63,6 +63,9 @@ jobs:
           extensions: mbstring, pdo_mysql, pdo_sqlite, zip, gd, sodium
           tools: composer
 
+      - name: Verify MuchoUniverse cross-publisher integration
+        run: node --test tests/application/php7-universe-signing.test.cjs
+
       - name: Check shell scripts
         run: |
           bash -n install.sh
@@ -328,7 +331,6 @@ jobs:
         run: |
           python3 tests/release/php8-ci-continuity-test.py
           python3 tests/client/pending_route_evidence_test.py
-          python3 tests/release/endpoint-inventory-growth-test.py
 
       - name: Audit 1.1.0 P0 endpoint evidence (diagnostic, not release signoff)
         run: |
@@ -415,7 +417,6 @@ jobs:
           node --check public/admin/admin-motion.js
           node --check public/admin/admin-tour.js
           node --check public/assets/php7-universe.js
-          node --test tests/application/php7-universe-signing.test.cjs
           node --test tests/application/admin-tour.test.cjs
           node --check public/assets/product-ui.js
           node --check public/assets/product-home.js
@@ -711,6 +712,31 @@ jobs:
       - name: Check 2.1 release gate when fixture is present
         if: hashFiles('tests/client-fixtures/2.1/endpoints.json') != ''
         run: bash tests/release/release-2.1-gate.sh
+
+      - name: Stable endpoint certification summary
+        if: success() || failure()
+        run: |
+          php tests/release/v110-endpoint-gate.php --json --report > /tmp/mucho-endpoint-readiness.json
+          python3 - <<'PY'
+          import json, os
+          with open('/tmp/mucho-endpoint-readiness.json', encoding='utf-8') as stream:
+              report = json.load(stream)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('## Stable endpoint certification\n\n')
+              summary.write('| Metric | Count |\n|---|---:|\n')
+              for label, key in (
+                  ('Registered routes', 'endpoint_count'),
+                  ('Inventory only (not certified)', 'inventory_only_count'),
+                  ('Release-gated routes', 'release_gated_count'),
+                  ('Blocking findings', 'blocking_finding_count'),
+              ):
+                  summary.write(f"| {label} | {report[key]} |\n")
+              summary.write('\nStable endpoint gate: ' + ('READY' if report['ready'] else 'NOT READY') + '\n')
+          PY
+
+      - name: Enforce endpoint inventory growth gate
+        if: success() || failure()
+        run: python3 tests/release/endpoint-inventory-growth-test.py
 
   windows-patcher:
     runs-on: windows-latest

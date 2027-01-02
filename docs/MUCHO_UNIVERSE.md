@@ -77,3 +77,7 @@ This preview is a web-based directory and manual publication flow.
 There is no Geode integration, in-game cross-server download or shared account
 system. PHP 7 is unchanged. Live MegaSa1nt and MuchoCore deployments still need
 end-to-end testing.
+
+## Cross-publisher regression
+
+Run `node --test tests/application/php7-universe-signing.test.cjs` with Node.js, PHP 8, PDO SQLite and sodium available. The integration test exports from the PHP7 publisher, signs using the browser's WebCrypto Ed25519 implementation, and imports into the PHP8 directory alongside PHP8 and MegaSa1nt schema publishers. It checks private/deleted and malformed metadata filtering, distinct global IDs, replay and tamper rejection, and expiration. This is a local protocol test, not a live 5v.pl or MegaSa1nt installation test.
