@@ -45,6 +45,9 @@ try {
     $migration = require dirname(__DIR__, 2) .
         '/database/migrations/20261020_001_gameplay_rotations_rewards.php';
     $migration($db);
+    $eventMigration = require dirname(__DIR__, 2) . '/database/migrations/20270102_001_rotation_event_rewards.php';
+    $eventMigration($db);
+    $eventMigration($db);
     $pool = new RewardsRepository($db);
     $quests = $pool->challenges();
     $verify(count($quests) >= 3, 'new schema must include three genuine challenges');
