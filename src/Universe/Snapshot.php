@@ -21,34 +21,43 @@ final class Snapshot
              WHERE is_deleted = 0 AND is_unlisted = 0 AND unlisted2 = 0
              ORDER BY level_id DESC LIMIT ' . self::MAX_LEVELS
         )->fetchAll(PDO::FETCH_ASSOC);
-        $levels = [];
-        foreach ($rows as $row) {
-            $levels[] = [
-                'id' => (int)$row['level_id'],
-                'name' => (string)$row['name'],
-                'game_version' => (int)$row['game_version'],
-                'length' => (int)$row['length'],
-                'stars' => (int)$row['stars'],
-            ];
-        }
-        return self::sign($levels, $secret, $now);
+        return self::sign(self::publicMetadata($rows), $secret, $now);
     }
 
     public static function exportMegaSa1nt(PDO $db, string $secret, int $now): array
     {
         $rows = $db->query(
-            'SELECT levelID AS id, levelName AS name, gameVersion AS game_version,
+            'SELECT levelID AS level_id, levelName AS name, gameVersion AS game_version,
                     levelLength AS length, starStars AS stars
              FROM levels WHERE isDeleted = 0 AND unlisted = 0 AND unlisted2 = 0
              ORDER BY levelID DESC LIMIT ' . self::MAX_LEVELS
         )->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as &$row) {
-            foreach (['id', 'game_version', 'length', 'stars'] as $field) {
-                $row[$field] = (int)$row[$field];
+        return self::sign(self::publicMetadata($rows), $secret, $now);
+    }
+
+    private static function publicMetadata(array $rows): array
+    {
+        $levels = [];
+        foreach ($rows as $row) {
+            $id = (int)$row['level_id'];
+            $name = (string)$row['name'];
+            $version = (int)$row['game_version'];
+            $length = (int)$row['length'];
+            $stars = (int)$row['stars'];
+            if ($id < 1 || $id > 9007199254740991 || $name === '' || strlen($name) > 256
+                || preg_match('/\p{Cc}/u', $name) !== 0 || $version < 0 || $version > 1000
+                || $length < 0 || $length > 5 || $stars < 0 || $stars > 1000000) {
+                continue;
             }
+            $levels[] = [
+                'id' => $id,
+                'name' => $name,
+                'game_version' => $version,
+                'length' => $length,
+                'stars' => $stars,
+            ];
         }
-        unset($row);
-        return self::sign($rows, $secret, $now);
+        return $levels;
     }
 
     private static function sign(array $levels, string $secret, int $now): array
@@ -93,7 +102,7 @@ final class Snapshot
             }
             $idValue = $level['id'] ?? null;
             $name = $level['name'] ?? null;
-            if (!is_int($idValue) || $idValue < 1 || isset($levels[$idValue])
+            if (!is_int($idValue) || $idValue < 1 || $idValue > 9007199254740991 || isset($levels[$idValue])
                 || !is_string($name) || $name === '' || strlen($name) > 256
                 || preg_match('/\p{Cc}/u', $name) !== 0) {
                 throw new InvalidArgumentException('invalid_level');
