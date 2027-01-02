@@ -73,7 +73,7 @@ function mucho7_schema_statements()
             is_verified TINYINT(1) NOT NULL DEFAULT 1,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(id)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 AUTO_INCREMENT=5000000",
         "CREATE TABLE IF NOT EXISTS levels (
             level_id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             account_id BIGINT UNSIGNED NOT NULL,
