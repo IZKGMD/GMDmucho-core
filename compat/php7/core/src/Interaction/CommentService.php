@@ -50,6 +50,12 @@ final class CommentService
             if ($commandName === "!help") {
                 return $this->commandResponse($gameVersion, true, $this->commandHelp());
             }
+            if (RotationCommandService::supports($commandName)) {
+                list($success, $message) = (new RotationCommandService($this->getPdo()))
+                    ->execute($accountId, $levelId, $decodedContent);
+                return $this->commandResponse($gameVersion, $success, $message);
+            }
+
             $handled = $this->handleCommand($levelId, $accountId, $decodedContent);
             return $this->commandResponse($gameVersion, $handled === true);
         }
@@ -119,7 +125,7 @@ final class CommentService
     }
     private function commandHelp(): string
     {
-        return 'MuchoCore commands: !help / !rate <difficulty> <stars> [coins] [featured] / ' . '!r <difficulty> <stars> [coins] [featured] / !demon <1-5> / ' . '!feature / !epic / !unepic / !verifycoins / !delete / !cp <amount>';
+        return 'MuchoCore commands: !help / !rate <difficulty> <stars> [coins] [featured] / ' . '!r <difficulty> <stars> [coins] [featured] / !demon <1-5> / ' . '!feature / !epic / !unepic / !verifycoins / !delete / !cp <amount> / !daily / !weekly / !event <minutes> [7 amount] [8 amount]';
     }
     private function handleCommand(int $levelId, int $accountId, string $commandStr)
     {
