@@ -14,6 +14,11 @@ function expectMetadata($actual, $expected): void
 }
 
 $wire = '1~|~42~|~2~|~Test Track~|~3~|~7~|~4~|~Test Artist~|~5~|~1.25~|~10~|~https%3A%2F%2Fexample.invalid%2Ftrack.mp3~|~8~|~0';
+$fields = NewgroundsMetadata::requestFields(42);
+expectMetadata($fields['gameVersion'], 22);
+expectMetadata($fields['binaryVersion'], 51);
+expectMetadata($fields['songID'], 42);
+expectMetadata(array_intersect(['accountID', 'gjp2', 'udid', 'uuid'], array_keys($fields)), []);
 $calls = 0;
 $metadata = new NewgroundsMetadata(static function ($id) use (&$calls, $wire) {
     $calls++;
