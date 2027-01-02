@@ -65,7 +65,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) 
         $user = isset($_POST['username']) ? (string)$_POST['username'] : '';
         $password = isset($_POST['password']) ? (string)$_POST['password'] : '';
         $port = isset($_POST['port']) ? (int)$_POST['port'] : 3306;
-        $ownerName = isset($_POST['admin_username']) ? trim((string)$_POST['admin_username']) : 'admin';
+        $ownerName = isset($_POST['admin_username']) ? trim((string)$_POST['admin_username']) : '';
         $ownerPassword = isset($_POST['admin_password']) ? (string)$_POST['admin_password'] : '';
         $ownerConfirm = isset($_POST['admin_password_confirm']) ? (string)$_POST['admin_password_confirm'] : '';
         $ownerEmail = isset($_POST['admin_email']) ? trim((string)$_POST['admin_email']) : '';
@@ -176,7 +176,7 @@ function mucho7_h($s) { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8')
 <label>Пароль базы MySQL</label><input type="password" name="password" autocomplete="off">
 <h2>Создай администратора</h2>
 <p>Это твой логин для панели. После установки входи с ним, ничего повторно регистрировать не нужно.</p>
-<label>Логин администратора</label><input name="admin_username" value="admin" required maxlength="20" autocomplete="username">
+<label>Логин администратора</label><input name="admin_username" placeholder="Твой логин" required maxlength="20" autocomplete="username">
 <label>Почта администратора</label><input name="admin_email" type="email" required maxlength="254" autocomplete="email">
 <label>Пароль администратора</label><input name="admin_password" type="password" required minlength="8" maxlength="72" autocomplete="new-password">
 <label>Повтори пароль администратора</label><input name="admin_password_confirm" type="password" required minlength="8" maxlength="72" autocomplete="new-password">

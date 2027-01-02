@@ -172,18 +172,22 @@ mailAssert(preg_match('/^[a-f0-9]{96}$/D',$code)===1,'48-byte random recovery se
 mailAssert(mucho7_emergency_ensure($tempRoot,true)
     && trim(substr(file_get_contents($path),strlen(mucho7_emergency_prefix())))===$code,
     'reopening admin does not rotate an unconsumed code');
+$recoveredUsername='must not survive';
 mailAssert(!mucho7_emergency_reset($db,$tempRoot,str_repeat('0',96),
-    'emergency-new-password','emergency-new-password','192.0.2.71',$cfg),
+    'emergency-new-password','emergency-new-password','192.0.2.71',$cfg,$recoveredUsername),
     'invalid FTP code cannot recover owner');
+mailAssert($recoveredUsername===null,'invalid code never discloses username');
 mailAssert(!mucho7_emergency_reset($db,$tempRoot,$code,
     'emergency-new-password','mismatch','192.0.2.72',$cfg),
     'password confirmation is required');
 $db->exec('CREATE TABLE php7_admin_passkeys(admin_user_id INTEGER,is_active INTEGER DEFAULT 1)');
 $db->exec('INSERT INTO php7_admin_passkeys(admin_user_id,is_active) VALUES(1,1)');
 $db->exec("UPDATE php7_admin_security SET totp_secret='LOST_FACTOR',last_step=7 WHERE account_id=1");
+$db->exec("UPDATE accounts SET username='RenamedOwner' WHERE account_id=1");
 mailAssert(mucho7_emergency_reset($db,$tempRoot,$code,
-    'emergency-new-password','emergency-new-password','192.0.2.73',$cfg),
+    'emergency-new-password','emergency-new-password','192.0.2.73',$cfg,$recoveredUsername),
     'valid private FTP code restores the existing owner');
+mailAssert($recoveredUsername==='RenamedOwner','recovery returns current linked username rather than stale registry name');
 mailAssert(!mucho7_emergency_reset($db,$tempRoot,$code,
     'another-valid-password','another-valid-password','192.0.2.74',$cfg),
     'consumed emergency code cannot be reused');

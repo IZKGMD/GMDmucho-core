@@ -103,7 +103,7 @@ function muchoAdminFirstRun(PDO $db, string $rootDir, bool $https, bool $already
     }
 
     $error = '';
-    $username = trim((string)($config['username'] ?? 'admin'));
+    $username = '';
 
     if ($allowed && ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $providedCsrf = (string)($_POST['csrf'] ?? '');
