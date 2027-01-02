@@ -24,7 +24,7 @@ final class SongService
         if ($songId >= NewgroundsMetadata::CUSTOM_ID_START || $this->repository->hasSong($songId)) {
             return '-1';
         }
-        return ($this->metadata ?? new NewgroundsMetadata())->lookup($songId);
+        return $this->repository->externalSongInfo($songId, $this->metadata);
     }
     private $repository;
     private $encoder;

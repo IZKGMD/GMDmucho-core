@@ -24,6 +24,11 @@ final readonly class SongRepository
         return $row ?: null;
     }
 
+    public function externalSongInfo(int $songId, NewgroundsMetadata $provider = null): string
+    {
+        return (new SongMetadataCache($this->pdo, $provider))->lookupForClient($songId);
+    }
+
     public function hasSong(int $songId): bool
     {
         $stmt = $this->pdo->prepare('SELECT 1 FROM songs WHERE id = :id LIMIT 1');

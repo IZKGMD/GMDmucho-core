@@ -13,7 +13,8 @@ function mucho7_song(PDO $pdo, $data)
         $query=$pdo->prepare('SELECT 1 FROM songs WHERE id=?');$query->execute(array($id));
         if($query->fetchColumn()!==false)return '-1';
         require_once __DIR__.'/core/src/Music/NewgroundsMetadata.php';
-        return (new \MuchoCore\Music\NewgroundsMetadata())->lookup($id);
+        require_once __DIR__.'/core/src/Music/SongMetadataCache.php';
+        return (new \MuchoCore\Music\SongMetadataCache($pdo))->lookupForClient($id);
     }
     return implode('~|~',array(1,(int)$song['id'],2,mucho7_song_label($song['name']),
         3,(int)$song['author_id'],4,mucho7_song_label($song['author_name']),5,round((float)$song['size'],2),

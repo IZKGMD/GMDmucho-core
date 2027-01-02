@@ -198,6 +198,7 @@ jobs:
           php tests/protocol/level-protocol-guards.php
           php tests/protocol/protocol-22-hashes.php
           php tests/protocol/gd-song-info.php
+          php tests/protocol/newgrounds-metadata.php
           php tests/protocol/song-version-matrix.php
           php tests/protocol/protocol-22-surface.php
           php tests/protocol/backup-verifier-legacy.php
@@ -1009,7 +1010,9 @@ jobs:
           TEST_DB_HOST: 127.0.0.1
           TEST_DB_PORT: 3306
           TEST_DB_ROOT_PASSWORD: ci-migration-root
-        run: php tests/application/gd2209-gameplay-schema-integration.php
+        run: |
+          php tests/application/gd2209-gameplay-schema-integration.php
+          php tests/protocol/newgrounds-metadata.php --mysql
 
       - name: Verify PHP 8 level reports exist and reject duplicates
         env:
