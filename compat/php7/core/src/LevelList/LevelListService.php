@@ -158,9 +158,8 @@ final class LevelListService
     }
     public function delete(): string
     {
-        if (!$this->auth->validateLevelSecret()) {
-            return '-1';
-        }
+        // Unlike list upload, native list deletion does not send the level secret.
+        // GJP2 authentication and owner-scoped deletion remain mandatory.
         $accountId = $this->auth->authenticatedAccountId();
         $listId = Request::int('listID');
         if ($accountId === null || $listId <= 0) {
