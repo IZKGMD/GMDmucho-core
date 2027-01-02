@@ -260,7 +260,7 @@
   "src/Monitoring/AlertService.php": "b6686eeff76af88f646fe89fbf695f6bf4bc27dc4b393fd6353e088ed5423004",
   "src/Music/EditorSoundController.php": "fc58bf6f2e27c1e47028fb6474bb5329579e8f308a9cfcde83622bf82cef8f6c",
   "src/Music/EditorSoundService.php": "03bfc8f1541a7dc288ef502c473fb1d7e8d2eb3ae61f22b8c26b6ae7c4337506",
-  "src/Music/NewgroundsMetadata.php": "1a5334c071ed5bf77e4a67e2176d8c05cfc53daad40d3c295eb9c65fbe4d40b1",
+  "src/Music/NewgroundsMetadata.php": "7606831c434627c842212ccb3f629fed4dd85979f658e4dac661de8095f14740",
   "src/Music/NewgroundsSource.php": "10e14991ce87c27fd4ab54b419a519cd88f64261ee8363c36208915a4eb9f0af",
   "src/Music/SongController.php": "33536ce1bd01eff1acf7d700072d5dc16d52fc4e4092b1fce51ba3586308620a",
   "src/Music/SongRepository.php": "b7a784f809f205644f83c1f01a2c6e39f21388a3c07281a765eab6d9a04b85ed",
