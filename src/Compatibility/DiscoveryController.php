@@ -84,7 +84,7 @@ final readonly class DiscoveryController
         $q=$this->db->prepare("
             SELECT
                 r.id,
-                r.level_id,
+                r.level_id, r.event_rewards,
 
                 GREATEST(
                     0,
@@ -136,7 +136,7 @@ final readonly class DiscoveryController
             $index+=100001;
         }elseif($type===2){
             $index+=200001;
-            $reward = RewardsService::eventReward($index, $request->postString('chk'));
+            $reward = RewardsService::eventReward($index, $request->postString('chk'), (string)$row['event_rewards']);
             if ($reward === '-1') {
                 return Response::text('-1');
             }
