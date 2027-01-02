@@ -11,21 +11,25 @@ final class SongMetadataCache
     const METADATA_TTL = 21600;
     const NEGATIVE_TTL = 60;
     const DENIED_TTL = 300;
-    const IMPORT_TTL = 604800;
 
     private $pdo;
     private $provider;
+    private $catalog;
 
     public function __construct(PDO $pdo, NewgroundsMetadata $provider = null)
     {
         $this->pdo = $pdo;
         $this->provider = $provider ?? new NewgroundsMetadata();
+        $this->catalog = new SongMetadataCatalog($pdo);
     }
 
     public function lookupForClient(int $songId): string
     {
         if (!$this->validId($songId)) {
             return '-1';
+        }
+        if ($this->catalog->find($songId) !== null) {
+            return '-2';
         }
         $entry = $this->find($songId);
         if ($entry !== null) {
@@ -54,6 +58,10 @@ final class SongMetadataCache
         if (!$this->validId($songId)) {
             return null;
         }
+        $local = $this->catalog->find($songId);
+        if ($local !== null) {
+            return $local;
+        }
         $entry = $this->find($songId);
         if ($entry === null || $entry['status'] !== 'metadata') {
             return null;
@@ -75,17 +83,7 @@ final class SongMetadataCache
     // It cannot supply audio URLs or grant playback permission.
     public function importAuthorized(array $entry)
     {
-        $allowed = ['song_id', 'name', 'author_id', 'author_name', 'size_mb'];
-        if (array_diff(array_keys($entry), $allowed) !== []
-            || !isset($entry['song_id']) || !is_int($entry['song_id'])
-            || !$this->validId($entry['song_id'])) {
-            throw new \InvalidArgumentException('Invalid metadata import fields or song ID.');
-        }
-        $metadata = $this->validateMetadata($entry);
-        if ($metadata === null) {
-            throw new \InvalidArgumentException('Invalid metadata labels, author ID or size.');
-        }
-        $this->write($entry['song_id'], 'authorized_import', 'metadata', $metadata, self::IMPORT_TTL);
+        $this->catalog->importAuthorized($entry);
     }
 
     private function validId(int $songId): bool
@@ -130,37 +128,12 @@ final class SongMetadataCache
             || ($size !== null && !is_numeric($size))) {
             return null;
         }
-        return $this->validateMetadata([
+        return SongMetadataCatalog::validateMetadata([
             'name' => $fields[2] ?? null,
             'author_id' => (int) $author,
             'author_name' => $fields[4] ?? null,
             'size_mb' => $size === null ? null : (float) $size,
         ]);
-    }
-
-    private function validateMetadata(array $entry)
-    {
-        $name = $entry['name'] ?? null;
-        $author = $entry['author_name'] ?? null;
-        $authorId = $entry['author_id'] ?? 0;
-        $size = $entry['size_mb'] ?? null;
-        foreach ([$name, $author] as $label) {
-            if (!is_string($label) || trim($label) === ''
-                || preg_match('/^[^\x00-\x1f\x7f]{1,128}$/uD', $label) !== 1) {
-                return null;
-            }
-        }
-        if (!is_int($authorId) || $authorId < 0 || $authorId > 2147483647
-            || ($size !== null && ((!is_int($size) && !is_float($size))
-                || !is_finite((float) $size) || $size < 0 || $size > 100000))) {
-            return null;
-        }
-        return [
-            'name' => trim($name),
-            'author_id' => $authorId,
-            'author_name' => trim($author),
-            'size_mb' => $size,
-        ];
     }
 
     private function write(int $songId, string $source, string $status, array $metadata, int $ttl)

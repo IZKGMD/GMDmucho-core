@@ -16,6 +16,9 @@ final readonly class MusicLibrary
 
     public function handle(string $operation, array $query): array
     {
+        if ($operation === 'newgrounds_search') {
+            return $this->searchMetadata($query);
+        }
         if ($operation === 'newgrounds_metadata') {
             return $this->metadataOnly($query['id'] ?? null);
         }
@@ -51,6 +54,23 @@ final readonly class MusicLibrary
             $body['track']['source'] = $source;
         }
         return [$status, $body];
+    }
+
+    private function searchMetadata(array $query): array
+    {
+        $text = $query['q'] ?? '';
+        $after = $query['after'] ?? '0';
+        $limit = $query['limit'] ?? '25';
+        if (!is_string($text) || !is_string($after) || !is_string($limit)
+            || preg_match('/^[0-9]{1,7}$/D', $after) !== 1
+            || preg_match('/^[0-9]{1,2}$/D', $limit) !== 1) {
+            return [400, ['error' => 'invalid_catalog_query']];
+        }
+        try {
+            return [200, (new SongMetadataCatalog($this->db))->search($text, (int) $after, (int) $limit)];
+        } catch (InvalidArgumentException $error) {
+            return [400, ['error' => 'invalid_catalog_query']];
+        }
     }
 
     private function metadataOnly(mixed $value): array
