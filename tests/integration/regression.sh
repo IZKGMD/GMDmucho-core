@@ -1536,6 +1536,30 @@ curl -sS \
 
 expect_eq "Level-list delete rejects invalid auth" "$DL" "-1"
 
+# The 2.209 native delete flow does not send the upload-only level secret.
+# Require authentication, ownership, and an actual deletion even without it.
+if [ "$LEVEL_ID" -gt 0 ] && [ "$AID1" -gt 0 ] && [ "$AID2" -gt 0 ]; then
+    LIST_ID="$(post uploadGJLevelList \
+        -d "accountID=$AID1" -d "gjp2=$GJP2_A" \
+        -d 'secret=Wmfd2893gb7' -d 'listID=0' \
+        -d 'listName=Native list delete regression' -d "listLevels=$LEVEL_ID")"
+    if [[ "$LIST_ID" =~ ^[1-9][0-9]*$ ]]; then
+        pass "Create disposable level list"
+        expect_eq "Reject foreign list deletion without secret" \
+            "$(post deleteGJLevelList -d "accountID=$AID2" -d "gjp2=$GJP2_B" -d "listID=$LIST_ID")" "-1"
+        expect_eq "Reject invalid list deletion credential without secret" \
+            "$(post deleteGJLevelList -d "accountID=$AID1" -d 'gjp2=INVALID' -d "listID=$LIST_ID")" "-1"
+        expect_eq "Owner can delete list without upload secret" \
+            "$(post deleteGJLevelList -d "accountID=$AID1" -d "gjp2=$GJP2_A" -d "listID=$LIST_ID")" "1"
+        expect_eq "Deleted list cannot be deleted again" \
+            "$(post deleteGJLevelList -d "accountID=$AID1" -d "gjp2=$GJP2_A" -d "listID=$LIST_ID")" "-1"
+        expect_eq "Deleted list no longer appears in lookup" \
+            "$(post getGJLevelLists -d 'type=0' -d "str=$LIST_ID")" "-1"
+    else
+        fail "Create disposable level list"
+    fi
+fi
+
 echo
 echo "===== LEVEL DELETE ====="
 
