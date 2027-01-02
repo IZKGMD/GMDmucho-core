@@ -15,7 +15,9 @@ function mucho7_song(PDO $pdo, $data)
         require_once __DIR__.'/core/src/Music/NewgroundsMetadata.php';
         require_once __DIR__.'/core/src/Music/SongMetadataCatalog.php';
         require_once __DIR__.'/core/src/Music/SongMetadataCache.php';
-        return (new \MuchoCore\Music\SongMetadataCache($pdo))->lookupForClient($id);
+        require_once __DIR__.'/core/src/Music/AuthorizedSongAlias.php';
+        $song=\MuchoCore\Music\AuthorizedSongAlias::configured($pdo)->find($id);
+        if($song===null)return (new \MuchoCore\Music\SongMetadataCache($pdo))->lookupForClient($id);
     }
     return implode('~|~',array(1,(int)$song['id'],2,mucho7_song_label($song['name']),
         3,(int)$song['author_id'],4,mucho7_song_label($song['author_name']),5,round((float)$song['size'],2),

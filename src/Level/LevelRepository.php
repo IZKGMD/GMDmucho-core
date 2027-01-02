@@ -599,6 +599,27 @@ final readonly class LevelRepository
         $levels = $stmt->fetchAll(PDO::FETCH_ASSOC);
         RequestProfiler::observe('sql_levels', $sqlStartedAt);
 
+        $missingSongs = [];
+        foreach ($levels as $level) {
+            if (empty($level['song_protocol_id']) && (int) $level['song_id'] > 0) {
+                $missingSongs[] = (int) $level['song_id'];
+            }
+        }
+        if ($missingSongs !== []) {
+            $aliases = \MuchoCore\Music\AuthorizedSongAlias::configured($this->pdo)->findMany($missingSongs);
+            foreach ($levels as &$level) {
+                $alias = $aliases[(int) $level['song_id']] ?? null;
+                if (!empty($level['song_protocol_id']) || $alias === null) {
+                    continue;
+                }
+                $level['song_protocol_id'] = $alias['id'];
+                foreach (['name', 'author_id', 'author_name', 'size', 'download_url', 'youtube_video_id', 'youtube_channel_id'] as $field) {
+                    $level['song_' . $field] = $alias[$field];
+                }
+            }
+            unset($level);
+        }
+
         // A first page with fewer rows than
         // LIMIT is the entire result set. No exact COUNT(*) is needed.
         // Rotation history now has at most one row per level.

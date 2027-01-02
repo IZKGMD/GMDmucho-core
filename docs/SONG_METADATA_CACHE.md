@@ -59,3 +59,24 @@ records. It does not expose a download URL or imply licensing. The catalog does
 not populate itself from Newgrounds or 1.9 GDPS. Permission to distribute a
 recording is a separate matter. Native playable local song IDs and NCS are
 unchanged.
+
+## Explicit local-recording playback grant
+
+A verified upload with a Newgrounds attribution is not itself a grant to
+use the original song ID. After confirming the rights to redistribute
+that exact uploaded recording, an operator may explicitly enable an alias:
+
+```sh
+php bin/mucho-newgrounds-grant.php --authorized 123456 5000000
+php bin/mucho-newgrounds-grant.php --revoke 123456
+```
+
+The local song must be verified, attributed to that Newgrounds ID and
+stored under the instance's trusted HTTPS music URL and local music
+directory. The grant binds the URL and SHA-256 of the existing file;
+a changed file, changed URL, unverified upload, revoked grant or occupied
+original ID is rejected. No song is downloaded or copied, and neither
+existing songs nor level IDs are rewritten. The alias is resolved in
+native song lookups and level-list song metadata. This is separate from
+the metadata-only catalog API. Test fixtures cover identity and protocol,
+not real-client playback.
