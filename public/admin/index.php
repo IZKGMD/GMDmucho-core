@@ -410,7 +410,10 @@ function canAdminPage(string $pageKey): bool
     }
 
     // News publishing is reserved to the actual owner, not every built-in role.
-    if ($pageKey === 'news' || $pageKey === 'universe') {
+    if ($pageKey === 'universe') {
+        return (string)($a['role'] ?? '') === 'owner';
+    }
+    if ($pageKey === 'news') {
         return (string)($a['role'] ?? '') === 'owner';
     }
 
