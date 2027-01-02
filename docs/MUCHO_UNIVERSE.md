@@ -18,6 +18,8 @@ Example peers.json entry (replace the values):
       }
     ]
 
+On Docker/VPS use a persistent directory such as /var/lib/muchocore/universe inside the app container, create it with the PHP worker's ownership, and set MUCHO_UNIVERSE_DIR in the Compose .env. Recreate the app container to pass the setting. Run publisher CLI commands inside the app container using docker compose exec -T app php bin/mucho-universe.php rather than the host PHP runtime.
+
 The origin is operator-approved metadata, never fetched by the directory. Removing an entry immediately removes its catalog from search. There is no public self-enrollment.
 
 ## Connect a publisher
