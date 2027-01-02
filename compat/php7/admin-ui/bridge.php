@@ -8,9 +8,9 @@ function adminIsPlain(){return (isset($_GET['ui']) && $_GET['ui']==='plain') || 
 function canAdminPage($page){
     $aliases=array('updates'=>'system','clients'=>'clientpatcher','backups'=>'dbbackups');if(isset($aliases[$page]))$page=$aliases[$page];
     $user=admin();if(!$user)return false;
-    $pages=array('dashboard','players','levels','comments','messages','rating','demonlist','moderation','songs','news','settings','system','audit','dbbackups','admins','roles','clans','contentpacks','social','plugins','muchoprofiles','analytics','database','endpoints','intelligence','clientfeatures','clientpatcher','securitycenter','monitoring','advanced','migration');
+    $pages=array('dashboard','players','levels','comments','messages','rating','demonlist','universe','moderation','songs','news','settings','system','audit','dbbackups','admins','roles','clans','contentpacks','social','plugins','muchoprofiles','analytics','database','endpoints','intelligence','clientfeatures','clientpatcher','securitycenter','monitoring','advanced','migration');
     if(!in_array($page,$pages,true))return false;
-    if($page==='advanced'||$page==='migration')return $user['role']==='owner';
+    if($page==='advanced'||$page==='migration'||$page==='universe')return $user['role']==='owner';
     if(isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO && mucho7_admin_registry_ready($GLOBALS['pdo'])){
         if($page==='news')return $user['role']==='owner';
         if($page==='admins')return mucho7_admin_can($GLOBALS['pdo'],$user,'self.security')||mucho7_admin_can($GLOBALS['pdo'],$user,'admins.manage');

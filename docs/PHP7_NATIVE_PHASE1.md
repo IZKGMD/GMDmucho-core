@@ -450,3 +450,9 @@ makes no network or database calls. Never share your password or saved hashes
 in chat, logs or tickets. Check the account is yours before changing it.
 
 Administrator registry and stored-backup regressions: `tests/compat/php7-native-admin-registry.php --mysql` runs on PHP 7.0 and 8.3. It checks idempotent legacy import, preserved factors, panel-only identity separation, invitation expiry/use, permissions, role assignment/deletion and session revision; it restores a compressed SQL archive into a disposable database and checks binary data and views.
+
+### Shared admin parity and MuchoUniverse
+
+The shared admin uses the VPS navigation, responsive stylesheet stack, overview and skippable onboarding. Native authentication, mail relay, backups and client patching remain local to the shared host.
+
+Owners can publish a signed MuchoUniverse catalog from the admin panel even on PHP 7.0 without sodium. Use a current HTTPS browser with WebCrypto Ed25519 and IndexedDB; the signing key is non-extractable and remains in the browser. Approve its public key on the directory (PHP 8), then prepare and copy the signed catalog into the directory import form. Snapshots expire after 30 minutes. Clearing the browser's site data requires registering a new key. This shared preview is a publisher, not a directory host; automatic federation refresh is not provided.

@@ -10,7 +10,7 @@ $regDisabled=is_file(
 );
 
 ?>
-<div class="card">
+<div class="card mc-settings-card">
 <form method="post">
 
 <p>
@@ -21,9 +21,10 @@ $regDisabled=is_file(
 This name replaces the visible server logo on the public pages and player music dashboard. MuchoCore attribution stays in the footer.
 </p>
 
-<label style="display:block;margin-bottom:7px">Server name</label>
+<label for="mcServerName" class="mc-field-label">Server name</label>
 <input
  type="text"
+ id="mcServerName"
  name="server_name"
  maxlength="64"
  value="<?=h($branding['server_name'])?>"
@@ -31,11 +32,12 @@ This name replaces the visible server logo on the public pages and player music 
  style="width:min(520px,100%)"
 >
 
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0 18px">
+<div class="mc-settings-fields">
  <div>
-  <label style="display:block;margin-bottom:7px">Server by</label>
+  <label for="mcServerBy" class="mc-field-label">Server by</label>
   <input
    type="text"
+   id="mcServerBy"
    name="server_by_name"
    maxlength="64"
    value="<?=h($branding['server_by_name'] ?? '')?>"
@@ -44,9 +46,10 @@ This name replaces the visible server logo on the public pages and player music 
   >
  </div>
  <div>
-  <label style="display:block;margin-bottom:7px">Social/profile URL</label>
+  <label for="mcSocialUrl" class="mc-field-label">Social/profile URL</label>
   <input
    type="url"
+   id="mcSocialUrl"
    name="social_url"
    maxlength="512"
    value="<?=h($branding['social_url'] ?? '')?>"
@@ -60,14 +63,11 @@ This name replaces the visible server logo on the public pages and player music 
 Shown in the public footer as <b>Server by</b>. Leave both fields empty to hide the credit.
 </div>
 
-<div style="margin:12px 0 18px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;background:linear-gradient(135deg,#111724,#0d1119)">
- <div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.08em">Preview</div>
- <div style="margin-top:6px;font-size:24px;font-weight:900;letter-spacing:-.8px">
-  <span style="background:linear-gradient(90deg,#fff,#9687ff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent"><?=h($branding['server_name'])?></span>
-  <span style="color:#9687ff"> Control</span>
- </div>
+<div class="mc-settings-preview" role="group" aria-label="Branding preview">
+ <span class="mc-settings-preview-label">Preview</span>
+ <strong><?=h($branding['server_name'])?></strong>
+ <span class="mc-settings-preview-suffix">Control</span>
 </div>
-
 <input type="hidden" name="csrf" value="<?=csrf()?>">
 <input type="hidden" name="action" value="settings-save">
 <input type="hidden" name="return" value="settings">

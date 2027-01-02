@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" href="/assets/muchocore-favicon-v4.png" type="image/png" sizes="64x64">
+<link rel="apple-touch-icon" href="/assets/muchocore-icon.png?v=3">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Set administrator password</title>
@@ -15,9 +17,10 @@ button{width:100%;margin-top:15px;padding:12px;border:0;border-radius:10px;backg
 .ok{margin:12px 0;padding:11px;border-radius:10px;background:#123226;border:1px solid #23583f;color:#8ce7b4}
 .small{font-size:11px;color:#69778d}
 </style>
+<link rel="stylesheet" href="/admin/silk.css?v=3">
 </head>
-<body>
-<main class="card">
+<body class="mc-setup"><div class="mc-sky" aria-hidden="true"></div>
+<main class="card"><div class="mc-landscape" aria-hidden="true"></div>
 <h1>Set your administrator password</h1>
 <?php if($row): ?>
 <p>Welcome, <b><?=h((string)$row['username'])?></b>. Create your own password before signing in to MuchoCore.</p>
@@ -31,13 +34,14 @@ button{width:100%;margin-top:15px;padding:12px;border:0;border-radius:10px;backg
 <div class="ok">Password created successfully.</div>
 <p><a href="<?=h($script)?>" style="color:#a69fff">Continue to administrator login</a></p>
 <?php elseif($row): ?>
-<form method="post">
+<form method="post" action="/admin/">
 <input type="hidden" name="csrf" value="<?=csrf()?>">
-<input type="hidden" name="action" value="admin-password-setup"><input type="hidden" name="setup" value="<?=h($token)?>">
+<input type="hidden" name="action" value="admin-password-setup">
+<input type="hidden" name="setup" value="<?=h($token)?>">
 <label for="password">New password</label>
-<input id="password" type="password" name="password" autocomplete="new-password" minlength="10" required>
+<input id="password" type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required>
 <label for="password_confirm">Confirm password</label>
-<input id="password_confirm" type="password" name="password_confirm" autocomplete="new-password" minlength="10" required>
+<input id="password_confirm" type="password" name="password_confirm" autocomplete="new-password" minlength="12" maxlength="72" required>
 <button>Create password</button>
 </form>
 <p class="small">This one-time setup link expires in 24 hours.</p>

@@ -77,7 +77,9 @@ final class DatabaseBackupService
                 $startedTransaction = true;
             }
 
-            // The SQL dump contains password hashes and private metadata.
+            // The SQL dump includes account password hashes and private
+            // metadata. Create the archive with restrictive permissions
+            // before writing the first byte, even under a permissive umask.
             $previousUmask = umask(0077);
             try {
                 $gzip = gzopen($temporary, 'wb6');

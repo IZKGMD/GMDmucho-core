@@ -41,7 +41,7 @@ $user=null;$pdo=null;$settings=array();$hasOwner=true;$schemaReady=false;$freshI
 $page=isset($_GET['page']) && is_string($_GET['page'])?$_GET['page']:'overview';
 if($page==='diagnostics')$page='system';
 $pageAliases=array('updates'=>'system','clients'=>'clientpatcher','backups'=>'dbbackups');if(isset($pageAliases[$page]))$page=$pageAliases[$page];
-if(!in_array($page,array('overview','dashboard','players','levels','rating','demonlist','moderation','comments','messages','songs','news','settings','system','audit','dbbackups','admins','roles','clans','contentpacks','social','plugins','muchoprofiles','analytics','database','endpoints','intelligence','clientfeatures','clientpatcher','securitycenter','monitoring','advanced','migration'),true)){$page='dashboard';}
+if(!in_array($page,array('overview','dashboard','players','levels','rating','demonlist','universe','moderation','comments','messages','songs','news','settings','system','audit','dbbackups','admins','roles','clans','contentpacks','social','plugins','muchoprofiles','analytics','database','endpoints','intelligence','clientfeatures','clientpatcher','securitycenter','monitoring','advanced','migration'),true)){$page='dashboard';}
 $method=isset($_SERVER['REQUEST_METHOD'])?strtoupper((string)$_SERVER['REQUEST_METHOD']):'GET';
 try {
     if(!is_file($root.'/config/php7-local.php')){throw new RuntimeException('Configure the connection in config/php7-local.php or run php7-setup.php first.');}
@@ -218,6 +218,13 @@ try {
         }
         $runtimeLock=mucho7_core_lock($root,false);
         if(is_file($root.'/config/php7-core-transition.json'))throw new RuntimeException('Core migration is in progress. Changes will be available after it finishes.');
+        if($action==='universe-export'){
+            require_once $root.'/compat/php7/universe.php';
+            $snapshot=mucho7_universe_export($pdo,$user,time());
+            mucho7_admin_clean_response();
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(array('ok'=>true)+$snapshot);exit;
+        }
         if(strpos($action,'shared-patcher-')===0)mucho7_patcher_json(mucho7_patcher_action($pdo,$user,$action,$root,$_POST));
         if($action==='backup'){mucho7_admin_clean_response();mucho7_admin_backup($pdo,(int)$user['account_id']);exit;}
         if($action==='dbbackup-download'){

@@ -43,13 +43,13 @@ cp "$ROOT/public/recovery/recovery.css" "$STAGE/mc/public/recovery/"
 cp "$ROOT/public/assets/muchocore-icon.png" "$ROOT/public/assets/muchocore-favicon-v4.png" "$STAGE/mc/public/assets/"
 # Original VPS admin CSS, scripts and GD assets are copied byte-for-byte.
 mkdir -p "$STAGE/mc/public/admin/assets"
-for asset in admin-ui-v2.css admin-i18n.css admin-i18n.js admin-simple.css admin-simple.js admin-polish.css product-admin.css admin-workspace.css admin-motion.css admin-motion.js; do
+for asset in admin-ui-v2.css admin-i18n.css admin-i18n.js admin-simple.css admin-simple.js admin-polish.css product-admin.css admin-workspace.css admin-motion.css admin-motion.js admin-navigation.css admin-navigation.js admin-mobile.css admin-tour.css admin-tour.js mucho-console-v3.css admin-unified.css admin-light.css admin-alignment.css silk.css; do
   cp "$ROOT/public/admin/$asset" "$STAGE/mc/public/admin/"
 done
 cp -a "$ROOT/public/admin/assets/gd" "$STAGE/mc/public/admin/assets/"
 cp "$ROOT/public/admin/assets/qrcode.min.js" "$STAGE/mc/public/admin/assets/"
 cp "$ROOT/public/muchocore-theme.css" "$ROOT/public/muchocore-theme.js" "$STAGE/mc/public/"
-for asset in creator-events.css demonlist.css product-ui.css product-ui.js php7-admin-base.css php7-admin-login.css php7-admin-product.js php7-admin-dashboard.js php7-admin-host.js php7-shared-patcher.js php7-passkeys.js admin-file-recovery.js; do
+for asset in creator-events.css demonlist.css product-ui.css product-ui.js php7-admin-base.css php7-admin-login.css php7-admin-product.js php7-admin-dashboard.js php7-admin-host.js php7-shared-patcher.js php7-passkeys.js admin-file-recovery.js mucho-design-system.css php7-universe.js; do
   cp "$ROOT/public/assets/$asset" "$STAGE/mc/public/assets/"
 done
 printf '%s\n' '<?php require __DIR__ . "/public/php7-admin.php";' > "$STAGE/mc/admin.php"

@@ -1,4 +1,6 @@
 <body class="mc-admin" data-page="<?=h($page)?>" style='--brand-initial:"<?=h($brandInitial)?>";'>
+
+<div class="mc-sky" aria-hidden="true"></div>
 <a class="mc-skip" href="#main">Skip to content</a>
 
 <div class="mobile-overlay" id="mobileOverlay"></div>
@@ -19,6 +21,12 @@
 >☰</button>
 </div>
 
+<section class="mc-instance" aria-label="Active server">
+  <span>ACTIVE INSTANCE</span>
+  <strong><?=h($branding['server_name'])?></strong>
+  <a href="/dashboard" target="_blank" rel="noopener noreferrer">Player portal <span aria-hidden="true">↗</span></a>
+</section>
+
 <?php require __DIR__.'/navigation.php'; ?>
 </aside>
 
@@ -35,10 +43,45 @@
  aria-controls="adminNavigation"
 >☰</button>
 
+<?php
+$adminPageDescriptions = [
+ 'dashboard'=>'Server activity and moderation at a glance',
+ 'players'=>'Search accounts and manage player profiles',
+ 'levels'=>'Review level metadata and publication status',
+ 'moderation'=>'Review pending requests and reported content',
+ 'rating'=>'Classify and publish level ratings',
+ 'songs'=>'Review, upload and manage community music',
+ 'news'=>'Publish and maintain in-game announcements',
+ 'plugins'=>'Installed extensions and plugin diagnostics',
+ 'settings'=>'Server configuration and branding',
+ 'system'=>'Infrastructure, status and maintenance',
+ 'backups'=>'Create and review server backups',
+ 'dbbackups'=>'Database snapshots and restoration',
+ 'admins'=>'Administrator access and account recovery',
+ 'roles'=>'Administrator permissions and roles',
+ 'audit'=>'Review privileged actions',
+ 'analytics'=>'Explore server activity and trends',
+ 'advanced'=>'Advanced server tools',
+ 'monitoring'=>'Service monitoring and diagnostics',
+ 'database'=>'Inspect database records',
+ 'endpoints'=>'API endpoints and protocol checks',
+ 'social'=>'Manage social features and relationships',
+ 'messages'=>'Inspect messages and reports',
+ 'comments'=>'Moderate comments',
+ 'clans'=>'Manage player clans',
+ 'contentpacks'=>'Manage downloadable content',
+ 'muchoprofiles'=>'Manage extended player profiles',
+ 'migration'=>'Migration and import tools',
+ 'intelligence'=>'Server insights and diagnostics',
+ 'release'=>'Release and update information',
+ 'clientpatcher'=>'Patch a game client for your server',
+ 'clients'=>'Manage client downloads',
+];
+?>
 <div class="head-title">
-<span class="mc-section-caption">SERVER WORKSPACE</span>
+<span class="mc-section-caption">MUCHOCORE ADMIN</span>
 <h1><?=h($pages[$page])?></h1>
-<small><?=h((string)(!empty($settings['site_url'])?$settings['site_url']:$branding['server_name']))?></small>
+<small class="mc-page-description"><?=h($adminPageDescriptions[$page] ?? 'Manage this server workspace')?></small>
 </div>
 
 <?php if (canAdminPage('players') || canAdminPage('levels')): ?>
@@ -63,7 +106,8 @@
 
 
 <div class="mc-header-actions">
-<details class="mc-view-menu"><summary aria-label="Interface options">View <span aria-hidden="true">⌄</span></summary><div class="mc-view-popover"><?php adminInterfaceSwitch($_GET); ?></div></details>
+
+<details class="mc-view-menu"><summary aria-label="Interface options">View <span aria-hidden="true">⌄</span></summary><div class="mc-view-popover"><?php adminInterfaceSwitch($_GET); ?><button type="button" class="mc-tour-replay" data-admin-tour-replay hidden>Replay introduction</button></div></details>
 <button type="button" class="command-launcher" id="commandLauncher" aria-haspopup="dialog" aria-label="Quick navigation" title="Quick navigation (Ctrl+K)"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="12" y="3" width="5" height="5" rx="1"/><rect x="3" y="12" width="5" height="5" rx="1"/><rect x="12" y="12" width="5" height="5" rx="1"/></svg><span class="sr-only">Quick navigation</span><kbd>Ctrl K</kbd></button>
 <div class="mc-theme-slot"></div>
 <div class="user-pill">
