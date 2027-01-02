@@ -34,13 +34,33 @@ php bin/mucho-import-song-metadata.php --authorized authorized-metadata.json
 
 The flag is an operator attestation, not a rights verification engine.
 This CLI never accepts audio URLs or grants playback permission. It reads
-only the supplied file. No Newgrounds HTML scraper is enabled; no permitted
-third-party live metadata feed has been established. HTTP 403 upstream is
-not repaired by this change.
+only the supplied file. No Newgrounds HTML scraper is enabled. HTTP 403 from Boomlings is not
+repaired by the import workflow.
 
-Cache expiry: six hours for successful official metadata, one minute for
+Cache expiry: six hours for successful official or fallback metadata, one minute for
 unavailable results, five minutes for explicit denial, seven days for
 authorized imports. Imported and upstream rows have distinct source keys.
 The cache contains no playable grant, so changing sources or data cannot
 transfer permission to a new URL. Existing songs and level references are
 not migrated or rewritten. Apply the normal schema migration before use.
+
+## Optional 1.9 GDPS metadata fallback
+
+The documented catalog endpoint is `https://19gdps.com/gdapi/v2/songs/{id}`.
+See [Developer Guidelines](https://19gdps.com/faq/developer), including their
+request to contact staff before using the web API. It is not a complete Newgrounds
+catalog and a missing song cannot be resolved by this source.
+
+After obtaining approval for the intended deployment, explicitly set
+`MUCHO_19GDPS_METADATA=1` in the PHP process environment (or in the
+Docker Compose .env file and recreate the app service). By default
+the fallback is disabled. The resolver uses the existing per-ID cache,
+identifies MuchoCore with its User-Agent, and only consults this API when
+Boomlings is unavailable. It never follows redirects and only reads bounded
+JSON. It accepts matching IDs with the catalog's artist_approved flag set
+and ingame_song_source equal to 0; these filters are not proof of audio rights.
+The response's audio link is discarded. Cached records remain metadata-only
+and expire after six hours. The feature does not download, serve or proxy music
+and does not turn a third-party response into a playable native song.
+
+This is a metadata provider, not a Newgrounds playback fix.

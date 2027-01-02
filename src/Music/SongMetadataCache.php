@@ -15,11 +15,13 @@ final class SongMetadataCache
 
     private $pdo;
     private $provider;
+    private $fallback;
 
-    public function __construct(PDO $pdo, NewgroundsMetadata $provider = null)
+    public function __construct(PDO $pdo, NewgroundsMetadata $provider = null, Gdps19Metadata $fallback = null)
     {
         $this->pdo = $pdo;
         $this->provider = $provider ?? new NewgroundsMetadata();
+        $this->fallback = $fallback ?? (getenv('MUCHO_19GDPS_METADATA') === '1' ? new Gdps19Metadata() : null);
     }
 
     public function lookupForClient(int $songId): string
@@ -40,6 +42,14 @@ final class SongMetadataCache
 
         $metadata = $this->parseWire($songId, $wire);
         if ($metadata === null) {
+            if ($this->fallback !== null) {
+                $external = $this->fallback->lookup($songId);
+                $fallback = is_array($external) ? $this->validateMetadata($external) : null;
+                if ($fallback !== null) {
+                    $this->write($songId, 'gdps19', 'metadata', $fallback, self::METADATA_TTL);
+                    return '-2';
+                }
+            }
             $this->write($songId, 'boomlings', 'unavailable', [], self::NEGATIVE_TTL);
             return '-1';
         }
@@ -99,7 +109,10 @@ final class SongMetadataCache
             "SELECT source, status, name, author_id, author_name, size_mb
              FROM song_metadata_cache
              WHERE song_id = :id AND expires_at > :now
-             ORDER BY CASE WHEN source = 'authorized_import' THEN 0 ELSE 1 END
+             ORDER BY CASE WHEN source = 'authorized_import' THEN 0
+                           WHEN status = 'denied' THEN 1
+                           WHEN status = 'metadata' AND source = 'boomlings' THEN 2
+                           WHEN status = 'metadata' THEN 3 ELSE 4 END
              LIMIT 1"
         );
         $stmt->execute(['id' => $songId, 'now' => time()]);
