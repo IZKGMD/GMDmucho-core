@@ -150,6 +150,7 @@ jobs:
           php -l bin/mucho-gd2209-coverage.php
           php -l bin/mucho-worker.php
           php -l bin/mucho-universe.php
+          php -l tools/mucho-universe/megasa1nt/universe.php
           php tests/application/universe-catalog.php
           php bin/mucho-gd2209-coverage.php --json > /dev/null
           php tests/client/client-compatibility.php

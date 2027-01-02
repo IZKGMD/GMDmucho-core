@@ -31,6 +31,28 @@ final class Snapshot
                 'stars' => (int)$row['stars'],
             ];
         }
+        return self::sign($levels, $secret, $now);
+    }
+
+    public static function exportMegaSa1nt(PDO $db, string $secret, int $now): array
+    {
+        $rows = $db->query(
+            'SELECT levelID AS id, levelName AS name, gameVersion AS game_version,
+                    levelLength AS length, starStars AS stars
+             FROM levels WHERE isDeleted = 0 AND unlisted = 0 AND unlisted2 = 0
+             ORDER BY levelID DESC LIMIT ' . self::MAX_LEVELS
+        )->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as &$row) {
+            foreach (['id', 'game_version', 'length', 'stars'] as $field) {
+                $row[$field] = (int)$row[$field];
+            }
+        }
+        unset($row);
+        return self::sign($rows, $secret, $now);
+    }
+
+    private static function sign(array $levels, string $secret, int $now): array
+    {
         $public = sodium_crypto_sign_publickey_from_secretkey($secret);
         $payload = json_encode([
             'version' => 1,

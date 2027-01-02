@@ -40,7 +40,7 @@ function adminNavigationGroups(): array
 {
     return [
         'Overview' => ['dashboard', 'analytics'],
-        'Players & community' => ['players', 'clans', 'muchoprofiles', 'comments', 'messages', 'social'],
+        'Players & community' => ['players', 'clans', 'muchoprofiles', 'universe', 'comments', 'messages', 'social'],
         'Levels & moderation' => ['levels', 'rating', 'moderation', 'demonlist', 'contentpacks', 'news'],
         'Audio' => ['songs'],
         'Clients & extensions' => ['clients', 'clientpatcher', 'clientfeatures', 'plugins', 'updates'],

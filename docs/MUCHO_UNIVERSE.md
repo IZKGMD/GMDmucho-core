@@ -1,34 +1,50 @@
 # MuchoUniverse: federation preview (PHP 8)
 
-MuchoUniverse lets independent GDPS operators publish a signed, read-only catalog of public levels to a trusted directory. Clients can search across the connected servers without sharing their account or save data.
+MuchoUniverse connects independent GDPS servers with a signed, read-only catalog.
+No client mod, database sharing or changes to Geometry Dash are required.
 
-## Start a directory node
+## Directory and MuchoCore publisher
 
-1. Install MuchoCore with PHP 8.2+ and the sodium extension.
-2. Create a persistent private directory (outside all web roots, or in the protected project storage tree). The PHP worker needs permission to write snapshot files there. Set MUCHO_UNIVERSE_DIR in the directory node's local .env. The feature is off if this variable is empty.
-3. Create peers.json inside that directory, initially containing []. Add trusted operators only after confirming control of their advertised HTTPS origin and receiving their public key.
+1. Open the MuchoUniverse page in the owner admin account and enable it.
+2. On the publisher, generate a signing key. Send only the public key and HTTPS origin to the directory owner.
+3. On the directory, approve the server by entering its name, origin and public key.
+4. On the publisher, enter the directory HTTPS origin, prepare a signed catalog, then click Publish. The browser sends the signed metadata directly to the directory API in a new tab; the directory returns JSON.
+5. The directory admin can also paste a signed catalog in Import signed catalog instead.
+6. Open /universe.php to search the connected servers. Remove an approved server to revoke its listing.
 
-Example peers.json entry (replace the values):
+The default persistent location is /var/lib/muchocore/universe on Docker, or storage/universe on a standard installation. MUCHO_UNIVERSE_DIR can override this with writable private storage. Keep it outside all public document roots, or in the protected MuchoCore storage tree. Back up the signing key privately. The directory remains inactive until peers.json is initialized.
 
-    [
-      {
-        "name": "Example GDPS",
-        "origin": "https://gdps.example.org",
-        "public_key": "BASE64_PUBLIC_KEY_FROM_KEYGEN"
-      }
-    ]
+## MegaSa1nt publisher
 
-On Docker/VPS use a persistent directory such as /var/lib/muchocore/universe inside the app container, create it with the PHP worker's ownership, and set MUCHO_UNIVERSE_DIR in the Compose .env. Recreate the app container to pass the setting. Run publisher CLI commands inside the app container using docker compose exec -T app php bin/mucho-universe.php rather than the host PHP runtime.
+Supported schema: the upstream MegaSa1nt database.sql with levelID, levelName,
+gameVersion, levelLength, starStars, isDeleted, unlisted and unlisted2.
+The adapter requires PHP 8.2+, PDO MySQL and sodium. It uses the existing
+dashboard auth cookie and requires an active isAdmin account; role-only
+moderators cannot publish. Older or modified installations without these
+columns fail closed.
 
-The origin is operator-approved metadata, never fetched by the directory. Removing an entry immediately removes its catalog from search. There is no public self-enrollment.
+Install the following files from this repository into your own MegaSa1nt dashboard:
 
-## Connect a publisher
+| Source | Destination in MegaSa1nt |
+| --- | --- |
+| tools/mucho-universe/megasa1nt/universe.php | dashboard/universe.php |
+| tools/mucho-universe/megasa1nt/admin.css | dashboard/universe-lib/admin.css |
+| src/Universe/Snapshot.php | dashboard/universe-lib/Snapshot.php |
+| src/Universe/Publisher.php | dashboard/universe-lib/Publisher.php |
 
-The following commands run from the MuchoCore checkout on the publisher's own server. Choose a private persistent directory, owned by the operator. Do not copy the signing key to the directory node.
+Create a private persistent directory outside the GDPS and web document roots,
+owned by the PHP worker (mode 0700). Set MUCHO_UNIVERSE_PUBLISHER_DIR for the
+PHP process to this absolute path. Use HTTPS for the dashboard. Add a link to
+dashboard/universe.php in the existing admin navigation if desired.
+Sign in normally and open dashboard/universe.php. Generate and register the
+key, then prepare and publish exactly like MuchoCore. The adapter does not
+write to the game database or send any credentials to the directory.
 
-    php bin/mucho-universe.php keygen /private/path/universe.key
+## Refreshing catalogs
 
-Send the printed public key to the directory operator. When approved, publish:
+The admin workflow currently publishes on demand. A snapshot expires 30 minutes
+after signing. For unattended MuchoCore publishers the existing CLI may be
+scheduled; MegaSa1nt scheduled publishing is not yet implemented.
 
     php bin/mucho-universe.php snapshot /private/path/universe.key > /private/path/universe.json
     curl --fail-with-body --request POST \
@@ -36,7 +52,7 @@ Send the printed public key to the directory operator. When approved, publish:
       --data-binary @/private/path/universe.json \
       https://directory.example.org/api/v2/universe.php
 
-Schedule the two commands together every 5 minutes, generating a fresh snapshot first. Run the upload only when snapshot generation succeeds. For example, use a shell with set -e. Ensure creators are informed before enabling external publication. Stop publishing to opt out; remove the peer entry for immediate revocation.
+First generate a CLI key with php bin/mucho-universe.php keygen /private/path/universe.key, and register it. Schedule the two commands together every 5 minutes, generating a fresh snapshot first. Run the upload only when snapshot generation succeeds. For example, use a shell with set -e. Ensure creators are informed before enabling external publication. Stop publishing to opt out; remove the peer entry for immediate revocation.
 
 ## Search
 
@@ -57,4 +73,7 @@ The JSON response lists active servers and matching level metadata. Every level 
 
 ## Current scope
 
-This is a read-only API and operator-driven pilot, not a finished in-game federation. It does not patch existing Geometry Dash clients, transfer level data or merge game statistics. A Geode client interface, full catalog synchronization, ownership consent UI, and end-to-end live-server validation are separate stages. PHP 7 is unchanged.
+This preview is a web-based directory and manual publication flow.
+There is no Geode integration, in-game cross-server download or shared account
+system. PHP 7 is unchanged. Live MegaSa1nt and MuchoCore deployments still need
+end-to-end testing.

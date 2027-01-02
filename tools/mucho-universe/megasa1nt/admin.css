@@ -1,0 +1,5 @@
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#15151b;color:#ece9f4}
+main{max-width:680px;margin:32px auto;padding:20px}
+a{color:#c7a6ff}h1{font-size:2rem}p{line-height:1.55;color:#c5c1d0}
+label{display:block;margin:20px 0}input,textarea{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:12px;border:1px solid #676078;border-radius:6px;background:#201e29;color:inherit;font:inherit}
+button{padding:12px 18px;background:#c7a6ff;color:#15121b;border:0;border-radius:6px;font-weight:600;cursor:pointer}

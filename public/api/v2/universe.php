@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use MuchoCore\Core\Environment;
+use MuchoCore\Universe\Registry;
 use MuchoCore\Universe\Catalog;
 use MuchoCore\Universe\Snapshot;
 
@@ -9,8 +9,8 @@ const MUCHO_V2_RATE_LIMIT_ENDPOINT = '/api/v2/universe.php';
 
 require_once __DIR__ . '/bootstrap.php';
 
-$directory = Environment::get('MUCHO_UNIVERSE_DIR', '') ?? '';
-if ($directory === '') {
+$directory = Registry::directory();
+if (!Registry::enabled()) {
     muchoV2Fail('universe_disabled', 404);
 }
 if (!extension_loaded('sodium')) {
@@ -25,8 +25,11 @@ try {
     $catalog = new Catalog($directory);
     if ($method === 'POST') {
         $limit = Snapshot::MAX_BODY * 2;
-        $body = file_get_contents('php://input', false, null, 0, $limit + 1);
-        if ($body === false || strlen($body) > $limit) {
+        $contentType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));
+        $body = $contentType === 'application/x-www-form-urlencoded'
+            ? ($_POST['snapshot'] ?? null)
+            : file_get_contents('php://input', false, null, 0, $limit + 1);
+        if (!is_string($body) || strlen($body) > $limit) {
             muchoV2Fail('snapshot_too_large', 413);
         }
         try {

@@ -3,9 +3,14 @@ declare(strict_types=1);
 
 require dirname(__DIR__, 2) . '/src/Universe/Snapshot.php';
 require dirname(__DIR__, 2) . '/src/Universe/Catalog.php';
+require dirname(__DIR__, 2) . '/src/Universe/Publisher.php';
+require dirname(__DIR__, 2) . '/src/Universe/Registry.php';
+require dirname(__DIR__, 2) . '/src/Core/Environment.php';
 
 use MuchoCore\Universe\Catalog;
 use MuchoCore\Universe\Snapshot;
+use MuchoCore\Universe\Registry;
+use MuchoCore\Universe\Publisher;
 
 function check(bool $ok, string $message): void
 {
@@ -72,6 +77,30 @@ try {
     $catalog = new Catalog($directory);
     check($catalog->search('', 0, $now+1)['total'] === 0, 'Removed peer must disappear immediately');
     rejects(fn() => $catalog->publish(Snapshot::export($db, $secondSecret, $now+2), $now+2), 'unknown_peer');
+    $mega = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $mega->exec('CREATE TABLE levels (levelID INTEGER, levelName TEXT, gameVersion INTEGER,
+        levelLength INTEGER, starStars INTEGER, isDeleted INTEGER, unlisted INTEGER, unlisted2 INTEGER)');
+    $mega->exec("INSERT INTO levels VALUES
+        (1,'Mega Public',22,3,7,0,0,0),
+        (2,'Deleted',22,3,5,1,0,0),
+        (3,'Unlisted',22,3,5,0,1,0),
+        (4,'Friends',22,3,5,0,0,1)");
+    putenv('MUCHO_UNIVERSE_DIR='.$directory);
+    Registry::initialize();
+    $publisher = new Publisher($directory);
+    $publisher->generate();
+    $key = $publisher->publicKey();
+    Registry::add('Mega GDPS', 'https://mega.example.org', $key);
+    $catalog = new Catalog($directory);
+    $snapshot = json_decode($publisher->snapshot($mega, true), true, 16, JSON_THROW_ON_ERROR);
+    $accepted = $catalog->publish($snapshot, time());
+    check($accepted['accepted'] === 1, 'Mega schema must exclude all private and deleted levels');
+    check($catalog->search('Mega Public', 0, time())['total'] === 1, 'Mega level indexed');
+    Registry::remove($key);
+    check((new Catalog($directory))->search('Mega Public', 0, time())['total'] === 0, 'Admin revocation');
+    check(!Publisher::validOrigin('https://example.org@internal.test'), 'Reject userinfo');
+    check(!Publisher::validOrigin('https://example.org/path'), 'Reject arbitrary HTTP path');
+    check(!Publisher::validOrigin('http://example.org'), 'Reject unencrypted origin');
     echo "MUCHO_UNIVERSE_CATALOG_OK\n";
 } finally {
     foreach (glob($directory . '/*') ?: [] as $file) {

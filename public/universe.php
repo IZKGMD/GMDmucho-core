@@ -1,15 +1,15 @@
 <?php
 declare(strict_types=1);
 
-use MuchoCore\Core\Environment;
+use MuchoCore\Universe\Registry;
 use MuchoCore\Universe\Catalog;
 
 const MUCHO_V2_RATE_LIMIT_ENDPOINT = '/api/v2/universe.php';
 require_once __DIR__ . '/api/v2/bootstrap.php';
 muchoV2RequireMethod('GET');
 
-$directory = Environment::get('MUCHO_UNIVERSE_DIR', '') ?? '';
-if ($directory === '') {
+$directory = Registry::directory();
+if (!Registry::enabled()) {
     muchoV2Fail('universe_disabled', 404);
 }
 $query = $_GET['q'] ?? '';
