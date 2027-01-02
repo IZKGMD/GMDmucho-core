@@ -10,6 +10,7 @@ final class SongMetadataCatalog
 {
     const MAX_LIMIT = 50;
     private $pdo;
+    private $upsert;
 
     public function __construct(PDO $pdo)
     {
@@ -66,7 +67,7 @@ final class SongMetadataCatalog
         ];
     }
 
-    public function importAuthorized(array $entry)
+    public static function normalizeAuthorized(array $entry): array
     {
         $allowed = ['song_id', 'name', 'author_id', 'author_name', 'size_mb'];
         if (array_diff(array_keys($entry), $allowed) !== []
@@ -78,17 +79,25 @@ final class SongMetadataCatalog
         if ($metadata === null) {
             throw new \InvalidArgumentException('Invalid metadata labels, author ID or size.');
         }
-        $sql = 'INSERT INTO song_metadata_catalog (song_id, name, author_id, author_name, size_mb, updated_at)
-            VALUES (:song_id, :name, :author_id, :author_name, :size_mb, :updated_at)';
-        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
-            $sql .= ' ON CONFLICT(song_id) DO UPDATE SET name=excluded.name, author_id=excluded.author_id,
-                author_name=excluded.author_name, size_mb=excluded.size_mb, updated_at=excluded.updated_at';
-        } else {
-            $sql .= ' ON DUPLICATE KEY UPDATE name=VALUES(name), author_id=VALUES(author_id),
-                author_name=VALUES(author_name), size_mb=VALUES(size_mb), updated_at=VALUES(updated_at)';
+        return $metadata + ['song_id' => $entry['song_id']];
+    }
+
+    public function importAuthorized(array $entry)
+    {
+        $metadata = self::normalizeAuthorized($entry);
+        if ($this->upsert === null) {
+            $sql = 'INSERT INTO song_metadata_catalog (song_id, name, author_id, author_name, size_mb, updated_at)
+                VALUES (:song_id, :name, :author_id, :author_name, :size_mb, :updated_at)';
+            if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+                $sql .= ' ON CONFLICT(song_id) DO UPDATE SET name=excluded.name, author_id=excluded.author_id,
+                    author_name=excluded.author_name, size_mb=excluded.size_mb, updated_at=excluded.updated_at';
+            } else {
+                $sql .= ' ON DUPLICATE KEY UPDATE name=VALUES(name), author_id=VALUES(author_id),
+                    author_name=VALUES(author_name), size_mb=VALUES(size_mb), updated_at=VALUES(updated_at)';
+            }
+            $this->upsert = $this->pdo->prepare($sql);
         }
-        $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($metadata + ['song_id' => $entry['song_id'], 'updated_at' => time()]);
+        $this->upsert->execute($metadata + ['updated_at' => time()]);
     }
 
     private function format(array $row): array
