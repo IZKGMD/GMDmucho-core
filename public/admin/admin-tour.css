@@ -1,0 +1,69 @@
+.mc-tour[open]{
+ position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;
+ background:transparent;border:0;color:#f5f2fb;overflow:hidden;isolation:isolate;
+ color-scheme:dark;font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+}
+.mc-tour::backdrop{background:transparent}
+.mc-tour [hidden]{display:none!important}
+.mc-tour-spotlight{
+ position:absolute;pointer-events:none;inset:0;background:rgba(9,8,15,.76);
+ transition:background .22s ease,top .38s cubic-bezier(.22,1,.36,1),left .38s cubic-bezier(.22,1,.36,1),width .38s cubic-bezier(.22,1,.36,1),height .38s cubic-bezier(.22,1,.36,1);
+}
+.mc-tour-spotlight.mc-tour-focus{
+ inset:auto;left:var(--tour-left);top:var(--tour-top);width:var(--tour-width);height:var(--tour-height);
+ background:transparent;border:1px solid #bba1ff;border-radius:12px;
+ box-shadow:0 0 0 250vmax rgba(9,8,15,.76),0 0 24px #a987ff60;
+}
+.mc-tour-panel{
+ position:absolute;top:var(--tour-panel-y,50%);left:var(--tour-panel-x,50%);
+ width:min(430px,calc(100% - 32px));max-height:calc(100% - 32px);overflow:auto;
+ padding:25px 26px 24px;border:1px solid #504761;border-radius:20px;
+ background:radial-gradient(ellipse at 38% 0%,#2a233e 0%,#191721 56%,#17151e 100%);
+ box-shadow:0 30px 90px #07050d91,0 1px 0 #ffffff0f inset;
+ transition:top .32s cubic-bezier(.22,1,.36,1),left .32s cubic-bezier(.22,1,.36,1);
+ animation:mc-tour-open .42s cubic-bezier(.22,1,.36,1) both;
+}
+.mc-tour-toolbar,.mc-tour-controls{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mc-tour-count{font-size:12px;color:#c0b4d7;font-weight:600;letter-spacing:.025em}
+.mc-tour button{
+ font:inherit;font-weight:650;cursor:pointer;min-height:44px;min-width:44px;border-radius:9px;
+ padding:9px 14px;box-shadow:none;text-transform:none;letter-spacing:normal;
+}
+.mc-tour button:focus-visible{outline:2px solid #e1d3ff;outline-offset:3px}
+.mc-tour .mc-tour-skip,.mc-tour .mc-tour-back{background:transparent;color:#c8bfd8;border:1px solid transparent}
+.mc-tour .mc-tour-skip:hover,.mc-tour .mc-tour-back:hover{background:#ffffff0b;border-color:#ffffff21}
+.mc-tour .mc-tour-next{background:#bda4f7;color:#201732;border:1px solid #d5c3ff;min-width:120px;margin-left:auto}
+.mc-tour .mc-tour-next:hover{background:#d3bcff}
+.mc-tour-mark{position:relative;display:grid;place-items:center;width:108px;height:108px;margin:12px 0 8px;isolation:isolate;perspective:600px}
+.mc-tour-mark span{
+ position:absolute;inset:12px;border:1px solid #ac8de970;border-radius:25px;background:#a78be916;
+ transform:rotate(12deg);animation:mc-tour-mark-in .85s cubic-bezier(.22,1,.36,1) both;
+}
+.mc-tour-mark img{width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 13px 15px #100a22a0);animation:mc-tour-logo-in .75s cubic-bezier(.22,1,.36,1) both}
+.mc-tour-copy{margin:18px 0 24px}
+.mc-tour-copy h2{color:#f6f2fd;font-size:clamp(23px,4vw,30px);line-height:1.13;letter-spacing:-.035em;margin:0 0 12px;font-weight:720}
+.mc-tour-copy p{color:#c6bed6;font-size:15px;line-height:1.65;margin:0}
+.mc-tour-progress{display:flex;gap:5px;margin:0 0 20px}
+.mc-tour-progress span{flex:1;height:3px;border-radius:3px;background:#ffffff1a;transition:background .2s ease}
+.mc-tour-progress span.is-complete{background:#bda4f7}
+.mc-tour-replay{display:block;width:100%;margin-top:8px;min-height:38px;text-align:left;background:transparent;color:inherit;border:1px solid var(--ui-border,#3c354a);border-radius:8px;padding:8px 10px;cursor:pointer}
+.mc-tour-replay[hidden]{display:none!important}
+@keyframes mc-tour-open{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes mc-tour-logo-in{from{opacity:0;transform:rotateY(-35deg) translateY(18px) scale(.72)}to{opacity:1;transform:rotateY(0) translateY(0) scale(1)}}
+@keyframes mc-tour-mark-in{from{opacity:0;transform:rotate(-18deg) scale(.75)}to{opacity:1;transform:rotate(12deg) scale(1)}}
+@media(max-width:700px){
+ .mc-tour-panel{padding:18px 19px;border-radius:17px;width:calc(100% - 32px);max-width:430px}
+ .mc-tour-mark{width:84px;height:84px;margin:5px 0}
+ .mc-tour-mark img{width:56px;height:56px}
+ .mc-tour-copy{margin:12px 0 17px}
+ .mc-tour-progress{margin-bottom:13px}
+}
+@media(max-height:500px){
+ .mc-tour-mark{display:none}
+ .mc-tour-panel{padding:14px 18px}
+ .mc-tour-copy{margin:7px 0 12px}
+ .mc-tour-progress{margin-bottom:8px}
+}
+@media(prefers-reduced-motion:reduce){
+ .mc-tour *{animation:none!important;transition:none!important}
+}
