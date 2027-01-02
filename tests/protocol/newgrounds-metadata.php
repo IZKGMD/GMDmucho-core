@@ -39,3 +39,83 @@ foreach (['-1', '<html>error</html>', str_repeat('a', 8193), $wire . '~|~1~|~42'
 $denied = new NewgroundsMetadata(static function ($id) { return '-2'; });
 expectMetadata($denied->lookup(42), '-2');
 echo "Newgrounds metadata and custom ID boundary: PASS\n";
+
+require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
+require_once dirname(__DIR__, 2) . '/patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
+
+$db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+$db->exec('CREATE TABLE song_metadata_cache (
+    song_id INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
+    name TEXT NULL, author_id INTEGER NOT NULL DEFAULT 0, author_name TEXT NULL,
+    size_mb REAL NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (song_id, source)
+)');
+$db->exec('CREATE TABLE songs (
+    id INTEGER PRIMARY KEY, name TEXT, author_name TEXT, author_id INTEGER,
+    size REAL, download_url TEXT, is_verified INTEGER
+)');
+$db->exec("INSERT INTO songs VALUES (5000000, 'Local Track', 'Local Artist', 1, 1.5, 'https://example.invalid/local.mp3', 1)");
+$db->exec("INSERT INTO songs VALUES (44, 'Pending Track', 'Artist', 0, 0, '', 0)");
+
+$requests = 0;
+$upstream = new NewgroundsMetadata(static function (int $id) use (&$requests, $wire): string {
+    $requests++;
+    if ($id === 45) return '-2';
+    if ($id === 46) return '-1';
+    return str_replace('1~|~42~|~', '1~|~' . $id . '~|~', $wire);
+});
+$cache = new \MuchoCore\Music\SongMetadataCache($db, $upstream);
+$service = new \MuchoCore\Music\SongService(
+    new \MuchoCore\Music\SongRepository($db), new \MuchoCore\Protocol\GdSongEncoder(), $upstream
+);
+expectMetadata($service->getSongInfo(42), '-2');
+$data = $cache->cachedMetadata(42);
+expectMetadata($data['name'], 'Test Track');
+expectMetadata($data['permission_status'], 'pending');
+expectMetadata($data['playable'], false);
+expectMetadata(array_key_exists('download_url', $data), false);
+expectMetadata(array_key_exists('audio_url', $data), false);
+expectMetadata($service->getSongInfo(42), '-2');
+expectMetadata($requests, 1);
+expectMetadata($service->getSongInfo(5000001), '-1');
+expectMetadata($service->getSongInfo(44), '-1');
+expectMetadata(str_contains($service->getSongInfo(5000000), 'Local Track'), true);
+expectMetadata($requests, 1);
+expectMetadata($service->getSongInfo(45), '-2');
+expectMetadata($service->getSongInfo(45), '-2');
+expectMetadata($cache->cachedMetadata(45), null);
+expectMetadata($service->getSongInfo(46), '-1');
+expectMetadata($service->getSongInfo(46), '-1');
+expectMetadata($requests, 3);
+
+$db->exec('UPDATE song_metadata_cache SET expires_at=0 WHERE song_id=42');
+expectMetadata($cache->cachedMetadata(42), null);
+expectMetadata($service->getSongInfo(42), '-2');
+expectMetadata($requests, 4);
+
+$import = ['song_id' => 42, 'name' => 'Authorized metadata', 'author_name' => 'Artist'];
+$cache->importAuthorized($import);
+expectMetadata($cache->cachedMetadata(42)['source'], 'authorized_import');
+expectMetadata($cache->cachedMetadata(42)['name'], 'Authorized metadata');
+expectMetadata($cache->cachedMetadata(42)['playable'], false);
+expectMetadata($service->getSongInfo(42), '-2');
+expectMetadata($requests, 4);
+foreach ([$import + ['audio_url' => 'https://example.invalid/track.mp3'],
+    $import + ['permission_status' => 'allowed'],
+    array_replace($import, ['song_id' => 5000000]),
+    array_replace($import, ['author_name' => "bad\nname"])] as $invalid) {
+    try {
+        $cache->importAuthorized($invalid);
+        throw new RuntimeException('Invalid metadata import accepted');
+    } catch (InvalidArgumentException $expected) {
+    }
+}
+$library = new \MuchoCore\Music\MusicLibrary($db, new \MuchoCoreLegacySongs\NetworkCatalog($db, []));
+[$code, $body] = $library->handle('newgrounds_metadata', ['id' => '42']);
+expectMetadata($code, 200);
+expectMetadata($body['metadata']['playable'], false);
+expectMetadata($library->handle('newgrounds_metadata', ['id' => '47'])[0], 404);
+expectMetadata($library->handle('newgrounds_metadata', ['id' => '5000000'])[0], 400);
+expectMetadata($requests, 4);
+$columns = $db->query('PRAGMA table_info(song_metadata_cache)')->fetchAll(PDO::FETCH_ASSOC);
+expectMetadata(array_intersect(['audio_url', 'download_url', 'raw_wire'], array_column($columns, 'name')), []);
+echo "Music metadata cache, expiry, reserved IDs and permission separation: PASS\n";

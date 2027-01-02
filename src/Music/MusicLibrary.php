@@ -16,6 +16,9 @@ final readonly class MusicLibrary
 
     public function handle(string $operation, array $query): array
     {
+        if ($operation === 'newgrounds_metadata') {
+            return $this->metadataOnly($query['id'] ?? null);
+        }
         if ($operation === 'newgrounds') {
             return $this->fromNewgrounds($query['id'] ?? null);
         }
@@ -48,6 +51,22 @@ final readonly class MusicLibrary
             $body['track']['source'] = $source;
         }
         return [$status, $body];
+    }
+
+    private function metadataOnly(mixed $value): array
+    {
+        try {
+            $id = NewgroundsSource::parse($value);
+        } catch (InvalidArgumentException) {
+            $id = null;
+        }
+        if ($id === null || $id >= NewgroundsMetadata::CUSTOM_ID_START) {
+            return [400, ['error' => 'invalid_newgrounds_id']];
+        }
+        $entry = (new SongMetadataCache($this->db))->cachedMetadata($id);
+        return $entry === null
+            ? [404, ['error' => 'metadata_unavailable']]
+            : [200, ['metadata' => $entry]];
     }
 
     private function fromNewgrounds(mixed $value): array
