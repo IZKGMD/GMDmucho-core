@@ -63,12 +63,21 @@ if ($mysql) {
     $migration = require dirname(__DIR__, 2) . '/database/migrations/20270102_002_song_metadata_cache.php';
     $migration($db);
     $migration($db);
+    $db->exec("INSERT INTO song_metadata_cache VALUES (41, 'authorized_import', 'metadata', 'Imported before upgrade', 0, 'Artist', NULL, " . (time() + 600) . ")");
+    $migration = require dirname(__DIR__, 2) . '/database/migrations/20270102_004_song_metadata_catalog.php';
+    $migration($db);
+    $migration($db);
+    expectMetadata((int) $db->query('SELECT COUNT(*) FROM song_metadata_catalog WHERE song_id=41')->fetchColumn(), 1);
 } else {
     $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $db->exec('CREATE TABLE song_metadata_cache (
         song_id INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
         name TEXT NULL, author_id INTEGER NOT NULL DEFAULT 0, author_name TEXT NULL,
         size_mb REAL NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (song_id, source)
+    )');
+    $db->exec('CREATE TABLE song_metadata_catalog (
+        song_id INTEGER PRIMARY KEY, name TEXT NOT NULL, author_id INTEGER NOT NULL,
+        author_name TEXT NOT NULL, size_mb REAL NULL, updated_at INTEGER NOT NULL
     )');
 }
 $db->exec('CREATE TABLE songs (
@@ -138,6 +147,29 @@ expectMetadata($body['metadata']['playable'], false);
 expectMetadata($library->handle('newgrounds_metadata', ['id' => '47'])[0], 404);
 expectMetadata($library->handle('newgrounds_metadata', ['id' => '5000000'])[0], 400);
 expectMetadata($requests, 4);
+$db->exec('UPDATE song_metadata_cache SET expires_at=0 WHERE song_id=42');
+expectMetadata($cache->cachedMetadata(42)['name'], 'Authorized metadata');
+$cache->importAuthorized(['song_id' => 80, 'name' => 'Sample Alpha', 'author_name' => 'Demo Artist']);
+$cache->importAuthorized(['song_id' => 81, 'name' => 'Sample Beta', 'author_name' => 'Demo Artist']);
+$cache->importAuthorized(['song_id' => 82, 'name' => 'Sample% Literal', 'author_name' => 'Demo Artist']);
+[$status, $result] = $library->handle('newgrounds_search', ['q' => 'Sample', 'limit' => '2']);
+expectMetadata($status, 200);
+expectMetadata(array_column($result['items'], 'song_id'), [80, 81]);
+expectMetadata($result['next_after'], 81);
+expectMetadata($result['items'][0]['playable'], false);
+expectMetadata(array_key_exists('download_url', $result['items'][0]), false);
+expectMetadata(array_key_exists('audio_url', $result['items'][0]), false);
+[$status, $result] = $library->handle('newgrounds_search', ['q' => 'Sample', 'limit' => '2', 'after' => '81']);
+expectMetadata(array_column($result['items'], 'song_id'), [82]);
+expectMetadata($result['next_after'], null);
+expectMetadata(array_column($library->handle('newgrounds_search', ['q' => '82'])[1]['items'], 'song_id'), [82]);
+expectMetadata(array_column($library->handle('newgrounds_search', ['q' => 'Sample%'])[1]['items'], 'song_id'), [82]);
+expectMetadata(count($library->handle('newgrounds_search', ['q' => 'Demo Artist'])[1]['items']), 3);
+foreach ([['q' => []], ['limit' => '51'], ['after' => '-1'], ['q' => '5000000']] as $invalidQuery) {
+    expectMetadata($library->handle('newgrounds_search', $invalidQuery)[0], 400);
+}
+expectMetadata($requests, 4);
+echo "Independent metadata catalog, offline search, cursor and durable import: PASS\n";
 $columns = $mysql
     ? array_column($db->query('SHOW COLUMNS FROM song_metadata_cache')->fetchAll(PDO::FETCH_ASSOC), 'Field')
     : array_column($db->query('PRAGMA table_info(song_metadata_cache)')->fetchAll(PDO::FETCH_ASSOC), 'name');

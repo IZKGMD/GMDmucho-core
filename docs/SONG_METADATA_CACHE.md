@@ -14,8 +14,8 @@ Upstream denial also returns -2; unavailable and invalid responses return -1.
 
 The optional existing music-library API operation
 `GET /api/v2/music-library.php?op=newgrounds_metadata&id=42`
-returns cached descriptive fields with `playable: false`, or 404
-if no fresh cached record exists. It never makes an outbound request.
+returns local catalog or cached descriptive fields with `playable: false`, or 404
+if neither exists. It never makes an outbound request.
 This operation is distinct from the existing playable `newgrounds` lookup.
 
 ## Authorized import
@@ -39,8 +39,23 @@ third-party live metadata feed has been established. HTTP 403 upstream is
 not repaired by this change.
 
 Cache expiry: six hours for successful official metadata, one minute for
-unavailable results, five minutes for explicit denial, seven days for
-authorized imports. Imported and upstream rows have distinct source keys.
+unavailable results, five minutes for explicit denial. Authorized imports are now durable and separate
+from the external cache. The migration preserves still-fresh authorized imports.
 The cache contains no playable grant, so changing sources or data cannot
 transfer permission to a new URL. Existing songs and level references are
 not migrated or rewritten. Apply the normal schema migration before use.
+
+## Independent metadata catalog API
+
+No external service is contacted by the catalog API. Populate the catalog using
+the authorized import command above; entries persist independently of cache expiry.
+
+- `GET /api/v2/music-library.php?op=newgrounds_metadata&id=42`: lookup by ID.
+- `GET /api/v2/music-library.php?op=newgrounds_search&q=Example&limit=25`: search title or author prefix, or exact numeric ID.
+- Continue with `after=<next_after>`; null means no further results. Limits are 1 to 50. Omit q to list catalog records.
+
+Search includes only explicitly imported metadata, not arbitrary external cache
+records. It does not expose a download URL or imply licensing. The catalog does
+not populate itself from Newgrounds or 1.9 GDPS. Permission to distribute a
+recording is a separate matter. Native playable local song IDs and NCS are
+unchanged.
