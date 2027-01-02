@@ -39,7 +39,8 @@ third-party live metadata feed has been established. HTTP 403 upstream is
 not repaired by this change.
 
 Cache expiry: six hours for successful official metadata, one minute for
-unavailable results, five minutes for explicit denial. Authorized imports are now durable and separate
+transient errors, five minutes for explicit denial, and 24 hours for an
+explicit not-found response. Authorized imports are now durable and separate
 from the external cache. The migration preserves still-fresh authorized imports.
 The cache contains no playable grant, so changing sources or data cannot
 transfer permission to a new URL. Existing songs and level references are
@@ -59,3 +60,15 @@ records. It does not expose a download URL or imply licensing. The catalog does
 not populate itself from Newgrounds or 1.9 GDPS. Permission to distribute a
 recording is a separate matter. Native playable local song IDs and NCS are
 unchanged.
+
+## External provider protection
+
+The Boomlings metadata client distinguishes HTTP 403, 429, 404, transient
+errors, and protocol responses. A 403 creates a six-hour negative entry
+and a provider-wide 45-minute cooldown; a 429 creates a 30-minute
+negative entry and a 15-minute cooldown. A longer Retry-After is respected
+up to one day. A database-backed short lease permits at most one in-flight
+metadata request per provider, across PHP workers. Local catalog entries,
+cached descriptive metadata and verified local music remain available
+while the provider is blocked. No proxies, redirects, header spoofing,
+Newgrounds scraping or remote audio downloads are used.

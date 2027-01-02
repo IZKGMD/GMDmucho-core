@@ -68,16 +68,23 @@ if ($mysql) {
     $migration($db);
     $migration($db);
     expectMetadata((int) $db->query('SELECT COUNT(*) FROM song_metadata_catalog WHERE song_id=41')->fetchColumn(), 1);
+    $migration = require dirname(__DIR__, 2) . '/database/migrations/20270102_006_music_provider_cooldowns.php';
+    $migration($db);
+    $migration($db);
 } else {
     $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     $db->exec('CREATE TABLE song_metadata_cache (
         song_id INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
         name TEXT NULL, author_id INTEGER NOT NULL DEFAULT 0, author_name TEXT NULL,
-        size_mb REAL NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (song_id, source)
+        size_mb REAL NULL, expires_at INTEGER NOT NULL, http_code INTEGER NULL, PRIMARY KEY (song_id, source)
     )');
     $db->exec('CREATE TABLE song_metadata_catalog (
         song_id INTEGER PRIMARY KEY, name TEXT NOT NULL, author_id INTEGER NOT NULL,
         author_name TEXT NOT NULL, size_mb REAL NULL, updated_at INTEGER NOT NULL
+    )');
+    $db->exec('CREATE TABLE song_provider_cooldowns (
+        provider TEXT PRIMARY KEY, cooldown_until INTEGER NOT NULL DEFAULT 0,
+        lease_until INTEGER NOT NULL DEFAULT 0, last_http_code INTEGER NULL
     )');
 }
 $db->exec('CREATE TABLE songs (
@@ -170,6 +177,47 @@ foreach ([['q' => []], ['limit' => '51'], ['after' => '-1'], ['q' => '5000000']]
 }
 expectMetadata($requests, 4);
 echo "Independent metadata catalog, offline search, cursor and durable import: PASS\n";
+// Distinguish upstream failures and suppress calls across different song IDs.
+$cooldownCalls = 0;
+$limitedProvider = new NewgroundsMetadata(static function (int $id) use (&$cooldownCalls): array {
+    $cooldownCalls++;
+    if ($id === 90) return ['http_code' => 403, 'body' => 'blocked'];
+    if ($id === 92) return ['http_code' => 429, 'body' => '', 'retry_after' => 3600];
+    if ($id === 94) return ['http_code' => 404, 'body' => ''];
+    return ['http_code' => 503, 'body' => ''];
+});
+$limitedCache = new \MuchoCore\Music\SongMetadataCache($db, $limitedProvider);
+expectMetadata($limitedCache->lookupForClient(90), '-1');
+expectMetadata($limitedCache->lookupForClient(91), '-1');
+expectMetadata($limitedCache->lookupForClient(42), '-2');
+expectMetadata($limitedCache->lookupForClient(5000000), '-1');
+expectMetadata($cooldownCalls, 1);
+$row = $db->query("SELECT status,http_code,expires_at FROM song_metadata_cache WHERE song_id=90")->fetch(PDO::FETCH_ASSOC);
+expectMetadata($row['status'], 'blocked');
+expectMetadata((int) $row['http_code'], 403);
+expectMetadata((int) $row['expires_at'] >= time() + 21590, true);
+expectMetadata((int) $db->query("SELECT cooldown_until FROM song_provider_cooldowns WHERE provider='boomlings'")->fetchColumn() >= time() + 2690, true);
+$db->exec("UPDATE song_provider_cooldowns SET cooldown_until=0 WHERE provider='boomlings'");
+expectMetadata($limitedCache->lookupForClient(90), '-1');
+expectMetadata($cooldownCalls, 1);
+expectMetadata($limitedCache->lookupForClient(92), '-1');
+expectMetadata($limitedCache->lookupForClient(93), '-1');
+expectMetadata($cooldownCalls, 2);
+expectMetadata((int) $db->query("SELECT cooldown_until FROM song_provider_cooldowns WHERE provider='boomlings'")->fetchColumn() >= time() + 3590, true);
+expectMetadata($db->query("SELECT status FROM song_metadata_cache WHERE song_id=92")->fetchColumn(), 'rate_limited');
+$db->exec("UPDATE song_provider_cooldowns SET cooldown_until=0,lease_until=" . (time() + 20) . " WHERE provider='boomlings'");
+expectMetadata($limitedCache->lookupForClient(94), '-1');
+expectMetadata($cooldownCalls, 2);
+$db->exec("UPDATE song_provider_cooldowns SET lease_until=0 WHERE provider='boomlings'");
+expectMetadata($limitedCache->lookupForClient(94), '-1');
+expectMetadata($limitedCache->lookupForClient(94), '-1');
+expectMetadata($cooldownCalls, 3);
+expectMetadata($db->query("SELECT status FROM song_metadata_cache WHERE song_id=94")->fetchColumn(), 'not_found');
+expectMetadata($limitedCache->lookupForClient(95), '-1');
+expectMetadata($limitedCache->lookupForClient(95), '-1');
+expectMetadata($cooldownCalls, 4);
+expectMetadata($db->query("SELECT status FROM song_metadata_cache WHERE song_id=95")->fetchColumn(), 'error');
+echo "Provider-wide cooldown, Retry-After, negative cache and shared request lease: PASS\n";
 $columns = $mysql
     ? array_column($db->query('SHOW COLUMNS FROM song_metadata_cache')->fetchAll(PDO::FETCH_ASSOC), 'Field')
     : array_column($db->query('PRAGMA table_info(song_metadata_cache)')->fetchAll(PDO::FETCH_ASSOC), 'name');
