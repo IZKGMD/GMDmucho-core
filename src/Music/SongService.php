@@ -26,6 +26,10 @@ final readonly class SongService
         if ($songId >= NewgroundsMetadata::CUSTOM_ID_START || $this->repository->hasSong($songId)) {
             return '-1';
         }
+        $alias = $this->repository->findAuthorizedAlias($songId);
+        if ($alias !== null) {
+            return $this->encoder->encode($alias);
+        }
         return $this->repository->externalSongInfo($songId, $this->metadata);
     }
 }

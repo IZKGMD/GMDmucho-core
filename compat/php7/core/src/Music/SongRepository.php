@@ -25,6 +25,11 @@ final class SongRepository
         return (new SongMetadataCache($this->pdo, $provider))->lookupForClient($songId);
     }
 
+    public function findAuthorizedAlias(int $songId)
+    {
+        return AuthorizedSongAlias::configured($this->pdo)->find($songId);
+    }
+
     public function hasSong(int $songId): bool
     {
         $stmt = $this->pdo->prepare('SELECT 1 FROM songs WHERE id = :id LIMIT 1');
