@@ -200,6 +200,7 @@ jobs:
           php tests/protocol/gd-song-info.php
           php tests/protocol/newgrounds-metadata.php
           php tests/protocol/song-version-matrix.php
+          php tests/protocol/song-catalog-import.php
           php tests/protocol/protocol-22-surface.php
           php tests/protocol/backup-verifier-legacy.php
           php tests/protocol/gd2209-comment-timestamps.php
@@ -1013,6 +1014,7 @@ jobs:
         run: |
           php tests/application/gd2209-gameplay-schema-integration.php
           php tests/protocol/newgrounds-metadata.php --mysql
+          php tests/protocol/song-catalog-import.php --mysql
 
       - name: Verify PHP 8 level reports exist and reject duplicates
         env:

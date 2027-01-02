@@ -266,7 +266,7 @@
   "src/Music/NewgroundsSource.php": "10e14991ce87c27fd4ab54b419a519cd88f64261ee8363c36208915a4eb9f0af",
   "src/Music/SongController.php": "33536ce1bd01eff1acf7d700072d5dc16d52fc4e4092b1fce51ba3586308620a",
   "src/Music/SongMetadataCache.php": "fbd31b0199e80633a7e9d732dcd2f78f975cd76b686f274cd8368e6da87e4099",
-  "src/Music/SongMetadataCatalog.php": "0642b81ad9147eb1f148030d664cebe88e092856106f2ca98603bcad80f76833",
+  "src/Music/SongMetadataCatalog.php": "564b72be0453d206b22f8a3c1f157d2171d59584a642081be4a06583d3295d8b",
   "src/Music/SongRepository.php": "1f6f3bff7671c57cb05d1d972f282f2a4c5300cc300d6502bce432772abea5e4",
   "src/Music/SongService.php": "85a5c9b62595de7dda102b9944cce20bee52eee0f3fef21e680edf3a274d5f86",
   "src/Music/SongUsageController.php": "507471c4b9405f777348963abec1f29505dc918e1613ec867a4d59b389db6bba",

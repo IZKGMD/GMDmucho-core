@@ -59,3 +59,35 @@ records. It does not expose a download URL or imply licensing. The catalog does
 not populate itself from Newgrounds or 1.9 GDPS. Permission to distribute a
 recording is a separate matter. Native playable local song IDs and NCS are
 unchanged.
+
+## Independent catalog endpoint and bulk import
+
+The dedicated public endpoint does not load the legacy song library or make
+outbound requests:
+
+- `GET /api/v2/song-catalog.php?id=1546430`
+- `GET /api/v2/song-catalog.php?q=Example&limit=25`
+- `GET /api/v2/song-catalog.php?after=1546430&limit=25`
+
+It queries the durable metadata catalog only. Existing music-library
+operations remain compatible. Unknown IDs return HTTP 404.
+
+For a dataset the operator has permission to use, prepare UTF-8 JSON Lines
+(one object per line, with the same fields as the single-record import):
+
+```json
+{"song_id":42,"name":"Example track","author_name":"Example artist","author_id":0,"size_mb":null}
+```
+
+```sh
+php bin/mucho-import-song-catalog.php --authorized-jsonl export.jsonl --dry-run
+php bin/mucho-import-song-catalog.php --authorized-jsonl export.jsonl
+```
+
+Each file is bounded to 50,000 records, 64 MiB total and 8 KiB per line.
+Larger exports can be split into files. Duplicate IDs within a file,
+unknown fields, reserved IDs, malformed JSON and invalid metadata roll
+back the entire file. Reimporting a valid file updates its existing IDs
+instead of duplicating them. Dry run validates without writing. Audio
+URLs and playback permissions are never accepted. This importer does not
+obtain a dataset from another service and does not grant audio rights.
