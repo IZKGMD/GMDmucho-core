@@ -66,9 +66,9 @@ final class RewardsService
         $plain = '1:' . $userId . ':' . $decodedChk . ':' . $udid . ':' . $accountId . ':' . $smallLeft . ':' . $smallStuff . ':' . (int) $state['small_count'] . ':' . $bigLeft . ':' . $bigStuff . ':' . (int) $state['big_count'] . ':' . $rewardType;
         return self::pack($plain, '59182', 'pC26fpYaQCtg');
     }
-    public static function eventReward(int $rotationIndex, string $chk): string
+    public static function eventReward(int $rotationIndex, string $chk, string $rewards = RotationCommandService::DEFAULT_REWARDS): string
     {
-        if (strlen($chk) > 32) {
+        if (strlen($chk) > 32 || !RotationCommandService::validRewards($rewards)) {
             return '-1';
         }
 
@@ -78,7 +78,7 @@ final class RewardsService
         }
 
         // Event chests use type 9 and a list of item type / quantity pairs.
-        $plain = '1:' . $challenge . ':' . $rotationIndex . ':9:7,100,8,10';
+        $plain = '1:' . $challenge . ':' . $rotationIndex . ':9:' . $rewards;
 
         return self::pack($plain, '59182', 'pC26fpYaQCtg');
     }
