@@ -1,6 +1,6 @@
 <?php
 /** Public owner-only emergency recovery form; the secret stays server-side. */
-$success=isset($_GET['emergency_status']) && $_GET['emergency_status']==='changed';
+$success=isset($recoveredUsername) && $recoveredUsername!=='';
 ?><!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -15,10 +15,15 @@ code{overflow-wrap:anywhere}a{color:#bdb7ff}.notice{color:#d7e5a5}
 </style></head><body><main>
 <h1>Emergency administrator recovery</h1>
 <?php if($success):?>
-<p class="notice">Owner password changed. The old recovery code, 2FA, passkeys and sessions have been revoked. Sign in using your new password, then enroll 2FA again.</p>
+<p class="notice" role="status">Owner password changed.</p>
+<p>Your sign-in username: <strong><?=h($recoveredUsername)?></strong></p>
+<p>Sign in using this username and your new password. The old recovery code, 2FA, passkeys and sessions have been revoked. Enroll 2FA again after signing in.</p>
+<?php elseif(!$emergencyReady):?>
+<p role="alert">The private recovery file is not available yet. Check that PHP can write to the config directory, then reload this page and refresh your FTP file manager.</p>
+<p><a href="?email_recovery=1">Try email recovery instead</a></p>
 <?php else:?>
 <p>Only the owner of this hosting account can use this procedure. In your FTP file manager, open <code>mc/config/php7-emergency-code.php</code> as text and copy the 96-character code from the second line. Never upload it to a public page or share it with support.</p>
-<p>The file is created automatically after an owner exists. The code changes after every successful recovery. This method restores the existing owner; it never creates a new administrator or clears game data.</p>
+<p>Refresh your FTP file manager if the file is not listed. After recovery, this page shows your existing username so you can sign in even if you forgot it. The code changes after every successful recovery. Game data is not deleted.</p>
 <?php if($error!==''):?><p role="alert"><?=h($error)?></p><?php endif;?>
 <form method="post" action="<?=h($script)?>">
 <input type="hidden" name="csrf" value="<?=h(csrf())?>">

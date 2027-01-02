@@ -38,6 +38,7 @@ if(!empty($_SESSION['aid']) && (time()-(int)$_SESSION['last_seen']>1800 || time(
 }
 $error='';$notice=isset($_SESSION['notice'])?$_SESSION['notice']:'';unset($_SESSION['notice']);
 $user=null;$pdo=null;$settings=array();$hasOwner=true;$schemaReady=false;$freshInstall=false;
+$emergencyReady=false;
 $page=isset($_GET['page']) && is_string($_GET['page'])?$_GET['page']:'overview';
 if($page==='diagnostics')$page='system';
 $pageAliases=array('updates'=>'system','clients'=>'clientpatcher','backups'=>'dbbackups');if(isset($pageAliases[$page]))$page=$pageAliases[$page];
@@ -67,7 +68,8 @@ try {
     $hasOwner=$freshInstall?false:mucho7_admin_has_owner($pdo);
     // Existing installations also receive the FTP-readable emergency code.
     // It remains a PHP-denied private file and is never returned over HTTP.
-    if ($hasOwner && !mucho7_emergency_ensure($root,true))
+    $emergencyReady=$hasOwner && mucho7_emergency_ensure($root,true);
+    if ($hasOwner && !$emergencyReady)
         error_log('[MuchoCore 5v] Private emergency recovery file unavailable.');
     if(!empty($_SESSION['aid'])){
         $candidate=mucho7_admin_user($pdo,(int)$_SESSION['aid']);
@@ -118,16 +120,18 @@ try {
             mucho7_admin_setup_password($pdo,$_POST,$settings);$setupSuccess=true;
         }elseif($action==='admin-emergency-reset'){
             if(!$pdo || !$hasOwner)throw new RuntimeException('Owner recovery unavailable.');
+            $ownerUsername=null;
             $ok=mucho7_emergency_reset($pdo,$root,
                 isset($_POST['emergency_code'])?$_POST['emergency_code']:'',
                 isset($_POST['password'])?$_POST['password']:'',
                 isset($_POST['confirmation'])?$_POST['confirmation']:'',
                 isset($_SERVER['REMOTE_ADDR'])?$_SERVER['REMOTE_ADDR']:'',
-                $settings);
+                $settings,$ownerUsername);
             if(!$ok)throw new RuntimeException('Recovery code invalid or unavailable. Check the private FTP file and retry.');
             // Prevent a previously authenticated local session from surviving.
             $_SESSION=array();
             session_regenerate_id(true);
+            $_SESSION['emergency_recovered_username']=$ownerUsername;
             header('Location: ?emergency_status=changed',true,303);exit;
         }elseif(in_array($action,array(
             'admin-mail-verify-confirm','admin-mail-reset-request','admin-mail-reset-apply'
@@ -263,7 +267,13 @@ if(!empty($setupMode)){
 $emergencyRoute=isset($_GET['emergency_recovery']) || isset($_GET['emergency_status']);
 if($emergencyRoute){
     if(!$pdo || !$hasOwner){http_response_code(503);exit('Owner recovery unavailable.');}
-    echo mucho7_admin_ui_html((function()use($root,$script,$adminNonce,$error){
+    $recoveredUsername=null;
+    if(isset($_GET['emergency_status']) && $_GET['emergency_status']==='changed'
+        && isset($_SESSION['emergency_recovered_username'])){
+        $recoveredUsername=(string)$_SESSION['emergency_recovered_username'];
+        unset($_SESSION['emergency_recovered_username']);
+    }
+    echo mucho7_admin_ui_html((function()use($root,$script,$adminNonce,$error,$emergencyReady,$recoveredUsername){
         ob_start();
         require $root.'/compat/php7/admin-ui/emergency-recovery.php';
         return ob_get_clean();

@@ -65,8 +65,9 @@ function mucho7_emergency_ensure($root, $hasOwner)
  * committing the transaction; any interrupted attempt requires the code
  * currently visible over FTP.
  */
-function mucho7_emergency_reset(PDO $db, $root, $code, $password, $confirmation, $ip, $settings)
+function mucho7_emergency_reset(PDO $db, $root, $code, $password, $confirmation, $ip, $settings, &$ownerUsername = null)
 {
+    $ownerUsername=null;
     if (!is_string($code) || preg_match('/^[a-f0-9]{96}$/D',$code)!==1
         || !is_string($password) || strlen($password)<10 || strlen($password)>72
         || preg_match('/[\x00-\x1F\x7F]/',$password)
@@ -93,7 +94,7 @@ function mucho7_emergency_reset(PDO $db, $root, $code, $password, $confirmation,
         if (!mucho7_emergency_table_exists($db,'php7_admin_security')) mucho7_admin_security_install($db);
         $db->beginTransaction();
         try {
-            $query=$db->query("SELECT u.id,u.account_id FROM php7_admin_users u
+            $query=$db->query("SELECT u.id,u.account_id,CASE WHEN u.account_id IS NULL THEN u.username ELSE a.username END AS username FROM php7_admin_users u
                 LEFT JOIN accounts a ON a.account_id=u.account_id
                 WHERE u.role='owner' AND u.is_active=1 AND u.password_must_set=0
                 AND (u.account_id IS NULL OR (a.is_active=1 AND a.is_banned=0))
@@ -153,6 +154,7 @@ function mucho7_emergency_reset(PDO $db, $root, $code, $password, $confirmation,
                 throw new RuntimeException('Secret rotation was not persisted.');
             @chmod($path,0600);
             $db->commit();
+            $ownerUsername=(string)$owners[0]['username'];
             return true;
         } catch (Exception $e) {
             if ($db->inTransaction()) $db->rollBack();
