@@ -6,12 +6,17 @@ const root=path.resolve(__dirname,'../..');
 const view=fs.readFileSync(path.join(root,'public/admin/index.php'),'utf8');
 const css=fs.readFileSync(path.join(root,'public/admin/admin-alignment.css'),'utf8');
 
-test('admin geometry layer is last and only applies to the operator shell',()=>{
-  const theme='/admin/admin-light.css?v=2';
-  const layout='/admin/admin-alignment.css?v=2';
-  assert.equal(view.split(layout).length-1,1,'alignment stylesheet should be loaded once');
-  assert.equal(view.split(theme).length-1,2,'login and operator still load light theme');
-  assert.ok(view.indexOf(layout)>view.lastIndexOf(theme),'operator alignment follows theme');
+test('admin geometry follows the operator theme and precedes mobile overrides',()=>{
+  const sheets=[...view.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map(match=>match[1].split('?')[0]);
+  const theme='/admin/admin-light.css';
+  const layout='/admin/admin-alignment.css';
+  assert.equal(sheets.filter(asset=>asset===layout).length,1,'alignment stylesheet should be loaded once');
+  assert.equal(sheets.filter(asset=>asset===theme).length,1,'operator still loads light theme');
+  assert.ok(sheets.indexOf(layout)>sheets.indexOf(theme),'operator alignment follows theme');
+  for(const name of ['/admin/admin-navigation.css','/admin/admin-mobile.css']) {
+    assert.ok(sheets.indexOf(name)>sheets.indexOf(layout),name+' must override geometry');
+  }
+  assert.ok(view.indexOf(layout)>view.indexOf('<body class="admin-login'),'login uses separate access styles');
   assert.ok(view.indexOf(layout)<view.indexOf('<body class="mc-admin"'),'load before operator body');
 });
 

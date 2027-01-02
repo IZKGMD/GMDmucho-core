@@ -34,7 +34,7 @@ test('v3 product and operations assets are used in their corresponding surfaces'
 test('installer and knowledge pages use the new editorial styles, not the previous overlay', () => {
  assert.ok(read('public/install/index.html').includes('/assets/mucho-install-v3.css?v=1'));
  for (const p of ['public/muchocore/about/index.html','public/muchocore/compatibility/index.html']) {
-   assert.ok(read(p).includes('/muchocore/discovery.css?v=4'));
+   assert.match(read(p),/\/muchocore\/discovery\.css\?v=\d+/);
    assert.ok(!read(p).includes('/assets/mucho-design-system.css?v=2'));
  }
 });
