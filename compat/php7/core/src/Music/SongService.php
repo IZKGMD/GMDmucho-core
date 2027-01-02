@@ -6,19 +6,27 @@ namespace MuchoCore\Music;
 use MuchoCore\Protocol\GdSongEncoder;
 final class SongService
 {
-    public function __construct(SongRepository $repository, GdSongEncoder $encoder)
+    public function __construct(SongRepository $repository, GdSongEncoder $encoder, NewgroundsMetadata $metadata = null)
     {
         $this->repository = $repository;
         $this->encoder = $encoder;
+        $this->metadata = $metadata;
     }
     public function getSongInfo(int $songId): string
     {
-        $song = $this->repository->findSong($songId);
-        if (!$song) {
+        if ($songId <= 0) {
             return '-1';
         }
-        return $this->encoder->encode($song);
+        $song = $this->repository->findSong($songId);
+        if ($song !== null) {
+            return $this->encoder->encode($song);
+        }
+        if ($songId >= NewgroundsMetadata::CUSTOM_ID_START || $this->repository->hasSong($songId)) {
+            return '-1';
+        }
+        return ($this->metadata ?? new NewgroundsMetadata())->lookup($songId);
     }
     private $repository;
     private $encoder;
+    private $metadata;
 }

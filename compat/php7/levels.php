@@ -7,7 +7,14 @@ function mucho7_song(PDO $pdo, $data)
     $id=mucho7_number(isset($data['songID'])?$data['songID']:0,0,2147483647);
     if($id<=0)return '-1';
     $query=$pdo->prepare('SELECT * FROM songs WHERE id=? AND is_verified=1');$query->execute(array($id));
-    $song=$query->fetch(PDO::FETCH_ASSOC);if(!$song){return '-1';}
+    $song=$query->fetch(PDO::FETCH_ASSOC);
+    if(!$song){
+        if($id>=5000000)return '-1';
+        $query=$pdo->prepare('SELECT 1 FROM songs WHERE id=?');$query->execute(array($id));
+        if($query->fetchColumn()!==false)return '-1';
+        require_once __DIR__.'/core/src/Music/NewgroundsMetadata.php';
+        return (new \MuchoCore\Music\NewgroundsMetadata())->lookup($id);
+    }
     return implode('~|~',array(1,(int)$song['id'],2,mucho7_song_label($song['name']),
         3,(int)$song['author_id'],4,mucho7_song_label($song['author_name']),5,round((float)$song['size'],2),
         6,$song['youtube_video_id'],10,mucho7_song_download_url($song['download_url']),

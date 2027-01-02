@@ -15,7 +15,8 @@ The stock Geometry Dash client first introduced Newgrounds/custom-song selection
 ## Present PHP 8 behavior
 
 - Owner/admin uploads and player uploads store an MP3 in `storage/music-public` with a random filename, create a row in `songs`, and expose a URL through the dedicated Caddy `/music/` file server. User uploads require moderation.
-- A verified song's metadata is returned through `/database/getGJSongInfo.php`; unknown or unverified IDs return `-1`.
+- A verified local song's metadata is returned through `/database/getGJSongInfo.php`. Missing IDs below 5,000,000 are resolved via the official Geometry Dash metadata service; unverified local IDs and unknown reserved IDs return `-1`. The server does not download or proxy external audio.
+- New custom uploads receive database-allocated IDs starting at 5,000,000 (or above the existing sequence, if higher). Older local IDs and level references are unchanged. IDs below the reserved range are used for official catalog lookup only when no local record exists.
 - A level upload stores its `songID`; a level list embeds metadata only for verified songs. Embedded and single-song metadata must use the same serializer, escaped download link, and enabled/disabled flag.
 - The static download route must return original MP3 bytes, `audio/mpeg`, and valid HTTP Range responses for clients with resumable downloads. The acceptance suite generates a one-second original sine-wave MP3 and checks it with `ffprobe` before serving it.
 - The game client, not the server, finally downloads, caches, and decodes the file. Successful protocol/HTTP tests alone do **not** certify actual audio playback.

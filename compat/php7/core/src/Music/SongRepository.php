@@ -20,5 +20,11 @@ final class SongRepository
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         return $row ?: null;
     }
+    public function hasSong(int $songId): bool
+    {
+        $stmt = $this->pdo->prepare('SELECT 1 FROM songs WHERE id = :id LIMIT 1');
+        $stmt->execute(['id' => $songId]);
+        return $stmt->fetchColumn() !== false;
+    }
     private $pdo;
 }

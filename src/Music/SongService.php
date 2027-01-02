@@ -10,17 +10,22 @@ final readonly class SongService
 {
     public function __construct(
         private SongRepository $repository,
-        private GdSongEncoder $encoder
+        private GdSongEncoder $encoder,
+        private ?NewgroundsMetadata $metadata = null
     ) {}
 
     public function getSongInfo(int $songId): string
     {
-        $song = $this->repository->findSong($songId);
-        
-        if (!$song) {
+        if ($songId <= 0) {
             return '-1';
         }
-
-        return $this->encoder->encode($song);
+        $song = $this->repository->findSong($songId);
+        if ($song !== null) {
+            return $this->encoder->encode($song);
+        }
+        if ($songId >= NewgroundsMetadata::CUSTOM_ID_START || $this->repository->hasSong($songId)) {
+            return '-1';
+        }
+        return ($this->metadata ?? new NewgroundsMetadata())->lookup($songId);
     }
 }
