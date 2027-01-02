@@ -174,6 +174,10 @@ function buildMuchoAdminRouter(): MuchoAdminRouter
     );
 
 
+    $router->register('universe', static function (PDO $db): void {
+        require __DIR__.'/../pages/universe.php';
+    });
+
     $router->register('demonlist', static function (PDO $db): void {
         require __DIR__.'/../pages/demonlist.php';
     });

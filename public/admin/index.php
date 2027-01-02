@@ -410,6 +410,9 @@ function canAdminPage(string $pageKey): bool
     }
 
     // News publishing is reserved to the actual owner, not every built-in role.
+    if ($pageKey === 'universe') {
+        return (string)($a['role'] ?? '') === 'owner';
+    }
     if ($pageKey === 'news') {
         return (string)($a['role'] ?? '') === 'owner';
     }
@@ -1919,6 +1922,10 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
 
         if (in_array($action,['migration-preview','migration-apply'],true)) {
             require __DIR__.'/actions/migration.php';
+        }
+
+        if (str_starts_with($action,'universe-')) {
+            require __DIR__.'/actions/universe.php';
         }
 
         if (in_array($action,['news-save','news-toggle','news-delete'],true)) {
