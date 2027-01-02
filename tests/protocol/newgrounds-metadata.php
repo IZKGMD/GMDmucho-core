@@ -43,12 +43,34 @@ echo "Newgrounds metadata and custom ID boundary: PASS\n";
 require_once dirname(__DIR__, 2) . '/vendor/autoload.php';
 require_once dirname(__DIR__, 2) . '/patchers/android/legacy-custom-songs/server/legacy-songs/library.php';
 
-$db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$db->exec('CREATE TABLE song_metadata_cache (
-    song_id INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
-    name TEXT NULL, author_id INTEGER NOT NULL DEFAULT 0, author_name TEXT NULL,
-    size_mb REAL NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (song_id, source)
-)');
+$mysql = in_array('--mysql', $argv, true);
+if ($mysql) {
+    $host = getenv('TEST_DB_HOST');
+    $port = getenv('TEST_DB_PORT') ?: '3306';
+    $password = getenv('TEST_DB_ROOT_PASSWORD');
+    if ($host !== '127.0.0.1' || !ctype_digit($port) || !is_string($password) || $password === '') {
+        throw new RuntimeException('Requires an isolated loopback CI database.');
+    }
+    $dsn = 'mysql:host=127.0.0.1;port=' . $port . ';charset=utf8mb4';
+    $options = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false];
+    $admin = new PDO($dsn, 'root', $password, $options);
+    $name = 'mc_song_metadata_' . bin2hex(random_bytes(6));
+    $admin->exec('CREATE DATABASE ' . $name . ' CHARACTER SET utf8mb4');
+    register_shutdown_function(static function () use ($admin, $name): void {
+        $admin->exec('DROP DATABASE IF EXISTS ' . $name);
+    });
+    $db = new PDO($dsn . ';dbname=' . $name, 'root', $password, $options);
+    $migration = require dirname(__DIR__, 2) . '/database/migrations/20270102_002_song_metadata_cache.php';
+    $migration($db);
+    $migration($db);
+} else {
+    $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $db->exec('CREATE TABLE song_metadata_cache (
+        song_id INTEGER NOT NULL, source TEXT NOT NULL, status TEXT NOT NULL,
+        name TEXT NULL, author_id INTEGER NOT NULL DEFAULT 0, author_name TEXT NULL,
+        size_mb REAL NULL, expires_at INTEGER NOT NULL, PRIMARY KEY (song_id, source)
+    )');
+}
 $db->exec('CREATE TABLE songs (
     id INTEGER PRIMARY KEY, name TEXT, author_name TEXT, author_id INTEGER,
     size REAL, download_url TEXT, is_verified INTEGER
@@ -116,6 +138,8 @@ expectMetadata($body['metadata']['playable'], false);
 expectMetadata($library->handle('newgrounds_metadata', ['id' => '47'])[0], 404);
 expectMetadata($library->handle('newgrounds_metadata', ['id' => '5000000'])[0], 400);
 expectMetadata($requests, 4);
-$columns = $db->query('PRAGMA table_info(song_metadata_cache)')->fetchAll(PDO::FETCH_ASSOC);
-expectMetadata(array_intersect(['audio_url', 'download_url', 'raw_wire'], array_column($columns, 'name')), []);
+$columns = $mysql
+    ? array_column($db->query('SHOW COLUMNS FROM song_metadata_cache')->fetchAll(PDO::FETCH_ASSOC), 'Field')
+    : array_column($db->query('PRAGMA table_info(song_metadata_cache)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+expectMetadata(array_intersect(['audio_url', 'download_url', 'raw_wire'], $columns), []);
 echo "Music metadata cache, expiry, reserved IDs and permission separation: PASS\n";
