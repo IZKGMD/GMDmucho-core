@@ -84,6 +84,12 @@ final class CommentService
                 );
             }
 
+            if (RotationCommandService::supports($commandName)) {
+                list($success, $message) = (new RotationCommandService($this->getPdo()))
+                    ->execute($accountId, $levelId, $decodedContent);
+                return $this->commandResponse($gameVersion, $success, $message);
+            }
+
             $handled = $this->handleCommand(
                 $levelId,
                 $accountId,
@@ -214,7 +220,7 @@ final class CommentService
     {
         return 'MuchoCore commands: !help / !rate <difficulty> <stars> [coins] [featured] / ' .
             '!r <difficulty> <stars> [coins] [featured] / !demon <1-5> / ' .
-            '!feature / !epic / !unepic / !verifycoins / !delete / !cp <amount>';
+            '!feature / !epic / !unepic / !verifycoins / !delete / !cp <amount> / !daily / !weekly / !event <minutes> [7 amount] [8 amount]';
     }
 
     private function handleCommand(

@@ -155,9 +155,9 @@ final readonly class RewardsService
         );
     }
 
-    public static function eventReward(int $rotationIndex, string $chk): string
+    public static function eventReward(int $rotationIndex, string $chk, string $rewards = RotationCommandService::DEFAULT_REWARDS): string
     {
-        if (strlen($chk) > 32) {
+        if (strlen($chk) > 32 || !RotationCommandService::validRewards($rewards)) {
             return '-1';
         }
 
@@ -167,7 +167,7 @@ final readonly class RewardsService
         }
 
         // Event chests use type 9 and a list of item type / quantity pairs.
-        $plain = '1:' . $challenge . ':' . $rotationIndex . ':9:7,100,8,10';
+        $plain = '1:' . $challenge . ':' . $rotationIndex . ':9:' . $rewards;
 
         return self::pack($plain, '59182', 'pC26fpYaQCtg');
     }
